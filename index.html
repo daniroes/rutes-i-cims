@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>Rutes i cims</title>
+<meta name="theme-color" content="#0f1317">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rutes i cims">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://server.arcgisonline.com">
+<link rel="dns-prefetch" href="https://www.ign.es">
+<link rel="dns-prefetch" href="https://data.geopf.fr">
+<link rel="preconnect" href="https://tile.opentopomap.org">
+<link rel="dns-prefetch" href="https://api.topotresc.com">
+<link rel="dns-prefetch" href="https://geoserveis.icgc.cat">
+<link rel="dns-prefetch" href="https://s3.amazonaws.com">
+<link rel="dns-prefetch" href="https://static.avalanche.report">
+<link rel="dns-prefetch" href="https://brouter.de">
+<link rel="preload" href="data/llistes.json" as="fetch" crossorigin>
+<link rel="preload" href="vendor/maplibre-gl.js" as="script">
+<link rel="preload" href="vendor/fonts/Barlow-500-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/BarlowCondensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<script>self.LLENGUA="ca";try{const g=k=>localStorage.getItem("ric."+k),l=JSON.parse(g("llengua")||"null");LLENGUA=l||(g("view")||g("benv")||/^(ca|es)/.test(navigator.language||"")?"ca":"en")}catch(e){}document.documentElement.lang=LLENGUA</script>
+<script>try{if(localStorage.getItem("ric.clar")==="true")document.documentElement.className="clar"}catch(e){}</script>
+</head>
+<body>
+<div id="map" aria-label="Mapa"></div>
+
+<header class="bar">
+  <div class="brand">
+    <img class="borne" src="icons/icon-192.png" alt="" width="28" height="28" style="border-radius:7px">
+    <div><h1>Rutes i cims</h1><p id="mini"></p></div>
+  </div>
+  <div class="fabs">
+    <button class="fab" id="bLoc" type="button" aria-label="On sóc"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+    <button class="fab bpa-fab" id="b3d" type="button" aria-label="Vista 3D">3D</button>
+    <button class="fab bpa-fab" id="bBpa" type="button" aria-label="Zones del butlletí de perill d'allaus">BPA</button>
+    <button class="fab" id="bCam" type="button" aria-label="Quin cim és? Apunta amb la càmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5.500A2.500 2.500 0 0 1 5.500 3H8M16 3h2.500A2.500 2.500 0 0 1 21 5.500V8M21 16v2.500a2.500 2.500 0 0 1-2.500 2.500H16M8 21H5.500A2.500 2.500 0 0 1 3 18.500V16"/><path d="m5.500 16.500 4.200-7 2.600 4 1.700-2.300 4.500 5.300z"/></svg></button>
+    <button class="fab" id="bLayers" type="button" aria-label="Capes del mapa"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg></button>
+    <button class="fab" id="bSearch" type="button" aria-label="Busca cims, refugis i rutes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg></button>
+    <button class="fab more" id="bMore" type="button" aria-label="Amaga o mostra els botons"><svg viewBox="0 0 24 24"><path class="ch" d="m15 6-6 6 6 6"/></svg></button>
+  </div>
+  <div class="layers" id="layers" hidden></div>
+  <div class="layers bpam" id="bpaMenu" hidden></div>
+</header>
+
+<div id="v3d" hidden><div id="m3"></div>
+  <div class="v3bar"><button type="button" class="fab v3b" id="v3close" aria-label="Torna al mapa 2D">2D</button><div class="seg" id="v3base"><button type="button" data-b="sat">Satèl·lit</button><button type="button" data-b="osm">OpenStreetMap</button><button type="button" data-b="topo">OpenTopo</button></div><button type="button" class="fab v3b" id="v3exag" aria-label="Exageració del relleu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 9 7l4 7 2.5-4L22 20z"/><path d="M19 3v5M16.8 5.2 19 3l2.2 2.2"/></svg></button></div>
+  <button type="button" class="btn primary" id="v3fly" hidden></button>
+</div>
+<div class="prof planner" id="planner" hidden>
+  <div class="ph"><div><b id="dTitle">Nova ruta</b><span id="dMeta"></span></div><button type="button" id="dClose" aria-label="Surt del dibuix">✕</button></div>
+  <div id="dMes" hidden><canvas id="dCv"></canvas><div class="ddiff" id="dDiff"></div></div>
+  <div class="dopc" id="dProf" hidden><button type="button" data-p="peu"></button><button type="button" data-p="esqui"></button><button type="button" data-p="bici"></button><button type="button" data-p="btt"></button><button type="button" data-p="recta"></button></div>
+  <div class="dopc" id="dMenu" hidden><button type="button" id="dLoop">Torna a l'inici</button><button type="button" id="dRev">Inverteix el sentit</button></div>
+  <div class="dbar"><button type="button" id="dSport" aria-label="Com hi vas" aria-expanded="false"></button><button type="button" id="dUndo" aria-label="Desfés"></button><button type="button" id="dPerf" aria-label="Perfil i dificultat" aria-expanded="false"></button><button type="button" id="dMore" aria-label="Més opcions" aria-expanded="false"></button><button type="button" class="btn primary" id="dSave">Desa</button></div>
+</div>
+<div class="prof" id="prof" hidden>
+  <div class="ph"><i id="pIco" hidden></i><div class="pt"><b id="pName"></b><span id="pExtra"></span></div><button type="button" id="pClose" aria-label="Tanca el perfil">✕</button></div>
+  <div id="pFollow" hidden><div id="fAnsaR"><button type="button" id="fMes"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>Més</button><button type="button" id="fAnsa" aria-label="Més o menys informació"><i></i></button><button type="button" id="fMenys"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><span>Menys</span></button></div><div class="fcap" id="fCap"><span id="fNi"></span><div id="fNx"></div><button type="button" id="pClar"></button></div>
+    <div class="fpag" id="fPag"><section id="fP1"></section><section id="fP2"></section><section id="fP3" hidden><div id="fLl"></div></section></div><button type="button" class="fdot" id="fDot" aria-label="Canvia de pàgina"><i></i><i></i><i hidden></i></button>
+    <div id="fPerf"><button type="button" id="fZoom" hidden></button></div>
+    <div class="fprox" id="fProx" hidden></div>
+    <div class="fbtn"><button type="button" class="btn" id="fAvis"></button><div id="fAcc"></div></div></div>
+  <p class="hint" id="pNoEle" hidden>Encara sense altitud: sortirà quan es baixi el traç detallat.</p>
+  <div id="pBox"><canvas id="pCv"></canvas></div>
+  <div class="pinf"><div class="pst" id="pMeta"></div><div class="ptira" id="pTira" aria-label="Punts o trams de la ruta" hidden></div></div>
+  <div id="pAct" hidden></div>
+</div>
+
+<div class="prof" id="ideaP" hidden></div>
+<div class="prof planner" id="volta" hidden>
+  <div class="ph"><div><b>Ruta circular</b></div><button type="button" id="voX" aria-label="Tanca">✕</button></div>
+  <div class="voc"><label for="voKm">Uns <b id="voKmT"></b></label><input type="range" id="voKm" min="4" max="40" step="1"><div class="seg2 tres3"><button type="button" data-vp="peu">A peu</button><button type="button" data-vp="bici">Bici carretera</button><button type="button" data-vp="esqui">Esquí</button></div></div>
+  <div id="voRes"></div>
+  <div class="vob"><button type="button" class="btn" id="voAqui">Des d'on soc</button><button type="button" class="btn primary" id="voCerca"></button></div>
+  <div class="vob" id="voFes" hidden><button type="button" class="btn" data-valtres>Torna a buscar</button><button type="button" class="btn primary" data-vfes>Fes servir aquesta</button></div>
+</div>
+
+<div class="prof" id="fitxa" role="dialog" aria-label="Fitxa del lloc" hidden></div>
+
+<nav class="tabs" role="tablist" aria-label="Pantalles">
+    <button role="tab" data-tab="mapa" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-2.500 6 2.500 6-2.500v14.500l-6 2.500-6-2.500-6 2.500zM9 3.500V18M15 6v14.500"/></svg>Mapa</button>
+    <button role="tab" data-tab="reptes" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 19 6.5-12 4 7 2-3 5.500 8z"/></svg>Reptes</button>
+    <button role="tab" data-tab="perfer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.200"/><circle cx="18" cy="6" r="2.200"/><path d="M8.500 18H15a3.500 3.500 0 0 0 0-7H9.500a3 3 0 0 1 0-5H15.500"/></svg>Per fer</button>
+    <button role="tab" data-tab="rutes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="m8.200 12.300 2.700 2.700 5-5.500"/></svg>Fetes</button>
+    <button role="tab" data-tab="ajustos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></svg>Ajustos</button>
+  </nav>
+<section class="sheet" id="sheet">
+  <div class="grab" id="grab"><span></span></div>
+  <div class="body" id="body">
+    <div class="panel" id="p-reptes"></div>
+    <div class="panel" id="p-sugg" hidden>
+      <button type="button" class="back" id="suggBack">‹ Per fer</button>
+      <div id="idF"></div>
+      <div id="idBox" hidden></div><div id="idCims">
+      <ul class="list" id="suggList"></ul>
+      <p class="hint" id="suggNota" hidden></p></div>
+    </div>
+    <div class="panel" id="p-perfer" hidden></div>
+    <div class="panel" id="p-rutes" hidden>
+      <div class="rcap"><div class="seg filtres" data-seg="heatMode"><button data-v="tot" class="on">Tot</button><button data-v="peu">A peu</button><button data-v="esqui">Esquí</button><button data-v="bici">Bici</button><button data-v="nedar">Nedar</button></div><button type="button" class="rodo" id="rBusca" aria-label="Busca pel nom o la data"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg></button><button type="button" class="rodo" id="rAfegeix" aria-label="Grava o afegeix una sortida" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+      <div class="rmes" id="rMes" hidden><b><i class="fviu"></i>Grava una sortida ara</b><div class="tres"><button type="button" class="btn" data-grava="peu">A peu</button><button type="button" class="btn" data-grava="esqui">Esquí</button><button type="button" class="btn" data-grava="bici">Bici</button></div><button type="button" class="btn block" data-svara hidden>Busca a Strava ara</button><button type="button" class="btn block" data-brell>Garmin, Suunto o Coros</button><button type="button" class="btn block" data-pick>Afegeix fitxers o un zip</button></div>
+      <div class="srch" id="rSrch" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg><input id="actQ" type="search" placeholder="Busca pel nom o la data" autocomplete="off"></div>
+      <div class="resum"><div class="rany"><button type="button" id="yPrev" aria-label="Any anterior">‹</button><select id="year" aria-label="Període"></select><button type="button" id="yNext" aria-label="Any següent">›</button><button type="button" id="bMet"></button></div><div class="drange" id="dRange" hidden><label>Des de <input type="date" id="dFrom"></label><label>fins a <input type="date" id="dTo"></label></div><div class="xifres" id="routesSum"></div><div class="barres" id="barres"></div><p class="hint" id="routesLow" hidden></p></div>
+      <ul class="mesos" id="routeList"></ul>
+    </div>
+    <div class="panel" id="p-ajustos" hidden></div>
+  </div>
+</section>
+
+<div class="drop" id="drop" hidden><div>Deixa anar els fitxers</div></div>
+<div class="openas" id="recAs" hidden><div class="card"><b id="recAsQ">Atures el seguiment</b><p id="recAsTxt"></p><input id="recNom" type="text" maxlength="100" aria-label="Nom de la sortida"><button type="button" class="btn primary block" data-ra="save">Desa a «Fetes»</button><button type="button" class="btn block" data-ra="cancel">Continua gravant</button><button type="button" class="btn ghost block" data-ra="drop">Descarta</button></div></div>
+<div class="openas" id="openAs" hidden><div class="card"><b>Has obert <span id="openAsName"></span></b><p>Què és?</p><button type="button" class="btn primary block" data-oa="plan">Una ruta per fer (Per fer)</button><button type="button" class="btn block" data-oa="act">Una activitat que ja he fet</button><button type="button" class="btn ghost block" data-oa="no">Res, tanca</button></div></div>
+<div id="comp" role="dialog" aria-label="Comparteix com a imatge" hidden><div class="coh"><b>Comparteix</b><button type="button" data-cx aria-label="Tanca">✕</button></div><div class="cov"><canvas id="compCv"></canvas></div>
+  <div class="coo"><div class="seg2"><button type="button" data-cf="hist">Història</button><button type="button" data-cf="post">Publicació</button></div><div class="seg2"><button type="button" data-ce="nit">Nit</button><button type="button" data-ce="dia">Dia</button><button type="button" data-ce="foto">Una foto teva</button></div>
+  <div class="coc"><button type="button" class="chip" data-ct="noms">Noms dels cims</button><button type="button" class="chip" data-ct="perfil">Perfil</button></div><div class="vob"><button type="button" class="btn" data-cd>Desa</button><button type="button" class="btn primary" data-cg>Comparteix</button></div></div><input type="file" id="compFoto" accept="image/*" hidden></div>
+<div id="cam" role="dialog" aria-label="Quin cim és" hidden><video id="camV" playsinline muted></video><canvas id="camG" hidden></canvas><canvas id="camC"></canvas><div id="camUI"><button type="button" id="camObre" hidden><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>Opcions</button><div class="cah"><span id="camAz"></span><button type="button" id="camX" aria-label="Tanca">✕</button></div><div class="cab"><div><b id="camTxt"></b><small id="camAj"></small></div><div class="camop" id="camOp" hidden></div><div class="cabb"><button type="button" id="camMa"></button><button type="button" id="camKm"></button><button type="button" id="camAuto"></button><button type="button" id="camNet" aria-label="Amaga el panell"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><button type="button" id="camFo" aria-label="Fes una foto amb els noms"><i></i></button></div></div></div></div>
+<div id="fBan" role="alert" hidden></div>
+<button type="button" id="fObre" hidden><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>Dades</button>
+<button type="button" id="fCen2" hidden>Centra'm</button>
+<div class="toast" id="toast" role="status" hidden></div>
+<input type="file" id="pkFile" multiple hidden>
+<input type="file" id="planFile" multiple hidden accept=".gpx,.fit,.tcx,.gz,application/gpx+xml,application/octet-stream">
+<input type="file" id="file" multiple hidden accept=".gpx,.fit,.tcx,.gz,.zip,.json,application/gpx+xml,application/zip,application/octet-stream">
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/capacitor.js"></script>
+<script src="vendor/cap-browser.js"></script>
+<script src="vendor/cap-app.js"></script>
+<script src="vendor/cap-keepawake.js"></script>
+<script src="vendor/cap-launcher.js"></script>
+<script src="vendor/cap-network.js"></script>
+<script>LLENGUA==="en"&&document.write('<script src="idioma.en.js"><\/script>')</script>
+<script>document.write('<script src="parse'+(LLENGUA==="en"?".en":"")+'.js"><\/script>')</script>
+<script src="vendor/pmtiles.js"></script>
+<script>document.write('<script src="paquets'+(LLENGUA==="en"?".en":"")+'.js"><\/script>')</script>
+<script src="data/frontera.js"></script>
+<script src="trossos.js"></script>
+<script>document.write('<script src="app'+(LLENGUA==="en"?".en":"")+'.js"><\/script>')</script>
+</body>
+</html>
