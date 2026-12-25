@@ -45,7 +45,7 @@
     <button class="fab bpa-fab" id="bBpa" type="button" aria-label="Zones del butlletí de perill d'allaus">BPA</button>
     <button class="fab" id="bCam" type="button" aria-label="Quin cim és? Apunta amb la càmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5.500A2.500 2.500 0 0 1 5.500 3H8M16 3h2.500A2.500 2.500 0 0 1 21 5.500V8M21 16v2.500a2.500 2.500 0 0 1-2.500 2.500H16M8 21H5.500A2.500 2.500 0 0 1 3 18.500V16"/><path d="m5.500 16.500 4.200-7 2.600 4 1.700-2.300 4.500 5.300z"/></svg></button>
     <button class="fab" id="bLayers" type="button" aria-label="Capes del mapa"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg></button>
-    <button class="fab" id="bSearch" type="button" aria-label="Busca cims, refugis i rutes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg></button>
+    <button class="fab" id="bSearch" type="button" aria-label="Busca cims, pobles, refugis i rutes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg></button>
     <button class="fab more" id="bMore" type="button" aria-label="Amaga o mostra els botons"><svg viewBox="0 0 24 24"><path class="ch" d="m15 6-6 6 6 6"/></svg></button>
   </div>
   <div class="layers" id="layers" hidden></div>
@@ -119,7 +119,7 @@
 
 <div class="drop" id="drop" hidden><div>Deixa anar els fitxers</div></div>
 <div class="openas" id="recAs" hidden><div class="card"><b id="recAsQ">Atures el seguiment</b><p id="recAsTxt"></p><input id="recNom" type="text" maxlength="100" aria-label="Nom de la sortida"><button type="button" class="btn primary block" data-ra="save">Desa a «Fetes»</button><button type="button" class="btn block" data-ra="cancel">Continua gravant</button><button type="button" class="btn ghost block" data-ra="drop">Descarta</button></div></div>
-<div class="openas" id="openAs" hidden><div class="card"><b>Has obert <span id="openAsName"></span></b><p>Què és?</p><button type="button" class="btn primary block" data-oa="plan">Una ruta per fer (Per fer)</button><button type="button" class="btn block" data-oa="act">Una activitat que ja he fet</button><button type="button" class="btn ghost block" data-oa="no">Res, tanca</button></div></div>
+<div class="openas" id="openAs" role="dialog" hidden><div class="card"></div></div>
 <div id="comp" role="dialog" aria-label="Comparteix com a imatge" hidden><div class="coh"><b>Comparteix</b><button type="button" data-cx aria-label="Tanca">✕</button></div><div class="cov"><canvas id="compCv"></canvas></div>
   <div class="coo"><div class="seg2"><button type="button" data-cf="hist">Història</button><button type="button" data-cf="post">Publicació</button></div><div class="seg2"><button type="button" data-ce="nit">Nit</button><button type="button" data-ce="dia">Dia</button><button type="button" data-ce="foto">Una foto teva</button></div>
   <div class="coc"><button type="button" class="chip" data-ct="noms">Noms dels cims</button><button type="button" class="chip" data-ct="perfil">Perfil</button></div><div class="vob"><button type="button" class="btn" data-cd>Desa</button><button type="button" class="btn primary" data-cg>Comparteix</button></div></div><input type="file" id="compFoto" accept="image/*" hidden></div>

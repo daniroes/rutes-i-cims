@@ -86,7 +86,7 @@ PK.comenca = async (id, bytes) => {
   if (DL) { DL.h.close(); DL = null; }
   const d = await PK.dir(), nom = PK.nomPart(id, bytes); for await (const [n, g] of d.entries()) if (n !== nom && n.startsWith(id + '-') && n.endsWith('.part') && !await PK.cap(await g.getFile()).catch(() => null)) await d.removeEntry(n).catch(() => {});   // restes a mitges d'una altra versió; el que ja és sencer es queda fins que hi hagi el nou
   const h = await (await d.getFileHandle(nom, {create: true})).createSyncAccessHandle(); let fet = h.getSize(); if (fet > bytes) { h.truncate(0); fet = 0; }
-  const est = await navigator.storage.estimate().catch(() => null); if (est && est.quota - est.usage < (bytes - fet) * 1.05) { h.close(); if (!fet) await d.removeEntry(nom).catch(() => {}); throw new Error('no hi ha prou espai al mòbil'); }
+  const est = await navigator.storage.estimate().catch(() => null); if (est && est.quota - est.usage < (bytes - fet) * 1.05) { if (est.quota < 1.1e9 && bytes > 1e9) { h.close(); throw new Error('un mapa tan gran demana iOS 17 o més nou'); } h.close(); if (!fet) await d.removeEntry(nom).catch(() => {}); throw new Error('no hi ha prou espai al mòbil'); }
   DL = {h, id, nom, bytes, fet}; return fet;
 };
 PK.escriu = (off, buf) => {

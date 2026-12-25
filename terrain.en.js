@@ -362,6 +362,19 @@ async function relleu([s, w, n, e], W, Hh) {
 
 /* Els cims que té el mapa vectorial (OpenStreetMap), de tot el món: l'app només en porta els del Pirineu, Catalunya i els 4.000.
    De prop, tots; com més lluny, només els importants. Surten del paquet baixat i, si no n'hi ha, de la xarxa. */
+async function cimsPaquet(key) {
+  await PK.carrega; const [i, j] = key.split('_').map(Number), w = i * .5, s = j * .5, V = new Map(), k = 2 ** 13, X = lo => Math.floor((lo + 180) / 360 * k), Y = la => Math.floor((1 - Math.asinh(Math.tan(la * Math.PI / 180)) / Math.PI) / 2 * k);
+  if (![[s, w], [s + .5, w], [s, w + .5], [s + .5, w + .5], [s + .25, w + .25]].every(([a, o]) => PK.te(Math.min(a, s + .4999), Math.min(o, w + .4999)))) return null;
+  for (let x = X(w); x <= X(w + .5); x++) for (let y = Y(s + .5); y <= Y(s); y++) {
+    const b = await PK.tros('o', 13, x, y).catch(() => null); if (!b || !b.byteLength) continue;
+    for (const {P, L, id} of mvt(b, ['peak'], true)) {
+      const lo = (x + L[0]) / k * 360 - 180, la = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + L[1]) / k))) * 180 / Math.PI, n = VT.nom(P), e = parseFloat(P.ele) || 0, c = P.class; if (!id || !n || lo < w || lo >= w + .5 || la < s || la >= s + .5) continue;
+      if (c === 'peak' || c === 'volcano') { if (e && e < 500) continue; } else if (c !== 'saddle') continue;
+      const q = 'o' + ' nwr'[id % 10] + Math.floor(id / 10); if (id % 10 >= 1 && id % 10 <= 3) V.set(q, [q, n, c === 'saddle' ? 'c' : 'p', e || null, +la.toFixed(6), +lo.toFixed(6), '', 0]);
+    }
+  }
+  return [...V.values()];
+}
 async function cimsMapa(lat, lon, tpl, kmM = 80) {
   await PK.carrega; const O = new Map(); let falta = 0;
   const bloc = async (z, km) => {
@@ -369,7 +382,7 @@ async function cimsMapa(lat, lon, tpl, kmM = 80) {
     await Promise.all(T.map(async ([x, y]) => {
       let b = await PK.tros('o', z, x, y).catch(() => null); if (!b && tpl) try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 9000), r = await fetch(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), {signal: ac.signal}); if (r.ok) b = await r.arrayBuffer(); clearTimeout(t); } catch (e) {}
       if (!b) { falta++; return; }
-      for (const {P, L} of mvt(b, ['mountain_peak'], true)) { const n = P['name:ca'] || P['name:latin'] || P.name; if (!n || !P.ele || (P.class !== 'peak' && P.class !== 'volcano')) continue; const lo = (x + L[0]) / N * 360 - 180, la = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + L[1]) / N))) / rad, k = n + Math.round(P.ele / 10), v = O.get(k); if (!v || z > v[3]) O.set(k, [la, lo, P.ele, z, n.split(' / ')[0]]); }
+      for (const {P, L} of mvt(b, ['mountain_peak', 'peak'], true)) { const n = P['name:ca'] || P['name:latin'] || P.name; P.ele = parseFloat(P.ele); if (!n || !P.ele || (P.class !== 'peak' && P.class !== 'volcano')) continue; const lo = (x + L[0]) / N * 360 - 180, la = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + L[1]) / N))) / rad, k = n + Math.round(P.ele / 10), v = O.get(k); if (!v || z > v[3]) O.set(k, [la, lo, P.ele, z, n.split(' / ')[0]]); }
     }));
   };
   await Promise.all([bloc(12, 6), bloc(11, 18), bloc(9, 45), bloc(8, 80), ...(kmM > 80 ? [bloc(7, kmM)] : [])]);
@@ -443,6 +456,7 @@ self.onmessage = async e => {
       case 'cami': r = await camiLocal(e.data.a, e.data.b, e.data.prof); break;
       case 'voltes': r = await voltes(e.data.a, e.data.km, e.data.prof, e.data.cc); break;
       case 'tros': r = await PK.tros(e.data.k, e.data.z, e.data.x, e.data.y); if (r) tr = [r]; break;
+      case 'cimspaq': r = await cimsPaquet(e.data.key); break;
       case 'cims': r = await cimsMapa(e.data.lat, e.data.lon, e.data.tpl, e.data.km); break;
       case 'cimsmon': r = await cimsMon(e.data.K, e.data.tpl); break;
       case 'horitzo': r = await horitzo(e.data.lat, e.data.lon, e.data.alt, e.data.P, e.data.km); break;

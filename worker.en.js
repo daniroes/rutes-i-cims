@@ -124,6 +124,21 @@ const cercaPrep = () => prep || (prep = (async () => {
   NZ = A; NF = B;
 })().finally(() => { prep = null; }));
 const nzw = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/* Pobles i ciutats: 106.000 noms de GeoNames, un per línia i del més poblat al menys. Es llegeixen la primera vegada que es busca */
+let PB = null;
+const poblesPrep = () => PB || (PB = (async () => {
+  const t = await (await fetch('data/pobles.txt')).text(), f = nzw(t).replace(/ß/g, 'ss').replace(/ø/g, 'o').replace(/đ/g, 'd').replace(/ł/g, 'l'), S = [0]; for (let i = f.indexOf('\n'); i >= 0; i = f.indexOf('\n', i + 1)) S.push(i + 1);
+  return {f, S: Int32Array.from(S), L: t.split('\n')};
+})().catch(e => { PB = null; throw e; }));
+async function pobles(q) {
+  const {f, S, L} = await poblesPrep(), B = new Map();
+  for (let i = f.indexOf(q); i >= 0; i = f.indexOf(q, i + 1)) {
+    const a = i ? f[i - 1] : '\n'; if (!'\n|; -\'('.includes(a)) continue; let lo = 0, hi = S.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (S[m] <= i) lo = m; else hi = m - 1; }
+    const p1 = f.indexOf('|', S[lo]), p2 = f.indexOf('|', p1 + 1); if (i > p2) continue; const nom = i < p1, z = f[i + q.length], s = a === '\n' ? (z === '|' ? 6 : 4) : !nom && (a === '|' || a === ';') ? (z === ';' || z === '|' ? 5 : 2) : 1;
+    if (s > ((B.get(lo) || [0])[0])) B.set(lo, [s, nom ? '' : L[lo].split('|')[1].split(';')[f.slice(p1 + 1, i).split(';').length - 1]]);
+  }
+  return [...B].sort((x, y) => y[1][0] - x[1][0] || x[0] - y[0]).slice(0, 6).map(([k, [s, al]]) => { const c = L[k].split('|'); return [c[0], al, +c[2], +c[3], c[4], +c[5] || 0, s]; });
+}
 let xq = Promise.resolve();
 function xcell(key) {
   const run = async () => {
@@ -145,14 +160,22 @@ function xcell(key) {
       const x = k === 'r' ? {w: t.winter_room || '', h: t.opening_hours || '', b: t.beds || t.capacity || '', ph: t.phone || t['contact:phone'] || '', web: t.website || t['contact:website'] || '', op: t.operator || ''} : 0;
       rows.push([id, name || (sub === 'lliure' ? 'Shelter' : 'Hut'), k, ele || null, la, lo, sub, x]);
     }
+    return desaCel(X, key, rows);
+  };
+  const p = xq.then(run, run); xq = p.catch(() => {}); return p;
+}
+// els que porta un paquet de mapa: el mateix número d'OpenStreetMap, o sigui que no surten mai repetits
+function xpaq(key, files) {
+  const run = async () => { const X = (await kvGet('xpts')) || {cells: {}, pts: []}; if (X.cells[key]) return []; return desaCel(X, key, files.filter(r => !P.idx.has(r[0]))); };
+  const p = xq.then(run, run); xq = p.catch(() => {}); return p;
+}
+async function desaCel(X, key, rows) {
     X.cells[key] = Date.now(); X.pts.push(...rows); await kvSet('xpts', X);
     addRows(rows);
     if (!grid) buildGrid();
     rivals(); scan(grid, rows.map(r => ptObj(P.idx.get(r[0]))), auto);
     await sendAuto();
     return rows;
-  };
-  const p = xq.then(run, run); xq = p.catch(() => {}); return p;
 }
 const cellKey = (lat, lon, C) => Math.floor((lon + 180) / C) * 100003 + Math.floor((lat + 90) / C);
 const row = i => [P.ids[i], P.name[i], P.k[i], P.ele[i] || null, P.lat[i], P.lon[i], P.sub[i]];
@@ -640,7 +663,9 @@ self.onmessage = async e => {
         out.sort((a, b) => b[0] - a[0]);
         r = {rows: out.slice(0, 40).map(([, i]) => row(i)), al: Object.fromEntries(out.slice(0, 40).filter(x => x[2]).map(([, i, k]) => [P.ids[i], P.al[P.ids[i]].split('|')[k - 1]]))}; break;
       }
-      case 'cercaprep': await cercaPrep(); r = true; break;
+      case 'cercaprep': await cercaPrep(); poblesPrep().catch(() => {}); r = true; break;
+      case 'xpaq': r = await xpaq(e.data.key, e.data.rows); break;
+      case 'pobles': r = await pobles(e.data.q); break;
       case 'xcells': r = Object.keys(((await kvGet('xpts')) || {}).cells || {}); break;
       case 'custom': {
         custom = e.data.custom || [];
