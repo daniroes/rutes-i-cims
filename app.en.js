@@ -1172,7 +1172,7 @@ map.on('popupopen', e => { e.popup.getElement().onclick = onPopClick; });
 setTimeout(() => ask('cercaprep').catch(() => {}), 9000);   // deixa la cerca a punt sense aturar res
 const later = f => { const id = fx.id; setTimeout(() => id && fx.id === id && f(), 0); };
 function listChooser(p) {
-  return `<div class="pp" data-pid="${esc(p.id)}"><h3>Add «${esc(p.name)}» a…</h3><div class="ullist"><button type="button" data-act="addl" data-l="goals" class="${isGoal(p) ? 'on' : ''}">Goals${isGoal(p) ? ' ✓' : ''}</button>${st.ulists.map(l => `<button type="button" data-act="addl" data-l="${esc(l.id)}" class="${ulHas(l, 'p', p.id) ? 'on' : ''}">${esc(l.nom)}${ulHas(l, 'p', p.id) ? ' ✓' : ''}</button>`).join('')}</div>
+  return `<div class="pp" data-pid="${esc(p.id)}"><h3>Add «${esc(p.name)}» a…</h3><div class="ullist"><button type="button" data-act="addl" data-l="goals" class="${isGoal(p) ? 'on' : ''}">Goals${isGoal(p) ? ' ✓' : ''}</button>${st.ulists.filter(l => !l.carp).map(l => `<button type="button" data-act="addl" data-l="${esc(l.id)}" class="${ulHas(l, 'p', p.id) ? 'on' : ''}">${esc(l.nom)}${ulHas(l, 'p', p.id) ? ' ✓' : ''}</button>`).join('')}<button type="button" data-act="pcarp">“To do” folder…</button></div>
       <div class="ulnew"><input id="popUlName" placeholder="New list…" maxlength="60"><button type="button" class="btn" data-act="newl">Create</button></div><button type="button" class="linkb" data-act="back">‹ Done</button></div>`;
 }
 function toggleGoal(p) {
@@ -1206,6 +1206,7 @@ function onPopClick(e) {
     else { const l = st.ulists.find(x => x.id === lid); if (l && ulHas(l, 'p', p.id)) { delFromList(l.id, 'p', p.id); toast(`Removed from «${l.nom}»`, 2000); } else if (l) { addToList(lid, 'p', p.id, true); toast(`Added to «${l.nom}»`, 2000); } }
     invalidate('reptes'); return later(() => pop.setContent(listChooser(p)));
   }
+  if (b.dataset.act === 'pcarp') return triaCarpeta({cap: false, fet: l => { l.us = Date.now(); addToList(l.id, 'p', p.id); carpPinta(); }});
   if (b.dataset.act === 'newl') { const inp = pop.getElement().querySelector('#popUlName'); const l = newList(inp && inp.value); addToList(l.id, 'p', p.id, true); toast(`Added to «${l.nom}»`, 2500); return later(() => pop.setContent(listChooser(p))); }
   if (b.dataset.act === 'back') return later(() => pop.setContent(popupHtml(p)));
   if (b.dataset.act === 'delpt') { st.custom = st.custom.filter(c => c.id !== p.id); tancaFitxa(); mergeCustom(); dataChanged(); saveKV(); ask('custom', {custom: st.custom}); }
@@ -1246,7 +1247,7 @@ async function showTrekProfile(g) {
   if (!ample() && sheetState === 'ple') setSheet('mig');
 }
 async function selectTrack(id, fit) {
-  if (st.sel !== id) st.actMenu = null; st.sel = id; selLayer.clearLayers();
+  if (st.sel !== id) st.actMenu = null; st.sel = id; selLayer.clearLayers(); requestAnimationFrame(carpPinta);
   if (!st.follow) { prof.cursor = null; prof.trek = null; }
   $$('#routeList li[data-id]').forEach(li => li.classList.toggle('sel', li.dataset.id === id));
   if (!id) { if (!st.follow) { $('#prof').hidden = true; prof.t = null; } return; }
@@ -1675,6 +1676,7 @@ function tornaEnrere() {
   if (ID.sel) return tancaIdea(), true;
   if (!$('#comp').hidden) return compTanca(), true;
   if (VO.on) return VO.V ? (VO.V = null, pintaVoltes(), pintaVolta()) : tancaVolta(), true;
+  if (!$('#triaC').hidden) return tcTanca(), true;
   for (const id of ['openAs', 'recAs']) if (!$('#' + id).hidden) { const n = $('#' + id).querySelector('[data-oa=no],[data-ra=cancel]'); if (n) n.click(); return true; }
   if (!$('#layers').hidden) return $('#layers').hidden = true;
   if (!$('#bpaMenu').hidden) return $('#bpaMenu').hidden = true;
@@ -2257,7 +2259,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 81;
+const VERSIO = 82;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -2313,7 +2315,7 @@ async function addPlanFiles(files) {
     const r = await ask('parsePlan', {files}), ok = r.filter(x => !x.bad);
     for (const x of ok) st.plans.unshift({id: newId(), name: x.name, mode: x.mode, polys: [x.poly], km: x.dist / 1000, up: x.gain, hasEle: x.hasEle, wpts: x.wpts, at: today(), src: 'Imported GPX'});
     let nC = ''; for (const p of st.plans.slice(0, ok.length).reverse()) nC = aCarpeta(p.id); await savePlans(); requestCovers(); invalidate('perfer'); if (ok.length > 1 && nC) carpEnquadra();
-    toast([ok.length && `${ok.length} ${ok.length === 1 ? 'route added' : 'routes added'} to «${nC || 'To do'}»`, r.length - ok.length && `${r.length - ok.length} could not be read`].filter(Boolean).join(' · ') || 'No route', 5000);
+    const tx = [ok.length && `${ok.length} ${ok.length === 1 ? 'route added' : 'routes added'} to «${nC || 'To do'}»`, r.length - ok.length && `${r.length - ok.length} could not be read`].filter(Boolean).join(' · ') || 'No route', ids = st.plans.slice(0, ok.length).map(p => p.id).reverse(); if (ok.length) desatA(tx, nC, l => { posaCarpeta(ids, l); renderPlans(); }); else toast(tx, 5000);
     if (ok.length === 1) openPlan(st.plans[0].id);
   } catch (err) { toast('Error reading the route: ' + err.message, 6000); }
 }
@@ -2363,17 +2365,23 @@ const carpOn = () => !st.carp ? null : st.carp === '*' ? {id: '*', nom: 'No fold
 const carpAra = () => { const l = tab === 'perfer' ? carpOn() : null; return l && l.id !== '*' ? l : null; };   // on va el que facis de nou
 const carpItems = l => { const R = []; for (const it of l.items) { const o = it.t === 'pl' ? planById(it.id) : it.t === 'p' ? st.pts.get(it.id) : it.t === 'id' ? it.x : null; if (o && !(it.t === 'pl' && o.fet)) R.push({t: it.t, id: it.id, o, n: R.length + 1, col: CCOL[R.length % CCOL.length]}); } return R; };
 function aCarpeta(id) { const l = carpAra(); if (!l) return ''; if (!ulHas(l, 'pl', id)) { l.items.push({t: 'pl', id}); saveUL(); } return l.nom; }
-function mouCarpeta(id, l) { const te = ulHas(l, 'pl', id); for (const c of carps()) if (c === l ? te : c.carp) c.items = c.items.filter(i => !(i.t === 'pl' && i.id === id)); if (!te) l.items.push({t: 'pl', id}); saveUL(); invalidate('reptes'); }
-const CP = {ly: L.layerGroup().addTo(map), k: '', sel: null, R: [], LL: new WeakMap()};
+function posaCarpeta(ids, l) { for (const c of carps()) if (c.carp && c !== l) c.items = c.items.filter(i => !(i.t === 'pl' && ids.includes(i.id))); if (l) { for (const id of ids) if (!ulHas(l, 'pl', id)) l.items.push({t: 'pl', id}); l.us = Date.now(); } saveUL(); invalidate('reptes', 'perfer'); }
+const recents = L_ => [...L_].sort((a, b) => (b.us || 0) - (a.us || 0));
+// les carpetes amb l'ull obert es queden al mapa, encara que no hi siguis a dins. Amb més d'una, cada carpeta té un color
+const CM = () => st.carpMap || (st.carpMap = new Set(ls.get('carpMap', [])));
+const carpVista = () => { if (st.follow) return []; const l = tab === 'perfer' ? carpOn() : null; return l ? [l] : carps().filter(l => CM().has(l.id)); };
+const carpCol = l => { const V = carps().filter(x => CM().has(x.id)); return V.length > 1 && V.includes(l) ? CCOL[V.indexOf(l) % CCOL.length] : ''; };
+const CP = {ly: L.layerGroup().addTo(map), k: '', sel: null, R: [], M: [], fluix: false, LL: new WeakMap()};
 const cpLin = p => { let a = CP.LL.get(p.polys); if (!a) CP.LL.set(p.polys, a = (p.polys || []).map(s => RIC.decode3(s).map(q => [q[0], q[1]])).filter(q => q.length)); return a; };
+const carpVist = V => { const S = new Set(); return V.flatMap(l => carpItems(l).filter(x => !(l.amaga || []).includes(x.id) && !S.has(x.t + x.id) && S.add(x.t + x.id)).map(x => ({...x, l, col: V.length > 1 ? carpCol(l) : x.col}))); };
 function carpPinta() {
-  const l = tab === 'perfer' && !st.follow ? carpOn() : null, fluix = !!(st.plan || PL.on || st.pfView === 'idees'), am = l && l.amaga || [];
-  const I = l ? carpItems(l).filter(x => !am.includes(x.id) && x.id !== st.plan) : [], k = JSON.stringify([fluix, CP.sel, I.map(x => [x.id, x.n, x.o.km, x.o.polys && x.o.polys.length])]);
-  if (k === CP.k) return; CP.k = k; CP.ly.clearLayers(); CP.R = []; const pos = [];
+  const V = carpVista(), fluix = !!(st.plan || PL.on || VO.on || st.sel || st.focus || ID.sel || tab === 'perfer' && st.pfView === 'idees'), I = V.length ? carpVist(V).filter(x => x.id !== st.plan) : [];
+  const k = JSON.stringify([fluix, CP.sel, I.map(x => [x.id, x.n, x.col, x.o.km, x.o.polys && x.o.polys.length])]);
+  if (k === CP.k) return; CP.k = k; CP.fluix = fluix; CP.ly.clearLayers(); CP.R = []; CP.M = []; const pos = [];
   for (const x of [...I].sort((a, b) => (a.id === CP.sel) - (b.id === CP.sel))) {
     const s = x.id === CP.sel; let q = null;
     if (x.t === 'pl') {
-      const P = cpLin(x.o); if (!P.length) continue; const T = P.flat(); CP.R.push({x, P});
+      const P = cpLin(x.o); if (!P.length) continue; const T = P.flat(), bb = L.latLngBounds(T); CP.R.push({x, P, bb});
       L.polyline(P, {color: '#0b0f13', weight: s ? 9 : 6.5, opacity: fluix ? .25 : .6, interactive: false}).addTo(CP.ly);
       L.polyline(P, {color: x.col, weight: s ? 5.5 : 3.8, opacity: fluix ? .55 : 1, interactive: false}).addTo(CP.ly);
       L.circleMarker(T[0], {radius: 4, color: '#0b0f13', weight: 1.5, fillColor: '#fff', fillOpacity: fluix ? .5 : 1, interactive: false}).addTo(CP.ly);
@@ -2381,30 +2389,37 @@ function carpPinta() {
       let m = -1; for (const f of [.5, .38, .62, .25, .75, .9]) { const c = T[Math.floor(f * (T.length - 1))], d = Math.min(.02, ...pos.map(o => Math.hypot(o[0] - c[0], (o[1] - c[1]) * .7))); if (d > m * 1.15) { m = d; q = c; } }
     } else q = x.t === 'p' ? [x.o.lat, x.o.lon] : [x.o.la, x.o.lo];
     pos.push(q); const mk = L.marker(q, {icon: L.divIcon({className: 'cpn' + (s ? ' sel' : ''), html: `<b style="background:${x.col}">${x.n}</b>`, iconSize: [40, 40]}), opacity: fluix ? .6 : 1, interactive: !fluix, zIndexOffset: s ? 900 : 0, keyboard: false}).addTo(CP.ly);
-    if (!fluix) mk.on('click', () => carpToca(x, q));
+    if (!fluix) mk.on('click', () => carpToca(x, q)); CP.M.push({mk, q, s});
   }
+  carpNet();
 }
+// amb moltes rutes, els números que se superposen s'amaguen fins que t'hi acostes. Les línies hi són sempre
+function carpNet() { const A = []; for (const m of [...CP.M].sort((a, b) => b.s - a.s)) { const c = map.latLngToContainerPoint(m.q), ok = m.s || !A.some(o => Math.abs(o.x - c.x) < 21 && Math.abs(o.y - c.y) < 21), e = m.mk.getElement(); if (ok) A.push(c); if (e) e.style.display = ok ? '' : 'none'; } }
+map.on('zoomend', carpNet);
+{ const neta = lineLayer.clearLayers; lineLayer.clearLayers = function () { requestAnimationFrame(carpPinta); return neta.call(this); }; }   // en obrir o tancar una altra cosa, les carpetes s'esvaeixen o tornen
 const carpSub = x => x.t === 'pl' ? [fmtN(x.o.km, 1) + ' km', x.o.up ? '↑ ' + fmtN(x.o.up) + ' m' : '', tempsTxt(x.o.km, x.o.up || 0, x.o.mode)].filter(Boolean).join(' · ') : x.t === 'p' ? [KIND[x.o.k], x.o.ele ? fmtN(x.o.ele) + ' m' : ''].filter(Boolean).join(' · ') : ['Idea', x.o.grau, x.o.up && '↑ ' + fmtN(x.o.up) + ' m', x.o.font].filter(Boolean).map(esc).join(' · ');
 const carpNom = x => x.t === 'id' ? [x.o.cim, x.o.nom].filter(Boolean).join(' · ') : x.o.name;
-function carpObre(x) { map.closePopup(); if (x.t === 'pl') { if (!ample() && sheetState === 'peek') setSheet('mig'); openPlan(x.id); } else if (x.t === 'p') openPeak(x.id, true); else obreIdea(x.o); }
+function carpObre(x) { map.closePopup(); if (x.t === 'pl') { if (!ample() && sheetState === 'peek') setSheet('mig'); if (tab !== 'perfer') setTab('perfer'); st.pfView = 'plans'; if (x.l) st.carp = x.l.id; openPlan(x.id); } else if (x.t === 'p') openPeak(x.id, true); else obreIdea(x.o); }
 // tocar una ruta al mapa: es ressalta, i se'n veu el nom amb un botó per obrir-la
 function carpToca(x, ll) {
   CP.sel = x.id; carpPinta(); $$('#p-perfer .cpl li').forEach(e => { const s = e.dataset.cpx === x.id; e.classList.toggle('cps', s); if (s && sheetState !== 'peek') e.scrollIntoView({block: 'nearest'}); });
-  const el = document.createElement('div'); el.className = 'pp cpp'; el.innerHTML = `<h3>${esc(carpNom(x))}</h3><p class="sub">${carpSub(x)}</p><button type="button" class="btn primary block">Open</button>`; el.querySelector('button').onclick = () => carpObre(x);
+  const el = document.createElement('div'); el.className = 'pp cpp'; el.innerHTML = `<h3>${esc(carpNom(x))}</h3><p class="sub">${carpSub(x)}${carpVista().length > 1 ? '<br>' + esc(x.l.nom) : ''}</p><button type="button" class="btn primary block">Open</button>`; el.querySelector('button').onclick = () => carpObre(x);
   L.popup({minWidth: 200, maxWidth: 270, offset: [0, -8], closeButton: false}).setLatLng(ll).setContent(el).openOn(map);
 }
 function carpMapa(e) {
-  if (!CP.R.length || st.plan || PL.on || st.pfView === 'idees') return false; const c = e.containerPoint; let m = 18, r = null;
-  for (const {x, P} of CP.R) for (const t of P) { let a = null; for (const q of t) { const b = map.latLngToContainerPoint(q); if (a && Math.min(a.x, b.x) - 18 < c.x && Math.max(a.x, b.x) + 18 > c.x && Math.min(a.y, b.y) - 18 < c.y && Math.max(a.y, b.y) + 18 > c.y) { const d = L.LineUtil.pointToSegmentDistance(c, a, b); if (d < m) { m = d; r = x; } } a = b; } }
+  if (!CP.R.length || CP.fluix) return false; const c = e.containerPoint; let m = 18, r = null;
+  const zona = L.latLngBounds(map.containerPointToLatLng([c.x - 18, c.y + 18]), map.containerPointToLatLng([c.x + 18, c.y - 18]));
+  for (const {x, P, bb} of CP.R) if (bb.intersects(zona)) for (const t of P) { let a = null; for (const q of t) { const b = map.latLngToContainerPoint(q); if (a && Math.min(a.x, b.x) - 18 < c.x && Math.max(a.x, b.x) + 18 > c.x && Math.min(a.y, b.y) - 18 < c.y && Math.max(a.y, b.y) + 18 > c.y) { const d = L.LineUtil.pointToSegmentDistance(c, a, b); if (d < m) { m = d; r = x; } } a = b; } }
   if (r) { carpToca(r, e.latlng); return true; } if (CP.sel) { CP.sel = null; carpPinta(); $$('#p-perfer .cps').forEach(e => e.classList.remove('cps')); } return false;
 }
-function carpEnquadra() { const l = carpOn(); if (!l) return; const am = l.amaga || [], b = L.latLngBounds([]); for (const x of carpItems(l)) if (!am.includes(x.id)) { if (x.t === 'pl') for (const t of cpLin(x.o)) for (const q of t) b.extend(q); else b.extend(x.t === 'p' ? [x.o.lat, x.o.lon] : [x.o.la, x.o.lo]); } if (b.isValid()) enquadra(b); }
+function carpEnquadra(V = carpVista()) { const b = L.latLngBounds([]); for (const x of carpVist(V)) { if (x.t === 'pl') for (const t of cpLin(x.o)) for (const q of t) b.extend(q); else b.extend(x.t === 'p' ? [x.o.lat, x.o.lon] : [x.o.la, x.o.lo]); } if (b.isValid()) enquadra(b); }
 function obreCarp(id) {
   st.plan = null; st.trek = null; st.focus = null; st.carp = id; st.carpTria = false; CP.sel = null; lineLayer.clearLayers(); map.closePopup(); if (st.sel) selectTrack(null); else if (!st.follow) $('#prof').hidden = true;
+  { const l = carps().find(l => l.id === id); if (l) { l.us = Date.now(); saveUL(); } }
   st.pfView = 'plans'; if (tab !== 'perfer') setTab('perfer'); if (!ample() && sheetState !== 'mig') setSheet('mig'); renderPlans(); st.dirty.perfer = false; body.scrollTop = 0; carpEnquadra();
 }
 const rutaLi = (p, x) => { const F = st.follow, c = st.planCover[p.id], off = planRegs(p.id).some(r => r[1].done), a = planAval(p), av = avRuta(p); return `<li data-plan="${esc(p.id)}"${x ? ` data-cpx="${esc(p.id)}" class="${x.am ? 'apag' : ''}${CP.sel === p.id ? ' cps' : ''}"` : ''}>${x ? `<span class="cpd" style="background:${x.col}">${x.n}</span>` : `<span class="ico" style="color:var(--mute)">${ICON[p.mode] || ICON.peu}</span>`}<div><div class="nm">${esc(p.name)}</div><div class="mt">${[fmtN(p.km, 1) + ' km', p.up ? '↑ ' + fmtN(p.up) + ' m' : '', c >= .01 ? Math.round(c * 100) + ' % done' : '', off ? '<span class="ja">map downloaded</span>' : ''].filter(Boolean).join(' · ')}</div>${av && a.v > 0 && a.falta.length ? '<div class="mt falta">Part of the bulletin is missing</div>' : ''}</div><div class="rt">${F && F.id === p.id ? '<span class="badge live">GPS</span>' : ''}${av}${x ? ullBtn(x) : ''}</div>${av && st.avx === p.id ? `<div class="avx">${avDet(a)}</div>` : ''}</li>`; };
-const ullBtn = x => `<button type="button" class="cpu" data-cpull="${esc(x.id)}" aria-pressed="${!x.am}" aria-label="Show it on the map">${x.am ? UI.ullNo : UI.ull}</button>`;
+const ullBtn = x => `<button type="button" class="cpu${x.am ? '' : ' on'}" data-cpull="${esc(x.id)}" aria-pressed="${!x.am}" aria-label="Show it on the map">${x.am ? UI.ullNo : UI.ull}</button>`;
 const accH = l => `<div class="accions"><button type="button" class="pri" data-drawplan>${UI.llapis}<b>Draw</b></button><button type="button" data-volta>${UI.volta}<b>Loop</b></button><button type="button" data-addplan>${UI.fitxer}<b>Add</b></button><button type="button" data-idees>${UI.idea}<b>Ideas</b></button></div>`;
 const nRutes = n => `${fmtN(n)} ${n === 1 ? 'route' : 'routes'}`;
 const avNota = L_ => L_.some(p => { const a = planAval(p); return a && (a.v > 0 || esHivern()); }) ? '<p class="hint">Official danger at the route\'s elevations. It\'s a guide: read the bulletin and assess the terrain.</p>' : '';
@@ -2412,20 +2427,47 @@ function renderCarp(l) {
   const I = carpItems(l), am = l.amaga || [], S = l.id === '*', R = I.filter(x => x.t === 'pl'), altres = I.length - R.length, lliures = S ? [] : solts();
   const vell = $('#cpName'), viu = vell && document.activeElement === vell && [vell.value, vell.selectionStart, vell.selectionEnd];
   $('#p-perfer').innerHTML = `<button class="back" data-cpt>‹ To do</button>
-    <div class="rth">${S ? '<h2>No folder</h2>' : st.canviaNom === l.id ? `<input id="cpName" class="nomg" type="text" value="${esc(l.nom)}" maxlength="60" enterkeyhint="done" aria-label="Folder name">` : `<h2><button type="button" data-cpnom aria-label="Rename: ${esc(l.nom)}"><span>${esc(l.nom)}</span>${UI.llapis}</button></h2>`}<p>${[R.length ? nRutes(R.length) : '', altres ? `${altres} ${altres === 1 ? 'place or idea' : 'places or ideas'}` : ''].filter(Boolean).join(' &nbsp;·&nbsp; ')}</p></div>
+    <div class="rth">${S ? '<h2>No folder</h2>' : st.canviaNom === l.id ? `<input id="cpName" class="nomg" type="text" value="${esc(l.nom)}" maxlength="60" enterkeyhint="done" aria-label="Folder name">` : `<h2><button type="button" data-cpnom aria-label="Rename: ${esc(l.nom)}"><span>${esc(l.nom)}</span>${UI.llapis}</button></h2>`}<p>${[R.length ? nRutes(R.length) : '', altres ? `${altres} ${altres === 1 ? 'place or idea' : 'places or ideas'}` : ''].filter(Boolean).join(' &nbsp;·&nbsp; ')}</p>${I.length > 1 ? `<button type="button" class="cplk" data-cptot>${am.length ? UI.ull : UI.ullNo}${am.length ? 'Show all' : 'Hide all'}</button>` : ''}</div>
     ${S ? '' : accH()}${R.length ? capAv() : ''}
     <ul class="list pfl cpl">${I.map(x => { x.am = am.includes(x.id); return x.t === 'pl' ? rutaLi(x.o, x) : `<li data-cpo="${esc(x.id)}" data-cpx="${esc(x.id)}" class="${x.am ? 'apag' : ''}"><span class="cpd" style="background:${x.col}">${x.n}</span><div><div class="nm">${esc(carpNom(x))}</div><div class="mt">${carpSub(x)}</div></div><div class="rt"><button type="button" class="cpu" data-cptreu="${esc(x.t + '|' + x.id)}" aria-label="Remove from the folder">✕</button>${ullBtn(x)}</div></li>`; }).join('') || '<li class="empty">Still empty. Whatever you add with these buttons goes here.</li>'}</ul>${avNota(R.map(x => x.o))}
-    ${lliures.length ? `<div class="grp">${fila(`data-cptria aria-expanded="${!!st.carpTria}"`, UI.mes, 'Add routes you already have', st.carpTria ? '' : `${fmtN(lliures.length)} with no folder`)}${st.carpTria ? `<ul class="list cptl">${lliures.map(p => `<li data-cpadd="${esc(p.id)}"><span class="ico" style="color:var(--mute)">${ICON[p.mode] || ICON.peu}</span><div><div class="nm">${esc(p.name)}</div><div class="mt">${fmtN(p.km, 1)} km</div></div><button type="button" class="addl" aria-label="Add">＋</button></li>`).join('')}</ul>` : ''}</div>` : ''}
+    ${lliures.length ? `<div class="grp">${fila(`data-cptria aria-expanded="${!!st.carpTria}"`, UI.mes, 'Add routes you already have', st.carpTria ? '' : `${fmtN(lliures.length)} with no folder`)}${st.carpTria ? `${lliures.length > 10 ? filtre('cpF1', 'Search routes') : ''}<ul class="list cptl">${lliures.map(p => `<li data-cpadd="${esc(p.id)}" data-nom="${esc(p.name)}"><span class="ico" style="color:var(--mute)">${ICON[p.mode] || ICON.peu}</span><div><div class="nm">${esc(p.name)}</div><div class="mt">${fmtN(p.km, 1)} km</div></div><button type="button" class="addl" aria-label="Add">＋</button></li>`).join('')}</ul>` : ''}</div>` : ''}
     ${l.carp ? '<button type="button" class="btn perill block cpdel" data-cpdel>Delete folder</button>' : ''}`;
   if (viu && $('#cpName')) { const i = $('#cpName'); i.value = viu[0]; i.focus({preventScroll: true}); i.setSelectionRange(viu[1], viu[2]); }   // si es repinta mentre hi escrius, no es perd res
 }
 let avPlansAsked = 0;
-function renderPlans() { const l = carpOn(); if (st.carp && !l) st.carp = null; if (perFer().length && !AV.t && navigator.onLine && Date.now() - avPlansAsked > 6e5) { avPlansAsked = Date.now(); loadAllaus().then(() => { if (AV.data) invalidate('perfer'); }).catch(() => {}); } if (st.plan) renderPlan(planById(st.plan)); else if (l) renderCarp(l); else renderPerFer(); carpPinta(); }
+function renderPlans() { const a = document.activeElement, viu = a && a.id && a.matches('#p-perfer [data-filtra]') && [a.id, a.value]; pintaPlans(); const i = viu && document.getElementById(viu[0]); if (i) { i.value = viu[1]; i.focus({preventScroll: true}); filtraLl(i); } }
+function pintaPlans() { const l = carpOn(); if (st.carp && !l) st.carp = null; if (perFer().length && !AV.t && navigator.onLine && Date.now() - avPlansAsked > 6e5) { avPlansAsked = Date.now(); loadAllaus().then(() => { if (AV.data) invalidate('perfer'); }).catch(() => {}); } if (st.plan) renderPlan(planById(st.plan)); else if (l) renderCarp(l); else renderPerFer(); carpPinta(); }
+const filtre = (id, t) => `<input type="search" class="cff" id="${id}" data-filtra placeholder="${t}" autocomplete="off" enterkeyhint="search">`;
+const carpQue = l => { const I = carpItems(l), n = I.filter(x => x.t === 'pl').length, a = I.length - n; return I.length ? [n ? nRutes(n) : '', a ? `${a} ${a === 1 ? 'place or idea' : 'places or ideas'}` : ''].filter(Boolean).join(' · ') : 'Empty'; };
+const carpFila = l => { const on = CM().has(l.id), c = carpCol(l); return `<div class="cfr" data-nom="${esc(l.nom)}">${fila(`data-carp="${esc(l.id)}"`, `<span${c ? ` style="color:${c}"` : ''}>${UI.carpeta}</span>`, esc(l.nom), carpQue(l))}<button type="button" class="cpu${on ? ' on' : ''}" data-cfull="${esc(l.id)}" aria-pressed="${on}" aria-label="Show the folder on the map">${on ? UI.ull : UI.ullNo}</button></div>`; };
+// fins a 6, totes; si n'hi ha més, les últimes que has fet servir i les que són al mapa. La resta, amb un buscador
+function carpLlista(C) {
+  if (C.length <= 6) return `<div class="grp">${recents(C).map(carpFila).join('')}</div>`;
+  if (st.cfTot) return `<div class="grp">${filtre('cpF2', 'Search folders')}${[...C].sort((a, b) => a.nom.localeCompare(b.nom, 'ca')).map(carpFila).join('')}${fila('data-cfmes', UI.avall, 'Only recent ones', '', '', 'cfg')}</div>`;
+  const R = recents(C), D = R.filter((l, i) => i < 4 || CM().has(l.id)); return `<div class="grp">${D.map(carpFila).join('')}${fila('data-cfmes', UI.busca, 'All folders', '', C.length)}</div>`;
+}
+// en repintar mentre busques, el que has escrit es queda
+const filtraLl = i => { const n = nzs(i.value.trim()), g = i.parentElement; let q = 0; for (const e of g.querySelectorAll('[data-nom]')) { const si = nzs(e.dataset.nom).includes(n); e.hidden = !si; q += si; } return q; };
+document.addEventListener('input', e => { const i = e.target; if (i.matches && i.matches('[data-filtra]')) { const q = filtraLl(i); if (i.id === 'tcF') tcNova(i.value.trim(), q); } });
+/* triar carpeta: el mateix quadre des d'una ruta, una idea, un cim o un fitxer acabat d'obrir */
+let TRC = null;
+function triaCarpeta({ara = null, cap = true, fet}) {
+  const C = recents(carps()), m = C.length > 6; TRC = {fet};
+  $('#triaC .card').innerHTML = `<b>Which folder?</b>${m ? filtre('tcF', 'Search or create a folder') : ''}${C.length ? `<div class="tcl">${cap && ara ? '<button type="button" data-tc="" data-nom="Sense carpeta"><i></i><span>No folder</span></button>' : ''}${C.map(l => `<button type="button" data-tc="${esc(l.id)}" data-nom="${esc(l.nom)}" class="${ara === l.id ? 'on' : ''}">${UI.carpeta}<span>${esc(l.nom)}</span><small>${ara === l.id ? '✓' : ''}</small></button>`).join('')}</div>` : ''}<div id="tcN"></div><button type="button" class="btn ghost block" data-tcno>Cancel</button>`;
+  tcNova('', 1); $('#triaC').hidden = false; if (!C.length) tcEscriu();
+}
+function tcNova(t, q) { const g = $('#tcN'); g.innerHTML = `<button type="button" class="btn block" data-tcnova="${esc(t)}">${t ? `＋ Create «${esc(t)}»` : '＋ New folder'}</button>`; g.hidden = !!t && $$('#triaC [data-tc]').some(b => nzs(b.dataset.nom) === nzs(t)); }
+function tcEscriu() { $('#tcN').innerHTML = '<div class="ulnew"><input id="tcNom" placeholder="Folder name" maxlength="60" enterkeyhint="done"><button type="button" class="btn primary" data-tcmk>Create</button></div>'; $('#tcNom').focus(); }
+const tcTanca = l => { const t = TRC; TRC = null; $('#triaC').hidden = true; if (t && l !== undefined) t.fet(l); };
+$('#triaC').onclick = e => { const b = e.target.closest('button'); if (!b) { if (e.target.id === 'triaC') tcTanca(); return; } if ('tcno' in b.dataset) return tcTanca(); if ('tc' in b.dataset) return tcTanca(b.dataset.tc ? carps().find(l => l.id === b.dataset.tc) : null); if ('tcnova' in b.dataset) return b.dataset.tcnova ? tcTanca(newList(b.dataset.tcnova, true)) : tcEscriu(); if ('tcmk' in b.dataset) { const v = $('#tcNom').value.trim(); if (v) tcTanca(newList(v, true)); else $('#tcNom').focus(); } };
+$('#triaC').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'tcNom') $('#triaC [data-tcmk]').click(); });
+// s'ha desat: es diu on, i amb un toc es canvia de carpeta. Mai es pregunta abans
+function desatA(txt, nom, mou) { toastB(txt, nom ? 'Change' : 'Folder', () => triaCarpeta({ara: (carps().find(l => l.nom === nom) || {}).id, fet: l => { mou(l); carpPinta(); toast(l ? `Now in «${l.nom}»` : 'Not in any folder now', 2500); }}), 7000); }
 function renderPerFer() {
   const F = st.follow, C = carps(), S = solts();
   $('#p-perfer').innerHTML = `${F ? `<div class="sec follow-on"><h3>${F.lliure ? 'Recording an outing' : 'Seguint: ' + esc(F.name)}</h3><div class="btns"><button class="btn" data-fshow>Show it</button><button class="btn ghost" data-fstop>Finish</button></div></div>` : ''}
     ${accH()}
-    ${C.length ? `<div class="ordh"><h2>Folders</h2><span><button type="button" class="cplk" data-cpnova>＋ New</button></span></div><div class="grp">${C.map(l => { const I = carpItems(l), n = I.filter(x => x.t === 'pl').length, a = I.length - n; return fila(`data-carp="${esc(l.id)}"`, UI.carpeta, esc(l.nom), I.length ? [n ? nRutes(n) : '', a ? `${a} ${a === 1 ? 'place or idea' : 'places or ideas'}` : ''].filter(Boolean).join(' · ') : 'Empty'); }).join('')}</div>` : ''}
+    ${C.length ? `<div class="ordh"><h2>Folders</h2><span><button type="button" class="cplk" data-cpnova>＋ New</button></span></div>${carpLlista(C)}` : ''}
     <div class="ordh"><h2>${C.length ? 'No folder' : 'Routes'}</h2><span>${S.length > 1 ? `<button type="button" class="cplk" data-carp="*">${UI.mapa}Show all on map</button>` : ''}${C.length ? '' : '<button type="button" class="cplk" data-cpnova>＋ Folder</button>'}</span></div>
     ${capAv()}
     <ul class="list pfl">${S.map(p => rutaLi(p)).join('') || (C.length ? '<li class="empty">All of them are in a folder.</li>' : '<li class="empty">No routes yet. Start with one of the buttons above.</li>')}</ul>${avNota(S)}${acabades()}${fetesHtml()}`;
@@ -2433,16 +2475,19 @@ function renderPerFer() {
 async function carpClic(e) {
   const q = s => e.target.closest(s); let b;
   if (b = q('[data-carp]')) return obreCarp(b.dataset.carp), true;
+  if (b = q('[data-cfull]')) { const l = carps().find(l => l.id === b.dataset.cfull), M = CM(); if (!l) return true; if (M.has(l.id)) M.delete(l.id); else { if (!carpItems(l).length) return toast('Still empty', 2500), true; M.add(l.id); if (carpItems(l).every(x => (l.amaga || []).includes(x.id))) { l.amaga = []; saveUL(); } } ls.set('carpMap', [...M]); tic(); const y = body.scrollTop; renderPlans(); body.scrollTop = y; if (M.has(l.id)) { if (!ample() && sheetState === 'ple') setSheet('mig'); carpEnquadra(); } return true; }
+  if (q('[data-cfmes]')) { st.cfTot = !st.cfTot; renderPlans(); return true; }
   if (q('[data-cpnova]')) { const l = newList('New folder', true); obreCarp(l.id); st.carpTria = solts().length > 0; st.canviaNom = l.id; renderPlans(); const i = $('#cpName'); i.focus(); i.select(); return true; }
   if (q('[data-cpt]')) { st.carp = null; CP.sel = null; map.closePopup(); renderPlans(); body.scrollTop = 0; return true; }
   if (st.plan || !st.carp) return false; const l = carpOn(); if (!l) return false;
   if (b = q('[data-cpull]')) { const id = b.dataset.cpull, A = l.amaga = l.amaga || [], i = A.indexOf(id); if (i < 0) A.push(id); else A.splice(i, 1); if (l.id !== '*') saveUL(); renderPlans(); return true; }
+  if (q('[data-cptot]')) { l.amaga = l.amaga && l.amaga.length ? [] : carpItems(l).map(x => x.id); if (l.id === '*') st.carpAm = l.amaga; else saveUL(); renderPlans(); if (!l.amaga.length) carpEnquadra(); return true; }
   if (b = q('[data-cptreu]')) { const [t, id] = b.dataset.cptreu.split('|'), cop = l.items; delFromList(l.id, t, id); renderPlans(); toastDesfes('Removed from the folder', () => { l.items = cop; saveUL(); invalidate('perfer'); }); return true; }
   if (b = q('[data-cpo]')) { const x = carpItems(l).find(x => x.id === b.dataset.cpo); if (x) carpObre(x); return true; }
   if (q('[data-cpnom]')) { st.canviaNom = l.id; renderPlans(); const i = $('#cpName'); i.focus(); i.select(); return true; }
   if (q('[data-cptria]')) { st.carpTria = !st.carpTria; renderPlans(); return true; }
-  if (b = q('[data-cpadd]')) { mouCarpeta(b.dataset.cpadd, l); tic(); renderPlans(); carpEnquadra(); return true; }
-  if (q('[data-cpdel]')) { const i = st.ulists.indexOf(l); st.ulists = st.ulists.filter(x => x !== l); saveUL(); st.carp = null; CP.sel = null; renderPlans(); body.scrollTop = 0; toastDesfes('Folder deleted. All the routes are still there.', () => { st.ulists.splice(i, 0, l); saveUL(); invalidate('perfer'); }); return true; }
+  if (b = q('[data-cpadd]')) { posaCarpeta([b.dataset.cpadd], l); tic(); renderPlans(); carpEnquadra(); return true; }
+  if (q('[data-cpdel]')) { const i = st.ulists.indexOf(l); st.ulists = st.ulists.filter(x => x !== l); CM().delete(l.id); ls.set('carpMap', [...CM()]); saveUL(); st.carp = null; CP.sel = null; renderPlans(); body.scrollTop = 0; toastDesfes('Folder deleted. All the routes are still there.', () => { st.ulists.splice(i, 0, l); saveUL(); invalidate('perfer'); }); return true; }
   return false;
 }
 const cpDesaNom = () => { const l = carpOn(), i = $('#cpName'); if (!l || !i || st.canviaNom !== l.id || document.activeElement === i) return; const v = i.value.trim().slice(0, 60); st.canviaNom = null; if (v) { l.nom = v; saveUL(); } renderPlans(); };
@@ -2484,8 +2529,7 @@ function renderPlan(pl) {
     <div class="rth">${st.canviaNom === pl.id ? `<input id="plName" class="nomg" type="text" value="${esc(pl.name)}" maxlength="80" enterkeyhint="done" aria-label="Route name">` : `<h2><button type="button" data-pnom aria-label="Rename: ${esc(pl.name)}"><span>${esc(pl.name)}</span>${UI.llapis}</button></h2>`}<p>${[fmtN(pl.km, 1) + ' km', pl.up ? '↑ ' + fmtN(pl.up) + ' m' : '', tempsTxt(pl.km, pl.up || 0, pl.mode)].filter(Boolean).join(' &nbsp;·&nbsp; ')}</p></div>
     ${pc ? `<div class="prgr"><div class="tr"><i style="width:${pc}%"></i></div><span>${pc} % done</span></div>` : ''}
     <button class="btn block gros${fol ? '' : ' primary'}" type="button" data-follow>${UI.nav}${fol ? 'Finish' : 'Follow with GPS'}</button>
-    <div class="acc">${B('data-pprof', UI.perfil, 'Profile', prof.trek === 'plan:' + pl.id && !$('#prof').hidden)}${B('data-pob="llistes"', UI.carpeta, nL.length ? esc(nL[0].nom) : 'Folder', nL.length)}${B('data-penvia', UI.gpx, 'Send')}${pl.draw ? B('data-pedit', UI.llapis, 'Edit') : ''}</div>
-    ${obert('llistes') ? `<div class="chips ulchips">${carps().map(l => `<button type="button" class="chip${ulHas(l, 'pl', pl.id) ? ' on' : ''}" data-plul="${esc(l.id)}">${esc(l.nom)}</button>`).join('')}${st.plulNew ? `<span class="ulnew"><input id="plUlName" placeholder="Name" maxlength="60"><button type="button" class="btn" data-plulmk>Create</button></span>` : '<button type="button" class="chip" data-plulnew>＋ New folder</button>'}</div>` : ''}
+    <div class="acc">${B('data-pprof', UI.perfil, 'Profile', prof.trek === 'plan:' + pl.id && !$('#prof').hidden)}${B('data-ptria', UI.carpeta, nL.length ? esc(nL[0].nom) : 'Folder', nL.length)}${B('data-penvia', UI.gpx, 'Send')}${pl.draw ? B('data-pedit', UI.llapis, 'Edit') : ''}</div>
     <div class="grp"><div class="fob${obert('mapa') ? ' ob' : ''}">${offTop(pl)}<div class="fco" id="offBox"${obert('mapa') ? '' : ' hidden'}>${offlineHtml(pl)}</div></div><div id="terrBox"></div>
     ${filaOb('nom', ICON[pl.mode] || ICON.peu, 'Sport', esc(SPORT[pl.mode] || ''), '', `<div class="field"><label for="plMode">Sport</label><select id="plMode">${MODES.map(m => `<option value="${m}"${m === pl.mode ? ' selected' : ''}>${SPORT[m]}</option>`).join('')}</select></div>`)}</div>
     <div class="row2 fi2">${pl.fet ? `<button type="button" class="btn" data-pnofeta="${esc(pl.id)}">Back to «To do»</button>` : `<button class="btn" type="button" data-pfeta="${esc(pl.id)}">✓ I've done it</button>`}<button class="btn perill" type="button" data-pdel>Delete</button></div>
@@ -2559,9 +2603,6 @@ $('#p-perfer').addEventListener('click', async e => {
   if (q('[data-volta]')) return obreVolta();
   if (q('[data-idees]')) { st.pfView = 'idees'; tab = ''; return setTab('perfer'); }
   if (await carpClic(e)) return;
-  const pu = q('[data-plul]'); if (pu && st.plan) { const l = st.ulists.find(x => x.id === pu.dataset.plul); if (l) mouCarpeta(st.plan, l); return renderPlans(); }
-  if (q('[data-plulnew]')) { st.plulNew = true; renderPlan(planById(st.plan)); setTimeout(() => $('#plUlName')?.focus(), 50); return; }
-  if (q('[data-plulmk]') && st.plan) { const l = newList($('#plUlName').value, true); mouCarpeta(st.plan, l); st.plulNew = false; return renderPlans(); }
   if (q('[data-drawplan]')) { st.plan = null; lineLayer.clearLayers(); return openPlanner(); }
   if (q('[data-fstop]')) return fAcaba();
   if (q('[data-fshow]')) { const F = st.follow; if (!ample()) setSheet('peek'); if (F && F.fix) { F.center = true; centerOn([F.fix.la, F.fix.lo], Math.max(map.getZoom(), 14)); updateFollowUI(); } return; }
@@ -2577,6 +2618,7 @@ $('#p-perfer').addEventListener('click', async e => {
   if (q('[data-pprof]')) { if (!st.follow && prof.trek === 'plan:' + pl.id && !$('#prof').hidden) selectTrack(null); else await showPlanProfile(pl); q('[data-pprof]')?.classList.toggle('on', !$('#prof').hidden); return; }
   const en = q('[data-penvia]'); if (en) return obreMenu(en, [['heat', 'Strava: this route\'s heatmap'], ['strava', 'Strava: create the route there'], ['app', 'Garmin, Suunto, Coros… (GPX)']], '', v => enviaPla(pl, v));
   if (q('[data-pedit]')) return openPlanner(pl);
+  if (q('[data-ptria]')) return triaCarpeta({ara: (carps().find(l => l.carp && ulHas(l, 'pl', pl.id)) || {}).id, fet: l => { posaCarpeta([pl.id], l); renderPlans(); }});
   const cx = q('[data-crux]'); if (cx) { const [la, lo] = cx.dataset.crux.split(',').map(Number); map.setView([la, lo], 15); if (!OV.slope) { OV.slope = true; OV.aspect = false; saveOV(); applyOV(); } if (!ample()) setSheet('peek'); return; }
   if (q('a[href^="http"]')) return;
   const po = q('[data-pob]'); if (po) {
@@ -3922,7 +3964,7 @@ async function savePlanner() {
   }
   pl.mode = PL.editId ? pl.mode : mode;
   const nC = PL.editId ? '' : aCarpeta(pl.id); await savePlans(); closePlanner(); requestCovers();
-  toast(PL.editId ? 'Route updated' : nC ? `Route saved to “${nC}»` : 'Route saved to «To do». You can rename it with the pencil.', 4000);
+  if (PL.editId) toast('Route updated', 4000); else desatA(`Ruta desada to «${nC || 'To do'}»`, nC, l => { posaCarpeta([pl.id], l); renderPlans(); });
   openPlan(pl.id);
 }
 $('#dProf').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; PL.prof = b.dataset.p; if (PROFS[PL.prof].mode) PL.sport = PL.prof; ls.set('drawProf', PL.prof); $$('#dProf button').forEach(x => x.classList.toggle('on', x === b)); plObre(null); plannerStats(); });
@@ -4749,26 +4791,34 @@ function idWebs(t) {
 }
 const idTroba = id => ID.L.find(x => x.id === id) || ls.get('idDes', []).find(x => x.id === id);
 async function obreIdea(x) {
-  ID.sel = x; if (st.sel) selectTrack(null); tancaFitxa(); if (!st.follow) $('#prof').hidden = true; $('#ideaP').hidden = false; if (!ample()) setSheet('peek'); pintaIdea(); ID.lin.clearLayers().addTo(map);
+  ID.sel = x; requestAnimationFrame(carpPinta); if (st.sel) selectTrack(null); tancaFitxa(); if (!st.follow) $('#prof').hidden = true; $('#ideaP').hidden = false; if (!ample()) setSheet('peek'); pintaIdea(); ID.lin.clearLayers().addTo(map);
   if (x.lin && !x.P) try { const d = await viuGet('https://api.camptocamp.org/routes/' + x.id.slice(1)), g = JSON.parse(d.geometry.geom_detail || 'null'); if (g) { const M = g.type === 'MultiLineString' ? g.coordinates : [g.coordinates]; x.P = M.sort((a, b) => b.length - a.length)[0].map(c => [invY(c[1]), c[0] / 20037508.34 * 180]); } } catch (e) {}
   if (ID.sel !== x) return; pintaIdea(); if (x.P) { L.polyline(x.P, {color: '#0b0f13', weight: 7, opacity: .55, interactive: false}).addTo(ID.lin); L.polyline(x.P, {color: '#ffcf33', weight: 4, interactive: false}).addTo(ID.lin); }
   L.circleMarker([x.la, x.lo], {radius: 9, color: '#0b0f13', weight: 2.5, fillColor: '#ffcf33', fillOpacity: 1, interactive: false}).addTo(ID.lin);
   const o = {...padPl('#ideaP'), maxZoom: 15}; map.fitBounds(L.latLngBounds(x.P || [[x.la, x.lo]]), {...o, ...(x.P ? {} : {maxZoom: Math.max(13, map.getZoom())})});
 }
-function tancaIdea() { ID.sel = null; $('#ideaP').hidden = true; ID.lin.remove(); }
+function tancaIdea() { ID.sel = null; requestAnimationFrame(carpPinta); $('#ideaP').hidden = true; ID.lin.remove(); }
 function pintaIdea() {
-  const x = ID.sel, b = idBpa(x), cA = carpAra(), des = cA ? ulHas(cA, 'id', x.id) : ls.get('idDes', []).some(d => d.id === x.id), r = idTroba(x.id) || x, dl = AV.rings && x._z && AV.rings.find(z => z.r.id === x._z);
+  const x = ID.sel, b = idBpa(x), cA = carpAra(), des = ideaA(x.id), r = idTroba(x.id) || x, dl = AV.rings && x._z && AV.rings.find(z => z.r.id === x._z);
   $('#ideaP').innerHTML = `<div class="ph"><div class="pt"><b>${esc(x.cim || x.nom)}</b><span>${esc(x.cim ? x.nom : x.font)}</span></div><button type="button" data-idx aria-label="Close">✕</button></div>
     <div class="idf">${[x.grau && ['grade', x.grau], x.up && [x.t === 'via' || x.t === 'gel' ? 'm of climbing' : 'm of ascent', fmtN(x.t === 'via' || x.t === 'gel' ? x.llarg || x.up : x.up)], x.alt && ['m at the highest point', fmtN(x.alt)], x.min && ['climbing', fmtDur(x.min / 60)]].filter(Boolean).slice(0, 4).map(([n, v]) => `<div><b>${esc(v)}</b><small>${n}</small></div>`).join('')}</div>
     <p class="idd">${[x.ori && `Aspect ${oriTxt(x.ori)}${x.calc ? ' (calculated from the relief)' : ''}`, ...x.tx].filter(Boolean).map(esc).join(' · ')}${x.sum ? `<br>${esc(x.sum.replace(/\[\[[^|\]]*\|?([^\]]*)\]\]|[*_#]/g, '$1').slice(0, 260))}` : ''}</p>
     ${b ? `<div class="idb">${nivQ(b.v)}<span>${b.af.length ? `The bulletin flags ${b.af.length === 1 ? 'the aspect' : 'the aspects'} <b>${b.af.map(o => ORN[o]).join(', ')}</b>, and this route crosses it.` : x.ori ? 'The route doesn\'t match the aspects the bulletin flags. That doesn\'t mean it\'s safe.' : 'The route\'s aspect is unknown: read the bulletin.'}${dl ? ` <small>${esc(dl.r.name)}</small>` : ''}</span></div>` : ''}
-    <div class="vob idv"><button type="button" class="btn" data-idd>${des ? 'Saved ✓' : cA ? `Save to “${esc(cA.nom)}»` : 'Save'}</button><a class="btn primary" href="${esc(x.url)}" target="_blank" rel="noopener">Page: ${esc(x.font)} ↗</a></div>${x.P ? '<div class="vob"><button type="button" class="btn block" data-idp style="grid-column:1/-1">' + (cA ? 'Add the route, with its track' : 'Add to «To do» with the track') + '</button></div>' : x.lin ? '<p class="hint">Downloading the track…</p>' : ''}`;
+    <div class="vob idv"><button type="button" class="btn" data-idd>${des ? 'Saved ✓' : cA ? `Save to «${esc(cA.nom)}»` : 'Save'}</button><a class="btn primary" href="${esc(x.url)}" target="_blank" rel="noopener">Page: ${esc(x.font)} ↗</a></div>${x.P ? '<div class="vob"><button type="button" class="btn block" data-idp style="grid-column:1/-1">' + (cA ? 'Add the route, with its track' : 'Add to «To do» with the track') + '</button></div>' : x.lin ? '<p class="hint">Downloading the track…</p>' : ''}`;
+}
+// una idea és a les Desades o dins d'una carpeta
+const ideaA = id => carps().find(l => ulHas(l, 'id', id)) || ls.get('idDes', []).some(d => d.id === id);
+function posaIdea(x, l, treu) {
+  const y = {...x, P: null, _z: undefined, km: undefined}; for (const c of carps()) if (ulHas(c, 'id', x.id)) c.items = c.items.filter(i => !(i.t === 'id' && i.id === x.id));
+  const D = ls.get('idDes', []).filter(d => d.id !== x.id); if (!treu && !l) D.unshift(y); ls.set('idDes', D); if (l) { l.items.push({t: 'id', id: x.id, x: y}); l.us = Date.now(); } saveUL(); invalidate('perfer'); carpPinta();
 }
 $('#ideaP').onclick = async e => {
   const q = s => e.target.closest(s), x = ID.sel; if (!x) return; if (q('[data-idx]')) return tancaIdea();
-  if (q('[data-idd]') && carpAra()) { const l = carpAra(), h = ulHas(l, 'id', x.id); if (h) l.items = l.items.filter(i => i.id !== x.id); else l.items.push({t: 'id', id: x.id, x: {...x, P: null, _z: undefined, km: undefined}}); saveUL(); invalidate('perfer'); carpPinta(); pintaIdea(); return toast(h ? 'Removed from the folder' : `Saved to “${l.nom}»`, 2500); }
-  if (q('[data-idd]')) { let D = ls.get('idDes', []); const h = D.some(d => d.id === x.id); D = h ? D.filter(d => d.id !== x.id) : [{...x, P: null, _z: undefined, km: undefined}, ...D]; ls.set('idDes', D); pintaIdea(); pintaIdees(); return toast(h ? 'Removed from saved' : 'Saved in To do › Ideas › Saved', 2500); }
-  if (q('[data-idp]')) { const nom = [x.cim, x.nom].filter(Boolean).join(' · ').slice(0, 90), g = `<?xml version="1.0"?><gpx version="1.1" creator="Rutes i cims"><trk><name>${nom.replace(/[<&>]/g, c => ({'<': '&lt;', '&': '&amp;', '>': '&gt;'})[c])}</name><type>${x.t === 'esqui' ? 'backcountry_skiing' : 'hiking'}</type><trkseg>${await idAlt(x.P)}</trkseg></trk></gpx>`; tancaIdea(); await addPlanFiles([new File([g], 'idea.gpx')]); const p = st.plans[0]; if (p && p.name.startsWith(nom.slice(0, 20))) { p.src = x.font + ' · ' + x.url; savePlans(); const l = carpAra(); if (l && ulHas(l, 'id', x.id)) { l.items = l.items.filter(i => i.id !== x.id); saveUL(); } } }
+  if (q('[data-idd]')) {
+    const on = ideaA(x.id), l = on ? null : carpAra(); if (on) { posaIdea(x, null, true); pintaIdea(); pintaIdees(); return toast(on === true ? 'Removed from saved' : 'Removed from the folder', 2500); }
+    posaIdea(x, l); pintaIdea(); pintaIdees(); return desatA(l ? `Saved to «${l.nom}»` : 'Saved to Ideas › Saved', l ? l.nom : '', c => { posaIdea(x, c); if (ID.sel) pintaIdea(); pintaIdees(); });
+  }
+  if (q('[data-idp]')) { const nom = [x.cim, x.nom].filter(Boolean).join(' · ').slice(0, 90), g = `<?xml version="1.0"?><gpx version="1.1" creator="Rutes i cims"><trk><name>${nom.replace(/[<&>]/g, c => ({'<': '&lt;', '&': '&amp;', '>': '&gt;'})[c])}</name><type>${x.t === 'esqui' ? 'backcountry_skiing' : 'hiking'}</type><trkseg>${await idAlt(x.P)}</trkseg></trk></gpx>`; tancaIdea(); await addPlanFiles([new File([g], 'idea.gpx')]); const p = st.plans[0]; if (p && p.name.startsWith(nom.slice(0, 20))) { p.src = x.font + ' · ' + x.url; savePlans(); const l = carpAra(); if (l && ulHas(l, 'id', x.id)) { l.items = l.items.filter(i => !(i.t === 'id' && i.id === x.id)); saveUL(); } } }
 };
 async function idAlt(P) { let E = []; try { E = await ask2('ele', {pts: P}) || []; } catch (e) {} return P.map((p, i) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}">${E[i] != null && E[i] > -100 ? `<ele>${Math.round(E[i])}</ele>` : ''}</trkpt>`).join(''); }
 $('#p-sugg').addEventListener('click', e => {
@@ -4922,21 +4972,21 @@ async function openedFile(u) {
     showOpenedChoice();
   } catch (e) { toast('I couldn\'t open the file: ' + e.message, 5000); }
 }
-// un GPX sense hores és una ruta: va a «Per fer». Només es pregunta si pot ser una activitat, o si hi ha carpetes per triar
+// un GPX sense hores és una ruta: va a «Per fer». Només es pregunta si pot ser una activitat
 async function showOpenedChoice() {
   const f = st.opened; if (!f) return; let feta = true;
   if (/\.(gpx|tcx)$/i.test(f.name)) { const t = await f.slice(0, 2e5).text(); feta = /\.gpx$/i.test(f.name) ? /<trkpt[^>]*>(?:(?!<\/trkpt>)[\s\S])*<time>/.test(t) : !/<Courses>/.test(t); }
-  const C = st.ulists.filter(l => l.carp).slice(-4).reverse(); if (!feta && !C.length) return desaObert('plan');
-  $('#openAs .card').innerHTML = `<b>${feta ? 'What is it?' : 'Where should I save it?'}</b><p>${esc(f.name)}</p><button type="button" class="btn primary block" data-oa="plan">${feta ? 'A route to do' : 'To do'}</button>${C.map(l => `<button type="button" class="btn block oc" data-oa="plan" data-oc="${esc(l.id)}">${UI.carpeta}${esc(l.nom)}</button>`).join('')}${feta ? '<button type="button" class="btn block" data-oa="act">An activity I\'ve done</button>' : ''}<button type="button" class="btn ghost block" data-oa="no">Cancel</button>`;
+  if (!feta) return desaObert('plan');
+  $('#openAs .card').innerHTML = `<b>What is it?</b><p>${esc(f.name)}</p><button type="button" class="btn primary block" data-oa="plan">A route to do</button><button type="button" class="btn block" data-oa="act">An activity I've done</button><button type="button" class="btn ghost block" data-oa="no">Cancel</button>`;
   $('#openAs').hidden = false;
 }
-function desaObert(q, carp) {
+function desaObert(q) {
   const f = st.opened; $('#openAs').hidden = true; st.opened = null; if (!f || q === 'no') return;
   if (q !== 'plan') { setTab('rutes'); return importFiles([f]); }
-  if (carp) obreCarp(carp); else { st.plan = null; st.carp = null; st.pfView = 'plans'; if (tab === 'perfer') renderPlans(); else setTab('perfer'); }
+  { st.plan = null; st.pfView = 'plans'; if (tab === 'perfer') renderPlans(); else setTab('perfer'); }
   addPlanFiles([f]);
 }
-$('#openAs').onclick = e => { const b = e.target.closest('[data-oa]'); if (b) desaObert(b.dataset.oa, b.dataset.oc); };
+$('#openAs').onclick = e => { const b = e.target.closest('[data-oa]'); if (b) desaObert(b.dataset.oa); };
 if (NATIVE && CapApp) {
   CapApp.getLaunchUrl?.().then(r => { if (r && /^(content|file):/.test(r.url || '')) openedFile(r.url); }).catch(() => {});
   CapApp.addListener('appUrlOpen', ev => { const u = String(ev && ev.url || ''); if (/^(content|file):/.test(u)) openedFile(u); });
@@ -5387,7 +5437,7 @@ $('.tabs [data-tab=rutes]').addEventListener('click', () => { syncStrava(0); SV.
     for (const r of Object.values(OFF.idx)) for (const k of r.keys) OFF.set.add(regSrc(r) + '|' + k);
     if (OFF.set.size && DL[st.base]) setBase(st.base);
     mapaSenseConnexio();
-    loadLists(L); buildTree(); mergeCustom(); await loadUserData(); setTimeout(loadWx, 2500); DB.get('xpts').then(X => { if (X && X.pts) { xRows(X.pts); rebuildCand(); marks.redraw(); } }).catch(() => {}).then(() => { if (map.getZoom() >= 9 && !slowNet()) xFetch(xKeysFor(map.getBounds(), 4)); });
+    loadLists(L); buildTree(); mergeCustom(); await loadUserData(); setTimeout(carpPinta, 400); setTimeout(loadWx, 2500); DB.get('xpts').then(X => { if (X && X.pts) { xRows(X.pts); rebuildCand(); marks.redraw(); } }).catch(() => {}).then(() => { if (map.getZoom() >= 9 && !slowNet()) xFetch(xKeysFor(map.getBounds(), 4)); });
     // refugis i cabanes de refuges.info (els que ja eren a les llistes s'hi enganxen)
     if (st.huts) for (const r of st.huts.r) { const p = r.id ? st.pts.get(r.id) : addPt(['ri' + r.ri, r.n, 'r', r.e, r.la, r.lo, r.t]); if (p) p.ri = r; }
     if (cache && cache.entries) applyAuto(cache.entries, cache.pts, cache.may);
