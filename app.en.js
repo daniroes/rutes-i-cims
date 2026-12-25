@@ -41,6 +41,8 @@ const UI = {
   nav: ic('<path d="M12 3 19 20l-7-4-7 4z" fill="currentColor"/>'), pend: ic('<path d="M3 20 20 6v14z"/>'), allau: ic('<path d="M3 20 14 5l7 9"/><circle cx="8" cy="19" r="1.500"/><circle cx="13" cy="17" r="2"/><circle cx="18" cy="19.500" r="1.500"/>'), fins: ic('<path d="M15.500 13.600s4.700-3.800 4.700-7.200a4.700 4.700 0 0 0-9.400 0c0 3.400 4.700 7.200 4.700 7.200z"/><circle cx="15.500" cy="6.400" r="1.500" fill="currentColor" stroke="none"/><circle cx="5.200" cy="19.500" r="1.900"/><path d="M7.200 19.500H18a2.300 2.300 0 0 0 1.500-4"/>'), grau: ic('<path d="M4 20.500v-5M9.300 20.500v-8.500M14.700 20.500V8.500M20 20.500V4"/>'),
   sol: ic('<circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400"/>'), lluna: ic('<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>'), trams: ic('<path d="M3 20h4v-5h5v-5h5V5h4"/>'),
   busca: ic('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/>'), mes: ic('<path d="M12 5v14M5 12h14"/>'), vesA: ic('<path d="m9 6 6 6-6 6"/>'), llapis: ic('<path d="m4 20 1-4L16.500 4.500l3 3L8 19z"/><path d="m14 7 3 3"/>'),
+  cami: ic('<path d="M5 20c0-4 3-4.500 6-5s5-1.500 5-4-2-3-4-3.500S9 6 9 4" stroke-dasharray="none"/><circle cx="5" cy="20" r="1.200" fill="currentColor"/><circle cx="9" cy="4" r="1.200" fill="currentColor"/>'),
+  brossa: ic('<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5"/>'),
   carpeta: ic('<path d="M3.500 6.500a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2v8.500a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'), ullNo: ic('<path d="M4 4l16 16M9.900 5.800A9.500 9.500 0 0 1 12 5.500c5.500 0 9 6.500 9 6.500a16 16 0 0 1-2.700 3.400M6.500 7.600A15.500 15.500 0 0 0 3 12s3.500 6.500 9 6.500a9 9 0 0 0 4.300-1.100M10 10.200a2.700 2.700 0 0 0 3.800 3.800"/>'),
   fitxer: ic('<path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M13 3v6h6M12 12v6M9 15h6"/>'), idea: ic('<path d="M9 18h6M10 21h4"/><path d="M8.500 15.500a6 6 0 1 1 7 0c-.6.5-.9 1.300-.9 2.500H9.400c0-1.200-.3-2-.9-2.500z"/>'),
   mapa: ic('<path d="m3 6 6-2.500 6 2.500 6-2.500v14.500L15 20.500 9 18l-6 2.500z"/><path d="M9 3.500V18M15 6v14.500"/>'), disc: ic('<ellipse cx="12" cy="6" rx="7.500" ry="3"/><path d="M4.500 6v12c0 1.700 3.400 3 7.500 3s7.500-1.300 7.500-3V6M4.500 12c0 1.700 3.400 3 7.500 3s7.500-1.300 7.500-3"/>'),
@@ -282,6 +284,7 @@ async function restoreLists(d) {
   applyAdds(); listPts(); await saveUL(); rebuildCand(); marks.redraw(); requestCovers(); invalidate('reptes', 'perfer');
 }
 async function loadUserData() {
+  DB.get('esb').then(e => { if (e) { st.esb = {...e, ...st.esb}; invalidate('perfer'); } }).catch(() => {});
   const [a, u, g, la, od] = await Promise.all(['actsDone', 'ulists', 'trekgeoIds', 'listAdds', 'ordre'].map(k => DB.get(k).catch(() => null)));
   st.actDone = a || {}; st.ulists = u || []; if (!ls.get('mcarp', false)) { ls.set('mcarp', true); for (const l of st.ulists) if (l.items.length && l.items.every(i => i.t === 'pl')) l.carp = true; DB.set('ulists', st.ulists); } st.ugeo = g || {}; st.listAdds = la || {}; st.ordre = od || {}; st.ulists = ordena('meves', st.ulists, l => 'ul:' + l.id);
   applyAdds();
@@ -1469,6 +1472,17 @@ const CAPES = () => [
     ['wmt', 'Signed GR/PR trails (Waymarked Trails)', 'GR/PR', '']]],
   ['Where people go', [
     ['gps', 'Public GPS tracks (OSM)', 'Public tracks', '<div class="leg"><small>Real people\'s tracks uploaded to OpenStreetMap: more lines, more people</small></div>']]]];
+// els quatre mapes de dalt: prem i aguanta, i arrossega'ls per canviar-ne l'ordre
+{
+  const Y = $('#layers'); let T = null, D = null; const deixa = () => { if (T) clearTimeout(T.tm); T = null; };
+  Y.addEventListener('touchmove', e => { if (D) e.preventDefault(); }, {passive: false}); Y.addEventListener('contextmenu', e => { if (e.target.closest('.mp4')) e.preventDefault(); });
+  Y.addEventListener('pointerdown', e => { const b = e.target.closest('.mp4 [data-base]'); if (!b || D || (e.pointerType === 'mouse' && e.button)) return; deixa(); T = {b, x: e.clientX, y: e.clientY, id: e.pointerId, tm: setTimeout(() => { D = {...T, x0: T.x}; T = null; b.classList.add('mou'); tic(); }, 330)}; });
+  const mou = () => { for (const q of D.b.parentElement.querySelectorAll('[data-base]')) { if (q === D.b) continue; const r = q.getBoundingClientRect(), m = r.left + r.width / 2, dreta = D.b.compareDocumentPosition(q) & 4; if (dreta ? D.x > m : D.x < m) { const a = D.b.offsetLeft; if (dreta) q.after(D.b); else q.before(D.b); D.x0 += D.b.offsetLeft - a; tic(); break; } } D.b.style.transform = `translateX(${D.x - D.x0}px) scale(1.06)`; };
+  addEventListener('pointermove', e => { if (T && e.pointerId === T.id && Math.hypot(e.clientX - T.x, e.clientY - T.y) > 9) return deixa(); if (D && e.pointerId === D.id) { D.x = e.clientX; mou(); } });
+  const fi = e => { if (T && e.pointerId === T.id) deixa(); if (!D || e.pointerId !== D.id) return; const b = D.b, O = [...b.parentElement.querySelectorAll('[data-base]')].map(x => x.dataset.base); D = null; b.classList.remove('mou'); b.style.transform = '';
+    const para = ev => { ev.stopPropagation(); ev.preventDefault(); }; Y.addEventListener('click', para, {capture: true, once: true}); setTimeout(() => Y.removeEventListener('click', para, {capture: true}), 60); ls.set('dest', O); };
+  addEventListener('pointerup', fi); addEventListener('pointercancel', fi);
+}
 // els quatre mapes que sempre són a mà
 const DESTACATS = ['suau', 'camins', 'topo', 'orto'];   // els de sèrie; cadascú pot triar els seus (ls «dest»)
 const destacats = () => ls.get('dest', DESTACATS).filter(k => BASES[k]);
@@ -1501,7 +1515,7 @@ function renderLayers() {
       : CAP5.map(([t, L]) => ambBpa() ? [t, L, ''] : [t === 'Snow and avalanches' ? 'Terrain and snow' : t, L.filter(c => c[0] !== 'risk' && c[0] !== 'allaus'), t === 'Snow and avalanches' ? `<p class="hint nob">${bpaNo()}</p>` : '']).map(([t, L, peu]) => `<h5 class="c5t">${t}</h5><div class="cap5">${L.map(([k, nom, ico, que]) => `<button type="button" data-cap="${k}" class="${OV[k] ? 'on' : ''}" aria-pressed="${!!OV[k]}" title="${esc(que)}">${ico}<span>${nom}</span></button>`).join('')}</div>${L.filter(c => OV[c[0]] && (c[0] === st.capU && c[3] || llegs.has(c[0]))).map(c => `<div class="lgn"><small><b>${c[1]}</b>${c[4] ? ` <em>${c[4]}</em>` : ''}${c[0] === st.capU && c[3] ? ' · ' + c[3] : ''}</small>${llegs.get(c[0]) || ''}</div>`).join('')}${peu}`).join('')}
     <h5 class="c5t">Points on the map</h5>
     <div class="cap5 pts">${[['peaks', 'Summits', {k: 'p'}], ['cols', 'Passes', {k: 'c'}], ['colsb', 'By road', {k: 'c', sub: 'road'}], ['huts', 'Huts', {k: 'r', id: 'x', ri: {t: 'guardat'}}]].map(([k, nom, p]) => `<button type="button" data-cap="${k}" class="${OV[k] ? 'on' : ''}" aria-pressed="${!!OV[k]}"><i class="ico pk">${svgFor(p)}</i><span>${nom}</span></button>`).join('')}</div>
-    <div class="mfs">${mes('maps', UI.mapa, 'All maps', Object.keys(BASES).length, `<p class="estr">${UI.estrella} Mark the 4 you want at the top <b>${rec.length} of 4</b></p>${baseGroups()}
+    <div class="mfs">${mes('maps', UI.mapa, 'All maps', Object.keys(BASES).length, `<p class="estr">${UI.estrella} Star the 4 on top. Drag them there to reorder <b>${rec.length} of 4</b></p>${baseGroups()}
       <details class="custb"${st.custOpen ? ' open' : ''}><summary>Add a map (XYZ tile address)</summary>
        <form id="custForm"><input id="custName" placeholder="Name (e.g. Thunderforest Outdoors)" maxlength="40"><input id="custUrl" placeholder="https://…/{z}/{x}/{y}.png" inputmode="url">
        <button class="btn" type="submit">Add</button><p class="hint">As in OsmAnd or Locus: any tile server with {z}, {x} and {y} (and {s} if it has it). If it needs a key, put it in the address. For online viewing only: to download, use the «Downloadable» ones.</p></form></details>`)}
@@ -2259,7 +2273,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 82;
+const VERSIO = 84;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -2359,7 +2373,8 @@ const avDet = a => `${a.b ? `<p><b>${esc(AVN[a.v].split(' · ')[1])}</b> at the 
    Una carpeta és una llista (st.ulists) amb carp: true. Les llistes de Reptes que tenen rutes també s'hi veuen.
    Oberta, totes les seves rutes surten alhora al mapa, cadascuna amb el color i el número que té a la llista. */
 const CCOL = ['#ff5a4f', '#3da5ff', '#ff9f1c', '#b98aff', '#22cfae', '#ff7dbd', '#b4dc2a', '#d9a273'];
-const carps = () => st.ulists.filter(l => l.carp || l.items.some(i => i.t === 'pl'));
+// l'ordre és el teu, si les has arrossegat (les noves, a dalt); si no, les últimes que has fet servir
+const carps = () => { const L_ = st.ulists.filter(l => l.carp || l.items.some(i => i.t === 'pl')), o = st.ordre.carps; if (!o) return recents(L_); const p = new Map(o.map((x, i) => [x, i])); return L_.sort((a, b) => (p.has(a.id) ? p.get(a.id) : -1) - (p.has(b.id) ? p.get(b.id) : -1)); };
 const solts = () => { const S = new Set(carps().flatMap(l => l.items.filter(i => i.t === 'pl').map(i => i.id))); return perFer().filter(p => !S.has(p.id)); };
 const carpOn = () => !st.carp ? null : st.carp === '*' ? {id: '*', nom: 'No folder', items: solts().map(p => ({t: 'pl', id: p.id})), amaga: st.carpAm = st.carpAm || []} : carps().find(l => l.id === st.carp) || null;
 const carpAra = () => { const l = tab === 'perfer' ? carpOn() : null; return l && l.id !== '*' ? l : null; };   // on va el que facis de nou
@@ -2418,7 +2433,7 @@ function obreCarp(id) {
   { const l = carps().find(l => l.id === id); if (l) { l.us = Date.now(); saveUL(); } }
   st.pfView = 'plans'; if (tab !== 'perfer') setTab('perfer'); if (!ample() && sheetState !== 'mig') setSheet('mig'); renderPlans(); st.dirty.perfer = false; body.scrollTop = 0; carpEnquadra();
 }
-const rutaLi = (p, x) => { const F = st.follow, c = st.planCover[p.id], off = planRegs(p.id).some(r => r[1].done), a = planAval(p), av = avRuta(p); return `<li data-plan="${esc(p.id)}"${x ? ` data-cpx="${esc(p.id)}" class="${x.am ? 'apag' : ''}${CP.sel === p.id ? ' cps' : ''}"` : ''}>${x ? `<span class="cpd" style="background:${x.col}">${x.n}</span>` : `<span class="ico" style="color:var(--mute)">${ICON[p.mode] || ICON.peu}</span>`}<div><div class="nm">${esc(p.name)}</div><div class="mt">${[fmtN(p.km, 1) + ' km', p.up ? '↑ ' + fmtN(p.up) + ' m' : '', c >= .01 ? Math.round(c * 100) + ' % done' : '', off ? '<span class="ja">map downloaded</span>' : ''].filter(Boolean).join(' · ')}</div>${av && a.v > 0 && a.falta.length ? '<div class="mt falta">Part of the bulletin is missing</div>' : ''}</div><div class="rt">${F && F.id === p.id ? '<span class="badge live">GPS</span>' : ''}${av}${x ? ullBtn(x) : ''}</div>${av && st.avx === p.id ? `<div class="avx">${avDet(a)}</div>` : ''}</li>`; };
+const rutaLi = (p, x) => { const F = st.follow, c = st.planCover[p.id], off = planRegs(p.id).some(r => r[1].done), a = planAval(p), av = avRuta(p); return `<li data-plan="${esc(p.id)}"${x ? ` data-cpx="${esc(p.id)}" class="${x.am ? 'apag' : ''}${CP.sel === p.id ? ' cps' : ''}"` : ''}>${x ? `<span class="cpd" style="background:${x.col}">${x.n}</span>` : `<span class="ico" style="color:var(--mute)">${ICON[p.mode] || ICON.peu}</span>`}<div><div class="nm">${esc(p.name)}</div><div class="mt">${[fmtN(p.km, 1) + ' km', p.up ? '↑ ' + fmtN(p.up) + ' m' : '', c >= .01 ? Math.round(c * 100) + ' % done' : '', off ? '<span class="ja">map downloaded</span>' : '', esbs()[p.id] ? '<span class="falta">unsaved changes</span>' : ''].filter(Boolean).join(' · ')}</div>${av && a.v > 0 && a.falta.length ? '<div class="mt falta">Part of the bulletin is missing</div>' : ''}</div><div class="rt">${F && F.id === p.id ? '<span class="badge live">GPS</span>' : ''}${av}${x ? ullBtn(x) : ''}</div>${av && st.avx === p.id ? `<div class="avx">${avDet(a)}</div>` : ''}</li>`; };
 const ullBtn = x => `<button type="button" class="cpu${x.am ? '' : ' on'}" data-cpull="${esc(x.id)}" aria-pressed="${!x.am}" aria-label="Show it on the map">${x.am ? UI.ullNo : UI.ull}</button>`;
 const accH = l => `<div class="accions"><button type="button" class="pri" data-drawplan>${UI.llapis}<b>Draw</b></button><button type="button" data-volta>${UI.volta}<b>Loop</b></button><button type="button" data-addplan>${UI.fitxer}<b>Add</b></button><button type="button" data-idees>${UI.idea}<b>Ideas</b></button></div>`;
 const nRutes = n => `${fmtN(n)} ${n === 1 ? 'route' : 'routes'}`;
@@ -2435,16 +2450,16 @@ function renderCarp(l) {
   if (viu && $('#cpName')) { const i = $('#cpName'); i.value = viu[0]; i.focus({preventScroll: true}); i.setSelectionRange(viu[1], viu[2]); }   // si es repinta mentre hi escrius, no es perd res
 }
 let avPlansAsked = 0;
-function renderPlans() { const a = document.activeElement, viu = a && a.id && a.matches('#p-perfer [data-filtra]') && [a.id, a.value]; pintaPlans(); const i = viu && document.getElementById(viu[0]); if (i) { i.value = viu[1]; i.focus({preventScroll: true}); filtraLl(i); } }
+function renderPlans() { if (DR.on) return; if (DR.pend) { DR.rep = true; return; } const a = document.activeElement, viu = a && a.id && a.matches('#p-perfer [data-filtra]') && [a.id, a.value]; pintaPlans(); const i = viu && document.getElementById(viu[0]); if (i) { i.value = viu[1]; i.focus({preventScroll: true}); filtraLl(i); } }
 function pintaPlans() { const l = carpOn(); if (st.carp && !l) st.carp = null; if (perFer().length && !AV.t && navigator.onLine && Date.now() - avPlansAsked > 6e5) { avPlansAsked = Date.now(); loadAllaus().then(() => { if (AV.data) invalidate('perfer'); }).catch(() => {}); } if (st.plan) renderPlan(planById(st.plan)); else if (l) renderCarp(l); else renderPerFer(); carpPinta(); }
 const filtre = (id, t) => `<input type="search" class="cff" id="${id}" data-filtra placeholder="${t}" autocomplete="off" enterkeyhint="search">`;
 const carpQue = l => { const I = carpItems(l), n = I.filter(x => x.t === 'pl').length, a = I.length - n; return I.length ? [n ? nRutes(n) : '', a ? `${a} ${a === 1 ? 'place or idea' : 'places or ideas'}` : ''].filter(Boolean).join(' · ') : 'Empty'; };
-const carpFila = l => { const on = CM().has(l.id), c = carpCol(l); return `<div class="cfr" data-nom="${esc(l.nom)}">${fila(`data-carp="${esc(l.id)}"`, `<span${c ? ` style="color:${c}"` : ''}>${UI.carpeta}</span>`, esc(l.nom), carpQue(l))}<button type="button" class="cpu${on ? ' on' : ''}" data-cfull="${esc(l.id)}" aria-pressed="${on}" aria-label="Show the folder on the map">${on ? UI.ull : UI.ullNo}</button></div>`; };
-// fins a 6, totes; si n'hi ha més, les últimes que has fet servir i les que són al mapa. La resta, amb un buscador
+const carpFila = l => { const on = CM().has(l.id), c = carpCol(l); return `<div class="cfr" data-cf="${esc(l.id)}" data-nom="${esc(l.nom)}">${fila(`data-carp="${esc(l.id)}"`, `<span${c ? ` style="color:${c}"` : ''}>${UI.carpeta}</span>`, esc(l.nom), carpQue(l))}<button type="button" class="cpu${on ? ' on' : ''}" data-cfull="${esc(l.id)}" aria-pressed="${on}" aria-label="Show the folder on the map">${on ? UI.ull : UI.ullNo}</button></div>`; };
+// fins a 6, totes; si n'hi ha més, les 4 primeres i les que són al mapa. La resta, amb un buscador
 function carpLlista(C) {
-  if (C.length <= 6) return `<div class="grp">${recents(C).map(carpFila).join('')}</div>`;
-  if (st.cfTot) return `<div class="grp">${filtre('cpF2', 'Search folders')}${[...C].sort((a, b) => a.nom.localeCompare(b.nom, 'ca')).map(carpFila).join('')}${fila('data-cfmes', UI.avall, 'Only recent ones', '', '', 'cfg')}</div>`;
-  const R = recents(C), D = R.filter((l, i) => i < 4 || CM().has(l.id)); return `<div class="grp">${D.map(carpFila).join('')}${fila('data-cfmes', UI.busca, 'All folders', '', C.length)}</div>`;
+  if (C.length <= 6) return `<div class="grp">${C.map(carpFila).join('')}</div>`;
+  if (st.cfTot) return `<div class="grp">${filtre('cpF2', 'Search folders')}${C.map(carpFila).join('')}${fila('data-cfmes', UI.avall, 'Only the first ones', '', '', 'cfg')}</div>`;
+  const D = C.filter((l, i) => i < 4 || CM().has(l.id)); return `<div class="grp">${D.map(carpFila).join('')}${fila('data-cfmes', UI.busca, 'All folders', '', C.length)}</div>`;
 }
 // en repintar mentre busques, el que has escrit es queda
 const filtraLl = i => { const n = nzs(i.value.trim()), g = i.parentElement; let q = 0; for (const e of g.querySelectorAll('[data-nom]')) { const si = nzs(e.dataset.nom).includes(n); e.hidden = !si; q += si; } return q; };
@@ -2466,14 +2481,65 @@ function desatA(txt, nom, mou) { toastB(txt, nom ? 'Change' : 'Folder', () => tr
 function renderPerFer() {
   const F = st.follow, C = carps(), S = solts();
   $('#p-perfer').innerHTML = `${F ? `<div class="sec follow-on"><h3>${F.lliure ? 'Recording an outing' : 'Seguint: ' + esc(F.name)}</h3><div class="btns"><button class="btn" data-fshow>Show it</button><button class="btn ghost" data-fstop>Finish</button></div></div>` : ''}
-    ${accH()}
+    ${accH()}${esbHtml()}
     ${C.length ? `<div class="ordh"><h2>Folders</h2><span><button type="button" class="cplk" data-cpnova>＋ New</button></span></div>${carpLlista(C)}` : ''}
     <div class="ordh"><h2>${C.length ? 'No folder' : 'Routes'}</h2><span>${S.length > 1 ? `<button type="button" class="cplk" data-carp="*">${UI.mapa}Show all on map</button>` : ''}${C.length ? '' : '<button type="button" class="cplk" data-cpnova>＋ Folder</button>'}</span></div>
     ${capAv()}
-    <ul class="list pfl">${S.map(p => rutaLi(p)).join('') || (C.length ? '<li class="empty">All of them are in a folder.</li>' : '<li class="empty">No routes yet. Start with one of the buttons above.</li>')}</ul>${avNota(S)}${acabades()}${fetesHtml()}`;
+    <ul class="list pfl">${S.map(p => rutaLi(p)).join('') || (C.length ? '<li class="empty">All of them are in a folder.</li>' : '<li class="empty">No routes yet. Start with one of the buttons above.</li>')}</ul>${C.length && S.length && !ls.get('drVist', false) ? '<p class="hint">Press and hold a route to take it to a folder.</p>' : ''}${avNota(S)}${acabades()}${fetesHtml()}`;
+}
+/* ---------- arrossegar a «Per fer» ----------
+   Prem i aguanta: una carpeta es mou de lloc; el que hi ha dins d'una carpeta també, i si surt del panell cap al mapa es pot portar a una altra;
+   una ruta sense carpeta, o una idea, es porta fins a una carpeta. */
+const DR = {on: false, pend: false, rep: false};
+for (const P_ of [$('#p-perfer'), $('#p-sugg')]) {
+  let T = null, D = null;
+  const deixa = () => { if (T) clearTimeout(T.tm); T = null; DR.pend = false; if (DR.rep) { DR.rep = false; setTimeout(renderPlans, 0); } if (DR.repI) { DR.repI = false; setTimeout(pintaIdees, 0); } };
+  P_.addEventListener('touchmove', e => { if (DR.on) e.preventDefault(); }, {passive: false});
+  P_.addEventListener('contextmenu', e => { if (e.target.closest('li[data-plan],li[data-cpx],li[data-idea],.cfr')) e.preventDefault(); });
+  P_.addEventListener('pointerdown', e => {
+    if (D || (st.plan && P_.id === 'p-perfer') || (e.pointerType === 'mouse' && e.button) || e.target.closest('input,.cpu,.avn,.avx,.addl,.fetes')) return;
+    const c = e.target.closest('.cfr'), li = e.target.closest('.pfl li[data-plan],.pfl li[data-cpx],li[data-idea]'), el = c || li; if (!el || (c && $('#cpF2') && $('#cpF2').value)) return;
+    deixa(); DR.pend = true; T = {el, tipus: c ? 'carpeta' : li.dataset.idea ? 'idea' : st.carp && st.carp !== '*' ? 'dins' : 'ruta', x: e.clientX, y: e.clientY, id: e.pointerId, tm: setTimeout(agafa, 330)};
+  });
+  // el quadre de carpetes, damunt del mapa
+  const moll = () => {
+    const ara = D.tipus === 'dins' ? carpOn() : null, C = carps().filter(l => l !== ara), nom = D.el.querySelector('.nm')?.textContent || ''; D.g = document.createElement('div'); D.g.className = 'drg'; D.g.textContent = nom; D.k = document.createElement('div'); D.k.className = 'drk';
+    D.k.innerHTML = `<b>Take it to a folder</b><div>${C.slice(0, C.length > 9 ? 8 : 9).map(l => `<span data-drc="${esc(l.id)}">${UI.carpeta}${esc(l.nom)}</span>`).join('')}${C.length > 9 ? '<span data-drc="mes">Others…</span>' : ''}<span data-drc="nova">＋ New</span></div>`; document.body.append(D.k, D.g); D.el.classList.add('duta');
+  };
+  const agafa = () => {
+    const t = T; T = null; DR.pend = DR.rep = false; if (!t || !t.el.isConnected) return; const {el} = t; D = {...t, y0: t.y, box: el.parentElement}; DR.on = true; tic();
+    if (D.tipus === 'carpeta' || D.tipus === 'dins') el.classList.add('mou'); else { moll(); segueix(); }
+    const auto = () => { if (!D) return; const r = body.getBoundingClientRect(), v = D.k ? 0 : D.y < r.top + 60 ? -7 : D.y > r.bottom - 100 ? 7 : 0; if (v) { const a = body.scrollTop; body.scrollTop += v; D.y0 -= body.scrollTop - a; ordena_(); } requestAnimationFrame(auto); }; requestAnimationFrame(auto);
+  };
+  const segueix = () => { D.g.style.transform = `translate(${Math.max(8, Math.min(innerWidth - D.g.offsetWidth - 8, D.x - D.g.offsetWidth / 2))}px,${D.y - 62}px)`; const q = document.elementFromPoint(D.x, D.y), s = q && q.closest('[data-drc],.cfr'); if (s !== D.s) { if (D.s) D.s.classList.remove('sob'); D.s = s; if (s) { s.classList.add('sob'); tic(); } } };
+  const ordena_ = () => {
+    if (D.tipus === 'dins') {   // fora del panell: cap a una altra carpeta
+      const dalt = body.getBoundingClientRect().top - 14; if (!D.k && D.y < dalt) { D.el.classList.remove('mou'); D.el.style.transform = ''; moll(); tic(); }
+      if (D.k) { if (D.y > Math.max(dalt + 40, D.k.getBoundingClientRect().bottom + 30)) { D.g.remove(); D.k.remove(); D.g = D.k = D.s = null; D.el.classList.remove('duta'); D.el.classList.add('mou'); D.y0 = D.el.getBoundingClientRect().top + D.el.offsetHeight / 2; } else return segueix(); }
+    }
+    for (const el of D.box.children) { if (el === D.el || !el.matches('.cfr,li')) continue; const r = el.getBoundingClientRect(), mig = r.top + r.height / 2, sota = D.el.compareDocumentPosition(el) & 4; if (sota ? D.y > mig : D.y < mig) { const t0 = D.el.offsetTop; if (sota) el.after(D.el); else el.before(D.el); D.y0 += D.el.offsetTop - t0; tic(); break; } }
+    D.el.style.transform = `translateY(${D.y - D.y0}px)`;
+  };
+  addEventListener('pointermove', e => { if (T && e.pointerId === T.id && Math.hypot(e.clientX - T.x, e.clientY - T.y) > 9) return deixa(); if (!D || e.pointerId !== D.id) return; D.x = e.clientX; D.y = e.clientY; if (D.tipus === 'carpeta' || D.tipus === 'dins') ordena_(); else segueix(); });
+  const fi = bo => e => {
+    if (T && e.pointerId === T.id) deixa(); if (!D || e.pointerId !== D.id) return; const d = D; D = null; DR.on = false; if (DR.repI) { DR.repI = false; setTimeout(pintaIdees, 0); } d.el.classList.remove('mou', 'duta'); d.el.style.transform = ''; if (d.g) { d.g.remove(); d.k.remove(); } if (d.s) d.s.classList.remove('sob');
+    const para = ev => { ev.stopPropagation(); ev.preventDefault(); }; P_.addEventListener('click', para, {capture: true, once: true}); setTimeout(() => P_.removeEventListener('click', para, {capture: true}), 60);
+    if (!bo) return renderPlans(); const cop = JSON.stringify(st.ulists), des = ls.get('idDes', []);
+    if (d.tipus === 'carpeta') { const V = [...d.box.querySelectorAll('.cfr')].map(x => x.dataset.cf), S = new Set(V); let i = 0; st.ordre.carps = carps().map(l => S.has(l.id) ? V[i++] : l.id); saveOrdre(); }
+    else if (d.s) {
+      const q = d.s.dataset.drc || d.s.dataset.cf, l0 = d.tipus === 'dins' ? carpOn() : null, x = d.tipus === 'idea' ? idTroba(d.el.dataset.idea) : null;
+      const posa = l => { if (!l) return; if (l0) { const it = l0.items.find(i => i.id === d.el.dataset.cpx); if (it && l !== l0) { l0.items = l0.items.filter(i => i !== it); if (!ulHas(l, it.t, it.id)) l.items.push(it); l.us = Date.now(); saveUL(); invalidate('reptes'); } } else if (x) posaIdea(x, l); else posaCarpeta([d.el.dataset.plan], l);
+        ls.set('drVist', true); renderPlans(); toastDesfes(`Now in «${l.nom}»`, () => { st.ulists = JSON.parse(cop); if (x) ls.set('idDes', des); saveUL(); invalidate('perfer', 'reptes'); renderPlans(); }); };
+      if (q === 'mes' || q === 'nova') { triaCarpeta({cap: false, fet: posa}); if (q === 'nova') tcEscriu(); } else posa(carps().find(l => l.id === q));
+    } else if (d.tipus === 'dins') { const l = carpOn(), O = [...d.box.children].map(x => x.dataset.cpx); if (l) { l.items = [...l.items].sort((a, b) => (O.indexOf(a.id) + 1 || 1e6) - (O.indexOf(b.id) + 1 || 1e6)); saveUL(); } }
+    renderPlans();
+  };
+  addEventListener('pointerup', fi(true)); addEventListener('pointercancel', fi(false));   // a la finestra: en moure la fila de lloc, el navegador en perd la captura
 }
 async function carpClic(e) {
   const q = s => e.target.closest(s); let b;
+  if (b = q('[data-esbt]')) { const k = b.dataset.esbt, E = esbs()[k]; treuEsb(k); renderPlans(); toastDesfes('Draft deleted', () => { esbs()[k] = E; desaEsbs(); renderPlans(); }); return true; }
+  if (b = q('[data-esb]')) { continuaEsb(b.dataset.esb); return true; }
   if (b = q('[data-carp]')) return obreCarp(b.dataset.carp), true;
   if (b = q('[data-cfull]')) { const l = carps().find(l => l.id === b.dataset.cfull), M = CM(); if (!l) return true; if (M.has(l.id)) M.delete(l.id); else { if (!carpItems(l).length) return toast('Still empty', 2500), true; M.add(l.id); if (carpItems(l).every(x => (l.amaga || []).includes(x.id))) { l.amaga = []; saveUL(); } } ls.set('carpMap', [...M]); tic(); const y = body.scrollTop; renderPlans(); body.scrollTop = y; if (M.has(l.id)) { if (!ample() && sheetState === 'ple') setSheet('mig'); carpEnquadra(); } return true; }
   if (q('[data-cfmes]')) { st.cfTot = !st.cfTot; renderPlans(); return true; }
@@ -2529,7 +2595,7 @@ function renderPlan(pl) {
     <div class="rth">${st.canviaNom === pl.id ? `<input id="plName" class="nomg" type="text" value="${esc(pl.name)}" maxlength="80" enterkeyhint="done" aria-label="Route name">` : `<h2><button type="button" data-pnom aria-label="Rename: ${esc(pl.name)}"><span>${esc(pl.name)}</span>${UI.llapis}</button></h2>`}<p>${[fmtN(pl.km, 1) + ' km', pl.up ? '↑ ' + fmtN(pl.up) + ' m' : '', tempsTxt(pl.km, pl.up || 0, pl.mode)].filter(Boolean).join(' &nbsp;·&nbsp; ')}</p></div>
     ${pc ? `<div class="prgr"><div class="tr"><i style="width:${pc}%"></i></div><span>${pc} % done</span></div>` : ''}
     <button class="btn block gros${fol ? '' : ' primary'}" type="button" data-follow>${UI.nav}${fol ? 'Finish' : 'Follow with GPS'}</button>
-    <div class="acc">${B('data-pprof', UI.perfil, 'Profile', prof.trek === 'plan:' + pl.id && !$('#prof').hidden)}${B('data-ptria', UI.carpeta, nL.length ? esc(nL[0].nom) : 'Folder', nL.length)}${B('data-penvia', UI.gpx, 'Send')}${pl.draw ? B('data-pedit', UI.llapis, 'Edit') : ''}</div>
+    <div class="acc">${B('data-pprof', UI.perfil, 'Profile', prof.trek === 'plan:' + pl.id && !$('#prof').hidden)}${B('data-ptria', UI.carpeta, nL.length ? esc(nL[0].nom) : 'Folder', nL.length)}${B('data-penvia', UI.gpx, 'Send')}${B('data-pedit', UI.llapis, 'Edit')}</div>
     <div class="grp"><div class="fob${obert('mapa') ? ' ob' : ''}">${offTop(pl)}<div class="fco" id="offBox"${obert('mapa') ? '' : ' hidden'}>${offlineHtml(pl)}</div></div><div id="terrBox"></div>
     ${filaOb('nom', ICON[pl.mode] || ICON.peu, 'Sport', esc(SPORT[pl.mode] || ''), '', `<div class="field"><label for="plMode">Sport</label><select id="plMode">${MODES.map(m => `<option value="${m}"${m === pl.mode ? ' selected' : ''}>${SPORT[m]}</option>`).join('')}</select></div>`)}</div>
     <div class="row2 fi2">${pl.fet ? `<button type="button" class="btn" data-pnofeta="${esc(pl.id)}">Back to «To do»</button>` : `<button class="btn" type="button" data-pfeta="${esc(pl.id)}">✓ I've done it</button>`}<button class="btn perill" type="button" data-pdel>Delete</button></div>
@@ -2570,7 +2636,7 @@ async function enviaPla(pl, v) {
   try {
     if (v === 'heat') { const c = pl.polys.flatMap(s => RIC.decode3(s)), b = L.latLngBounds(c.map(p => [p[0], p[1]])), m = b.getCenter(); return obreWeb(stravaHeatUrl(m.lat, m.lng, Math.max(3, Math.min(16, Math.floor(map.getBoundsZoom(b)))))); }
     const x = await plGpx(pl), n = slug(pl.name) + '.gpx';
-    if (v === 'strava') { if (NATIVE) { const {on} = await desaFitxer(x, n); toast(on ? `GPX saved in Documents › Rutes i cims. In Strava, tap upload and choose «${on}».` : 'Could not save the GPX', 9000); if (!on) return; } else await shareFile(x, n, pl.name); return setTimeout(() => obreWeb('https://www.strava.com/routes/new'), 1800); }
+    if (v === 'strava') { if (NATIVE) { const {on} = await desaFitxer(x, n); toast(on ? `GPX saved in Documents › Rutes i cims. In Strava, tap upload and choose «${on}».` : 'Could not save the GPX', 9000); if (!on) return; } else await shareFile(x, n, pl.name); return setTimeout(() => obreNav('https://www.strava.com/routes/new'), 1800); }
     await shareFile(x, n, pl.name);
   } catch (err) { toast('Could not send: ' + err.message, 5000); }
 }
@@ -2894,7 +2960,7 @@ function distC(c, la, lo) { const kx = 111320 * Math.cos(la * Math.PI / 180), ky
 const rumbA = (la, lo, a, b) => (Math.atan2((b - lo) * Math.cos(la * Math.PI / 180), a - la) * 180 / Math.PI + 360) % 360;
 // des d'on ets fins al punt de sortida, amb l'app que triïs
 const MAPES = () => [['google', 'Google Maps'], ['waze', 'Waze'], ...(IOS ? [['apple', 'Apple Maps']] : []), ...(NATIVE ? [['altres', 'Another app…']] : [])];
-const obreMaps = (F, a) => { const la = F.t.lat[0].toFixed(6), lo = F.t.lon[0].toFixed(6); if (a === 'waze') return window.open(`https://waze.com/ul?ll=${la},${lo}&navigate=yes`, '_blank'); if (a === 'apple') return window.open(`https://maps.apple.com/?daddr=${la},${lo}`, '_blank'); if (a === 'altres') return RASTRE().mapes({la, lo, nom: F.name, titol: 'How to get there'}).catch(() => toast('There\'s no other maps app', 3000)); const d = F.fix ? hav(F.fix.la, F.fix.lo, F.t.lat[0], F.t.lon[0]) / 1000 : 99; window.open(`https://www.google.com/maps/dir/?api=1&destination=${F.t.lat[0].toFixed(6)},${F.t.lon[0].toFixed(6)}&travelmode=${d < 2.5 ? 'walking' : 'driving'}`, '_blank'); };
+const obreMaps = (F, a) => { const la = F.t.lat[0].toFixed(6), lo = F.t.lon[0].toFixed(6); if (a === 'waze') return obreWeb(`https://waze.com/ul?ll=${la},${lo}&navigate=yes`); if (a === 'apple') return window.open(`https://maps.apple.com/?daddr=${la},${lo}`, '_blank'); if (a === 'altres') return RASTRE().mapes({la, lo, nom: F.name, titol: 'How to get there'}).catch(() => toast('There\'s no other maps app', 3000)); const d = F.fix ? hav(F.fix.la, F.fix.lo, F.t.lat[0], F.t.lon[0]) / 1000 : 99; obreWeb(`https://www.google.com/maps/dir/?api=1&destination=${F.t.lat[0].toFixed(6)},${F.t.lon[0].toFixed(6)}&travelmode=${d < 2.5 ? 'walking' : 'driving'}`); };
 const rutaPla = t => { const o = []; for (let i = 0; i < t.lat.length; i++) { if (i && t.brk && t.brk[i]) o.push(null, null); o.push(+t.lat[i].toFixed(6), +t.lon[i].toFixed(6)); } return o; };
 function stopFollow(silent) {
   folSeq++; geoOff(); clearInterval(st.folT);
@@ -3090,7 +3156,7 @@ function updateFollowUI() {
     { const f = (nom, a, b, u) => `<tr><th>${nom}</th><td class="fe">${a}${u}</td><td><b>${b}${u}</b></td></tr>`;
       cos2 = `<div class="fgrid cp">${seg(fmtN(F.recKm, 1), 'km done')}${seg(fmtN(F.recUp), 'm climbed')}${seg(fmtDur(dur).replace(' min', '′'), 'elapsed')}</div><div class="fbar"><i style="width:${pc}%"></i></div><table class="ftau"><thead><tr><th>${pc} % done</th><td><i class="q" style="background:#3aa0ff"></i>Done</td><td><i class="q" style="background:#ffd84d"></i>Left</td></tr></thead><tbody>${f('Distance', fmtN(F.recKm, 1), fmtN(Q.km, 1), ' km')}${t.hasEle ? f('Ascent', '↑ ' + fmtN(F.recUp), '↑ ' + fmtN(Q.up), ' m') + f('Descent', '↓ ' + fmtN(F.recDn), '↓ ' + fmtN(Q.dn), ' m') : ''}${f('Time', fmtDur(dur), fmtH(Q.h), '')}</tbody></table>
         <p class="fnot">You'll finish with ${fmtN(tot, 1)} km${t.hasEle ? ` and ↑ ${fmtN(F.recUp + Q.up)} m` : ''}${Math.abs(dif) >= .2 ? ` (${fmtN(Math.abs(dif), 1)} km ${dif > 0 ? 'more' : 'less'} than the route)` : ''}${F.rev ? ' · in reverse' : ''}</p>`; }
-    if (F.off) ban = `<span class="fl2" style="transform:rotate(${Math.round((F.cam ? F.cam.cap : F.torna) || 0)}deg)">${UI.amunt}</span><div><b>You've left the route</b><small>${F.cam ? `By path ${fmtDist(F.cam.queda / 1000)} · straight ${fmtDist(F.dist / 1000)} ${rumb(F.torna || 0)}` : `Go back: ${fmtDist(F.dist / 1000)} ${rumb(F.torna || 0)}`}</small></div>`;
+    if (F.off) ban = `<span class="fl2" style="transform:rotate(${Math.round((F.cam ? F.cam.cap : F.torna) || 0)}deg)">${UI.amunt}</span><div><b>You've left the route</b><small>${F.cam ? `On trails ${fmtDist(F.cam.queda / 1000)} · straight ${fmtDist(F.dist / 1000)} ${rumb(F.torna || 0)}` : `Go back: ${fmtDist(F.dist / 1000)} ${rumb(F.torna || 0)}`}</small></div>`;
     else if (F.torn && ara - F.torn < 6000) ban = `<span class="fl2">${UI.fet}</span><div><b>Back on the route</b></div>`;
     else if (F.reves) ban = `<div><b>Following it in reverse?</b><small>If you flip it, distance left and times will be right</small></div><button type="button" data-gira="1">Flip it</button><button type="button" data-gira="0" aria-label="No, leave it as is">✕</button>`;
   }
@@ -3099,7 +3165,7 @@ function updateFollowUI() {
   fPagina();
   // els botons canvien amb l'estat: a punt, gravant o en pausa
   const E = F.est, lluny = E === 'punt' && F.fix && F.dist > 150 && F.sort > 500; document.body.classList.toggle('fquiet', E !== 'grava');
-  { const b = (id, cl, h) => `<button type="button" class="btn${cl}" id="${id}">${h}</button>`, h = E === 'punt' ? b('fSurt', '', UI.creu || '✕').replace('id=', 'aria-label="Surt" id=') + (lluny ? b('fMaps', ' primary', UI.nav + '<span>How to get there</span>') + b('fGo', '', '<span>Start</span>') : b('fGo', ' primary', '<i class="gra"></i><span>Start</span>')) : E === 'pausa' ? b('fFi', '', '<i class="atu"></i><span>Finish</span>') + b('fGo', ' primary', '<i class="gra"></i><span>Resume</span>') : b('fStop', '', '<i class="pau"></i><span>Pause</span>'), e = $('#fAcc'); if (e._h !== h) e.innerHTML = e._h = h; }
+  { const b = (id, cl, h) => `<button type="button" class="btn${cl}" id="${id}">${h}</button>`, h = E === 'punt' ? b('fSurt', '', UI.creu || '✕').replace('id=', 'aria-label="Surt" id=') + (lluny ? b('fMaps', ' primary', UI.nav + '<span>How to get there</span>') + b('fGo', '', '<span>Start</span>') : b('fGo', ' primary', '<i class="gra"></i><span>Start</span>')) : E === 'pausa' ? b('fFi', '', '<i class="atu"></i><span>Finish</span>') + b('fGo', ' primary', '<i class="gra"></i><span>Continue</span>') : b('fStop', '', '<i class="pau"></i><span>Pause</span>'), e = $('#fAcc'); if (e._h !== h) e.innerHTML = e._h = h; }
   $('#fMes').hidden = !F.niv; $('#fMenys').lastChild.textContent = F.niv ? 'Hide' : 'Less'; $('#fMenys').hidden = E !== 'grava' && !!F.niv;
   const so = ls.get('avisos', true); $('#fAvis').hidden = F.lliure || E !== 'grava'; $('#fAvis').innerHTML = `${so ? UI.so : UI.mut}<span>${so ? 'Sound on' : 'Sound off'}</span>`; $('#fAvis').setAttribute('aria-pressed', so);
   $('#fCen2').hidden = F.center || !F.fix || E === 'punt';
@@ -3787,7 +3853,7 @@ async function routeSeg(a, b, prof, xarxa) {
   const P = PROFS[prof];
   if (!P.br) return {...await straightSeg(a, b), prof};
   // amb el mapa baixat, el camí es busca al mòbil: és immediat i no cal cobertura. Si no hi surt, es demana al servei
-  if (!xarxa) try { const l = await ask2('cami', {a: [a[0], a[1]], b: [b[0], b[1]], prof}); if (l && l.c.length > 1) return {c: l.c, diff: l.diff, prof, local: true}; } catch (e) {}
+  if (!xarxa) try { const l = await ask2('cami', {a: [a[0], a[1]], b: [b[0], b[1]], prof: prof === 'esquic' ? 'peu' : prof}); if (l && l.c.length > 1) return {c: l.c, diff: l.diff, prof, local: true}; } catch (e) {}
   const ac = new AbortController(), t1 = setTimeout(() => { if (!xarxa) toast('The path service is slow, one moment…', 6000); }, 5000), t2 = setTimeout(() => ac.abort(), xarxa ? 9000 : 20000); let lent = false; ac.signal.addEventListener('abort', () => { lent = true; });
   try {
     const r = await fetch(`https://brouter.de/brouter?lonlats=${a[1].toFixed(6)},${a[0].toFixed(6)}|${b[1].toFixed(6)},${b[0].toFixed(6)}&profile=${P.br}&alternativeidx=0&format=geojson`, {signal: ac.signal});
@@ -3801,21 +3867,24 @@ async function routeSeg(a, b, prof, xarxa) {
     return {...await straightSeg(a, b), prof};
   } finally { clearTimeout(t1); clearTimeout(t2); }
 }
-const dIcon = cls => L.divIcon({className: 'dpt ' + cls, iconSize: [20, 20], iconAnchor: [10, 10]});
+const dIcon = cls => L.divIcon({className: 'dpt ' + cls, html: '<i></i>', iconSize: [36, 36], iconAnchor: [18, 18]});
 function drawPlanner() {
   PL.layer.clearLayers(); PL.mk.clearLayers();
-  const lines = PL.segs.filter(Boolean).map(s => s.c.map(p => [p[0], p[1]]));
-  if (lines.length) { L.polyline(lines, {color: '#0b0f13', weight: 8, opacity: .55, interactive: false}).addTo(PL.layer); L.polyline(lines, {color: '#ffd84d', weight: 4.5, interactive: false}).addTo(PL.layer); }
-  const pend = []; for (let i = 0; i < PL.pts.length - 1; i++) if (!PL.segs[i] || !PL.segs[i].c.length) pend.push([PL.pts[i], PL.pts[i + 1]]);
+  const V = PL.prov, lines = [...PL.segs.filter((s, i) => s && !(V && (i === V.i || i === V.i - 1))).map(s => s.c), ...(V ? V.tros : [])].map(c => c.map(p => [p[0], p[1]]));
+  const ll_ = PL.segs.filter((s, i) => esLliure(s) && s.c.length && !(V && (i === V.i || i === V.i - 1))).map(s => s.c.map(p => [p[0], p[1]]));   // els trams lliures, a punts
+  if (lines.length) { L.polyline(lines, {color: '#0b0f13', weight: 8, opacity: .55, interactive: false}).addTo(PL.layer); L.polyline(lines, {color: '#ffd84d', weight: 4.5, interactive: false}).addTo(PL.layer); if (ll_.length) L.polyline(ll_, {color: '#0b0f13', weight: 2, opacity: .8, dashArray: '1 9', interactive: false}).addTo(PL.layer); }
+  const pend = V ? [...V.pend] : []; for (let i = 0; i < PL.pts.length - 1; i++) if (!PL.segs[i] || !PL.segs[i].c.length) pend.push([PL.pts[i], PL.pts[i + 1]]);
   if (pend.length) L.polyline(pend, {color: '#ffd84d', weight: 3, opacity: .9, dashArray: '6 8', interactive: false}).addTo(PL.layer);
   if (PL.desti) L.marker([PL.desti.la, PL.desti.lo], {icon: dIcon('end'), interactive: false, keyboard: false}).addTo(PL.mk);
   PL.pts.forEach((p, i) => {
-    const m = L.marker(p, {draggable: true, icon: dIcon(i === 0 ? 'start' : i === PL.pts.length - 1 ? 'end' : ''), zIndexOffset: 1000, keyboard: false});
-    m.on('dragend', () => movePoint(i, m.getLatLng()));
-    m.on('click', ev => { L.DomEvent.stop(ev); removePoint(i); });
+    if (p[2]) return; if (V && i === V.i) p = V.P; const m = L.marker(p, {draggable: true, icon: dIcon((i === 0 ? 'start' : i === PL.pts.length - 1 ? 'end' : '') + (PL.cap && i === 0 ? ' cap' : '')), zIndexOffset: 1000, keyboard: false});
+    m.on('dragstart', () => { tic(); PL.nh.clearLayers(); });
+    m.on('drag', () => { const l = m.getLatLng(), P = [l.lat, l.lng], R = abast(RIC.hav(p, P)), A = PL.segs[i - 1], B = PL.segs[i]; previsualitza([A && (esGpx(A) ? A.c[cua(A.c, R)] : PL.pts[i - 1]), P, B && (esGpx(B) ? B.c[cap(B.c, R)] : PL.pts[i + 1])].filter(Boolean)); });
+    m.on('dragend', () => { previsualitza(null); movePoint(i, m.getLatLng()); });
+    m.on('click', ev => { L.DomEvent.stop(ev); if (i === 0 && PL.pts.length > 1) menuInici(m.getElement()); else removePoint(i); });
     m.addTo(PL.mk);
   });
-  plannerStats();
+  plannerStats(); nanses(); esbAviat();
 }
 function planCoords() { const out = []; PL.segs.forEach((s, i) => { if (s) s.c.forEach((p, k) => { if (k || !i) out.push(p); }); }); if (!PL.segs.length && PL.pts.length) out.push([...PL.pts[0], null]); return out; }
 const ICOD = k => k === 'recta' ? UI.recta : k === 'btt' ? ICON.bici : ICON[k];
@@ -3825,27 +3894,44 @@ function plannerStats() {
   const maxT = Math.max(0, ...Object.keys(dk).filter(k => k >= 1 && k <= 6 && dk[k] > .02).map(Number));
   const poc = PL.pts.length < 2;
   $('#planner').classList.toggle('poc', poc); $('#dTitle').hidden = !poc && !PL.editId;
-  $('#planner').classList.toggle('desti', !!PL.desti); $('#dMeta').innerHTML = PL.desti ? destiHtml() : poc ? (PL.pts.length ? 'Tap the map to add the next point' : 'Tap the map where you start') : `<b>${fmtN(km, 1)} km</b><b>↑ ${fmtN(s.gain)} m</b><b>${fmtH(hoursFor(km, s.gain, mode))}</b>${maxT ? `<i style="--c:${SACC[maxT][0]}">T${maxT}</i>` : ''}${PL.busy ? '<small>calculating…</small>' : ''}`;
+  $('#planner').classList.toggle('desti', !!PL.desti); $('#dMeta').innerHTML = PL.desti ? destiHtml() : poc ? (PL.pts.length ? 'Tap the map to add the next point' : 'Tap the map where you start') : `<b>${fmtN(km, 1)} km</b><b>↑ ${fmtN(s.gain)} m</b><b>${fmtH(hoursFor(km, s.gain, mode))}</b>${maxT ? `<i style="--c:${SACC[maxT][0]}">T${maxT}</i>` : ''}${PL.busy ? '<small>calculating…</small>' : `<span class="xev${$('#dMes').hidden ? '' : ' ob'}">${UI.avall}</span>`}`;
   $('#dDiff').innerHTML = Object.keys(dk).length && mode !== 'bici' ? Object.entries(dk).filter(([, v]) => v >= .05).sort((a, b) => a[0] - b[0]).map(([k, v]) => `<span><i style="background:${SACC[k][0]}"></i>${k >= 1 && k <= 6 ? 'T' + k : +k === 9 ? 'Pista/carretera' : 'Path'} ${fmtN(v, 1)} km</span>`).join('') : '';
   $('#dSport').innerHTML = `${ICOD(PL.prof)}<span>${PROFS[PL.prof].nom}</span>${UI.avall}`;
+  $('#dCami').innerHTML = lliure() ? `${UI.recta}<span>Free</span>` : `${UI.cami}<span>On trails</span>`; $('#dTreu').innerHTML = `${UI.brossa}<span>${PL.editId ? 'Discard changes' : 'Delete drawing'}</span>`; $('#dTreu').disabled = !brut(); $('#dTorna').disabled = $('#dRev').disabled = poc || PL.busy > 0; $('#dLoop').disabled = poc || PL.busy > 0 || esVolta();
   $('#dPerf').disabled = poc; if (poc) { $('#dMes').hidden = true; $('#dPerf').setAttribute('aria-expanded', 'false'); }
   drawMini(c);
   $('#dSave').disabled = PL.pts.length < 2 || PL.busy > 0;
   $('#dUndo').disabled = !PL.undo.length;
 }
+/* El perfil del dibuix: el color és el pendent, la ratlla de sota la dificultat. Hi passes el dit i veus al mapa on és cada punt. */
 function drawMini(c) {
-  const cv = $('#dCv'), r = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  const cv = $('#dCv'), r = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight, pt = $('#dPt'); PL.mp = null;
   if (!W) return; cv.width = W * r; cv.height = H * r;
-  const x = cv.getContext('2d'); x.scale(r, r); x.clearRect(0, 0, W, H);
-  const e = c.map(p => p[2]).filter(v => v != null); if (e.length < 2) return;
-  let d = [0]; for (let i = 1; i < c.length; i++) d.push(d[i - 1] + RIC.hav(c[i - 1], c[i]));
-  const lo = Math.min(...e), hi = Math.max(...e) + 1, D = d[d.length - 1] || 1;
-  const ce = c.map((p, i) => p[2] != null ? p[2] : (c[i - 1] && c[i - 1][2]) ?? e[0]), dk = d.map(v => v / 1000);
-  const PX = km => km * 1000 / D * W, PY = v => H - 3 - (v - lo) / (hi - lo) * (H - 8);
+  const x = cv.getContext('2d'); x.scale(r, r); x.clearRect(0, 0, W, H); if (PL.punt) { PL.punt.remove(); PL.punt = null; }
+  const e = c.map(p => p[2]).filter(v => v != null); if (e.length < 2) { pt.textContent = c.length > 1 ? 'No elevations' : ''; return; }
+  const d = [0]; for (let i = 1; i < c.length; i++) d.push(d[i - 1] + RIC.hav(c[i - 1], c[i]));
+  const lo = Math.min(...e), hi = Math.max(...e) + 1, D = d[d.length - 1] || 1, B = H - 9, ce = []; let u = e[0]; for (const p of c) ce.push(u = p[2] != null ? p[2] : u);
+  const dk = d.map(v => v / 1000), PX = km => km * 1000 / D * W, PY = v => B - 3 - (v - lo) / (hi - lo) * (B - 20), S = sections(dk, ce);
+  // dificultat de cada tros, en metres des de l'inici
+  const T = []; let m = 0; for (const s of PL.segs) if (s) { const ll = llargC(s.c), sd = (s.diff || []).reduce((a, q) => a + q[0], 0), f = sd > 0 ? ll / sd : 0; let n = m; for (const [q, k] of s.diff || []) { T.push([n, n + q * f, k]); n += q * f; } m += ll; }
   const curve = () => ce.forEach((v, i) => i ? x.lineTo(PX(dk[i]), PY(v)) : x.moveTo(PX(dk[i]), PY(v)));
-  drawSections(x, sections(dk, ce), PX, PY, H, curve);
-  x.beginPath(); curve(); x.strokeStyle = TC.lin; x.lineWidth = 1.6; x.stroke();
+  drawSections(x, S, PX, PY, B, curve); x.beginPath(); curve(); x.strokeStyle = TC.lin; x.lineWidth = 1.6; x.stroke();
+  for (const [a, b, k] of T) { x.fillStyle = (SACC[k] || SACC[0])[0]; x.fillRect(PX(a / 1000), H - 5, Math.max(1, PX((b - a) / 1000)), 5); }
   x.fillStyle = TC.txt; x.font = '11px Barlow, sans-serif'; x.fillText(fmtN(lo) + '–' + fmtN(hi) + ' m', 4, 11);
+  PL.mp = {c, d, ce, S, T, D, W, H, B, PX, PY, img: x.getImageData(0, 0, cv.width, cv.height)}; pt.innerHTML = '<span>Slide your finger to see where each point is</span>';
+}
+{
+  const cv = $('#dCv'); let on = false;
+  const veu = e => {
+    const M = PL.mp; if (!M) return; const b = cv.getBoundingClientRect(), m = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * M.D; let a = 0, z = M.d.length - 1; while (z - a > 1) { const q = a + z >> 1; if (M.d[q] <= m) a = q; else z = q; }
+    const f = Math.min(1, Math.max(0, (m - M.d[a]) / (M.d[z] - M.d[a] || 1))), ll = [M.c[a][0] + f * (M.c[z][0] - M.c[a][0]), M.c[a][1] + f * (M.c[z][1] - M.c[a][1])], el = M.ce[a] + f * (M.ce[z] - M.ce[a]), s = M.S.find(s => m / 1000 <= s.k1) || M.S[M.S.length - 1], t = M.T.find(t => m >= t[0] && m <= t[1]);
+    const x = cv.getContext('2d'), r = devicePixelRatio || 1; x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(M.img, 0, 0); x.scale(r, r); const X = M.PX(m / 1000), Y = M.PY(el); x.strokeStyle = TC.lin; x.lineWidth = 1.2; x.beginPath(); x.moveTo(X, 16); x.lineTo(X, M.B); x.stroke(); x.beginPath(); x.arc(X, Y, 5, 0, 7); x.fillStyle = '#4cd3ff'; x.fill(); x.lineWidth = 2; x.strokeStyle = '#0b0f13'; x.stroke();
+    $('#dPt').innerHTML = `<b>${fmtN(m / 1000, 1)} km</b><b>${fmtN(el)} m</b>${s ? `<b style="color:${gradeCol(s.g)}">${s.g >= 0 ? '↑' : '↓'} ${fmtN(Math.abs(s.g))} %</b>` : ''}${t && t[2] >= 1 && t[2] <= 6 ? `<i style="--c:${SACC[t[2]][0]}">T${t[2]}</i>` : ''}`;
+    if (!PL.punt) PL.punt = L.circleMarker(ll, {radius: 9, color: '#0b0f13', weight: 3, fillColor: '#4cd3ff', fillOpacity: 1, interactive: false}).addTo(map); else PL.punt.setLatLng(ll);
+    const p = map.latLngToContainerPoint(ll), g = map.getSize(), baix = g.y - $('#planner').offsetHeight - 30; if (p.x < 20 || p.x > g.x - 20 || p.y < 80 || p.y > baix) map.panBy([p.x - g.x / 2, p.y - (80 + baix) / 2], {animate: false});
+  };
+  cv.addEventListener('pointerdown', e => { on = true; try { cv.setPointerCapture(e.pointerId); } catch (x) {} veu(e); }); cv.addEventListener('pointermove', e => { if (on) veu(e); });
+  for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => { on = false; });
 }
 /* El camí trobat al mòbil surt de seguida, però al mapa baixat li falten passos petits (passos de vianants, entrades…). Si hi ha connexió, es compara amb el que
    surt d'OpenStreetMap sencer i, si aquell és força més curt, es canvia. */
@@ -3855,27 +3941,136 @@ async function repassa(i) {
   const q = await routeSeg(a, b, s.prof, true).catch(() => null), j = PL.segs.indexOf(s); if (!q || j < 0 || !PL.on || q.c.length < 2 || llargC(q.c) > .88 * llargC(s.c)) return;
   PL.segs[j] = q; drawPlanner();
 }
-const snap = () => PL.undo.push({pts: PL.pts.map(p => [...p]), segs: [...PL.segs]});
+/* ---------- refer un tros de la ruta ----------
+   Qualsevol ruta es pot editar, també un GPX. El traç original és un tram «gpx»: no es recalcula mai sencer. En arrossegar-ne un punt, només canvia
+   el tros del voltant, entre dos punts d'unió que no es veuen (pts[i][2] = 1). La resta queda exactament com era. */
+PROFS.gpx = {nom: 'Original', br: null, mode: null}; PROFS.esquic = {nom: 'Ski', br: 'hiking-mountain', mode: 'esqui'};
+/* «Pel camí» o «Lliure»: és a part de l'esport i val per al que facis a partir d'ara; cada tram es pot canviar tocant-lo.
+   Amb esquís es comença lliure (la neu tapa els camins); amb la resta, pel camí. */
+const lliure = () => (ls.get('drawLl', {})[PL.prof]) ?? PL.prof === 'esqui', profAra = (ll = lliure()) => PL.prof === 'recta' ? 'recta' : PL.prof === 'esqui' ? ll ? 'esqui' : 'esquic' : ll ? 'recta' : PL.prof;
+const esLliure = s => !!s && (s.prof === 'recta' || s.prof === 'esqui');
+PL.nh = L.layerGroup(); PL.prov = null; PL.pre = null; PL.tok = 0;
+const profDe = m => m === 'bici' ? 'bici' : m === 'esqui' ? 'esqui' : 'peu', esGpx = s => !!s && s.prof === 'gpx';
+function tramsDe(pl) {
+  const T = (pl.polys || []).map(s => RIC.decode3(s)).filter(c => c.length > 1).map(c => c.map(p => [p[0], p[1], p[2] == null ? null : Math.round(p[2])])); PL.pts = []; PL.segs = [];
+  T.forEach((c, i) => {
+    if (i) { const a = T[i - 1][T[i - 1].length - 1]; if (RIC.hav(a, c[0]) > 1) { PL.segs.push({c: [a, c[0]], diff: [], prof: 'gpx'}); PL.pts.push([c[0][0], c[0][1], 1]); } }
+    else PL.pts.push([c[0][0], c[0][1]]);
+    PL.segs.push({c, diff: [], prof: 'gpx'}); PL.pts.push([c[c.length - 1][0], c[c.length - 1][1], i < T.length - 1 ? 1 : 0]);
+  });
+}
+// fins on arriba el canvi, comptant des d'un extrem del tram
+const cap = (c, R) => { let d = 0, i = 0; while (i < c.length - 1 && d < R) { d += RIC.hav(c[i], c[i + 1]); i++; } return i; };
+const cua = (c, R) => { let d = 0, i = c.length - 1; while (i > 0 && d < R) { d += RIC.hav(c[i], c[i - 1]); i--; } return i; };
+const abast = d => lliure() ? Math.max(25, .8 * d) : Math.max(150, 1.3 * d);   // a mà alçada només es toca el que cal
+// si el camí nou torna enrere pel mateix lloc abans de desviar-se, l'anada i tornada es treu. c acaba on comença n
+function senseCua(c, n) {
+  let ll = 0; for (let i = 1; i < n.length; i++) ll += RIC.hav(n[i - 1], n[i]); const q0 = cua(c, ll * 1.2), kx = 111320 * Math.cos(c[0][0] * Math.PI / 180);
+  for (let m = n.length - 1; m > 0; m--) for (let q = q0; q < c.length - 1; q++) if (Math.abs(c[q][0] - n[m][0]) * 111320 < 16 && Math.abs(c[q][1] - n[m][1]) * kx < 16) return [q, m];
+  return null;
+}
+async function mou(i, ll) {
+  const P = [ll.lat, ll.lng], A = PL.segs[i - 1], B = PL.segs[i], R = abast(RIC.hav(PL.pts[i], P)), gA = esGpx(A), gB = esGpx(B), S = PL.segs, tok = ++PL.tok;
+  let kA = gA ? cua(A.c, R) : 0, kB = gB ? cap(B.c, R) : 0; const a = A ? gA ? A.c[kA] : PL.pts[i - 1] : null, b = B ? gB ? B.c[kB] : PL.pts[i + 1] : null;
+  const pr = s => esGpx(s) ? profAra() : s.prof;
+  PL.prov = {i, P, tros: [gA && A.c.slice(0, kA + 1), gB && B.c.slice(kB)].filter(c => c && c.length > 1), pend: [a && [a, P], b && [P, b]].filter(Boolean)}; PL.busy++; drawPlanner();
+  let sa = null, sb = null; try { [sa, sb] = await Promise.all([a && routeSeg(a, P, pr(A)), b && routeSeg(P, b, pr(B))]); } finally { PL.busy--; }
+  if (tok !== PL.tok || !PL.on || PL.segs !== S) { if (PL.on) drawPlanner(); return; } PL.prov = null; let iA = 0, iB = B ? B.c.length - 1 : 0;
+  const T = [], X = [];   // trams i punts nous; X són els que van entre els trams
+  if (sa) {
+    if (gA && kA > 0) {
+      let c = A.c.slice(0, kA + 1); const z = PROFS[sa.prof].br && senseCua(c, sa.c); if (z) { c = c.slice(0, z[0] + 1); sa.c = [c[c.length - 1], ...sa.c.slice(z[1])]; }
+      if (c.length > 1) { T.push({...A, c}); const u = c[c.length - 1]; X.push([u[0], u[1], 1]); iA = c.length - 1; }
+    }
+    T.push(sa);
+  }
+  { const e = sa && PROFS[sa.prof].br ? sa.c[sa.c.length - 1] : sb && PROFS[sb.prof].br ? sb.c[0] : null; X.push(e ? [e[0], e[1]] : P); }   // el punt queda sobre el camí
+  if (sb) {
+    T.push(sb);
+    if (gB && kB < B.c.length - 1) {
+      let c = B.c.slice(kB); const z = PROFS[sb.prof].br && senseCua([...c].reverse(), [...sb.c].reverse()); if (z) { c = c.slice(c.length - 1 - z[0]); sb.c = [...sb.c.slice(0, sb.c.length - z[1]), c[0]]; }
+      if (c.length > 1) { X.push([c[0][0], c[0][1], 1]); T.push({...B, c}); iB = B.c.length - c.length; }
+    }
+  }
+  if (gA && gB) sa.zona = sb.zona = {o: A.c.slice(iA).concat(B.c.slice(1, iB + 1)), k: A.c.length - 1 - iA};   // el tros original, per si el punt es treu
+  PL.pts.splice(i, 1, ...X); PL.segs.splice(A ? i - 1 : 0, (A ? 1 : 0) + (B ? 1 : 0), ...T); drawPlanner();
+  for (const s of [sa, sb]) if (s) repassa(PL.segs.indexOf(s));
+}
+// un punt que desviava el traç original: es torna a posar com era i se sap on era
+function restaura(i) {
+  const s = PL.segs[i - 1], q = PL.segs[i]; if (!s || !q || !s.zona || s.zona !== q.zona) return null;
+  let c = s.zona.o, k = s.zona.k, j = i - 1, n = 2; const A = PL.segs[i - 2], B = PL.segs[i + 1];
+  let p0 = i, pn = 1;
+  if (PL.pts[i - 1][2] && esGpx(A)) { c = [...A.c.slice(0, -1), ...c]; k += A.c.length - 1; j--; n++; p0--; pn++; }
+  if (PL.pts[i + 1][2] && esGpx(B)) { c = [...c, ...B.c.slice(1)]; n++; pn++; }
+  PL.segs.splice(j, n, {c, diff: [], prof: 'gpx'}); PL.pts.splice(p0, pn); return {j, k};
+}
+function parteix(j, k) { const s = PL.segs[j]; PL.segs.splice(j, 1, {...s, c: s.c.slice(0, k + 1)}, {...s, c: s.c.slice(k)}); PL.pts.splice(j + 1, 0, [s.c[k][0], s.c[k][1]]); }
+// arrossegar la línia: el punt k del tram j passa a ser ll
+async function desvia(j, k, ll) {
+  if (PL.busy) return drawPlanner(); snap(); const s = PL.segs[j];
+  if (esGpx(s)) { parteix(j, k); return mou(j + 1, ll); }
+  PL.pts.splice(j + 1, 0, [ll.lat, ll.lng]); PL.segs.splice(j, 1, {c: [], diff: [], prof: s.prof}, {c: [], diff: [], prof: s.prof}); drawPlanner(); return recompute([j, j + 1]);
+}
+const linia = (P, o) => L.polyline(P, {interactive: false, ...o});
+function previsualitza(L_) { if (PL.pre) PL.pre.remove(); PL.pre = L_ && linia(L_, {color: '#fff', weight: 3, dashArray: '5 8', opacity: .95}).addTo(PL.layer); }
+// les nanses: un punt petit cada tros de línia que es veu, per agafar-la d'on vulguis
+function nanses() {
+  PL.nh.clearLayers(); if (!PL.on || PL.busy || PL.pts.length < 2) return; const m = map.getSize(), baix = m.y - ($('#planner').offsetHeight || 0) - 20, oc = PL.pts.filter(p => !p[2]).map(p => map.latLngToContainerPoint(p));
+  PL.segs.forEach((s, j) => { let a = null, d = 45; if (!s) return; s.c.forEach((q, k) => { const c = map.latLngToContainerPoint(q); if (a) d += Math.hypot(c.x - a.x, c.y - a.y); a = c;
+    if (d < 84 || !k || k === s.c.length - 1 || c.x < 14 || c.x > m.x - 14 || c.y < 70 || c.y > baix || oc.some(o => Math.hypot(o.x - c.x, o.y - c.y) < 42)) return; d = 0; oc.push(c);
+    const h = L.marker(q, {draggable: true, icon: dIcon('mig'), zIndexOffset: 500, keyboard: false, bubblingMouseEvents: false});
+    h.on('dragstart', () => { tic(); PL.nh.eachLayer(x => { if (x !== h) x.setOpacity(0); }); });
+    h.on('drag', () => { const l = h.getLatLng(), P = [l.lat, l.lng], g = esGpx(s), R = g && abast(RIC.hav(q, P)); previsualitza([g ? s.c[cua(s.c.slice(0, k + 1), R)] : PL.pts[j], P, g ? s.c[k + cap(s.c.slice(k), R)] : PL.pts[j + 1]]); });
+    h.on('dragend', () => { previsualitza(null); desvia(j, k, h.getLatLng()); }); h.on('click', ev => { L.DomEvent.stop(ev); menuTram(h.getElement(), j, k); }); h.addTo(PL.nh); }); });
+}
+map.on('moveend', () => { if (PL.on) nanses(); });
+// en tocar la línia: què fer amb aquest tram o a partir d'aquest punt
+const tallaDif = (D, m) => { const o = []; for (const [d, k] of D || []) { if (m <= 0) break; o.push([Math.min(d, m), k]); m -= d; } return o; };
+const esVolta = () => PL.pts.length > 1 && PL.segs.every(Boolean) && RIC.hav(PL.pts[0], PL.pts[PL.pts.length - 1]) < 60;
+function menuTram(el, j, k) {
+  if (PL.busy) return; const s = PL.segs[j], O = []; if (!s) return;
+  if (!esGpx(s)) O.push(esLliure(s) ? ['cami', 'This part on trails'] : ['lliure', 'This part free']);
+  if (esVolta()) O.push(['surt', 'Set out from here']); O.push(['ini', 'Start here'], ['fi', 'End here']);
+  obreMenu(el, O, '', v => {
+    snap(); const q = [s.c[k][0], s.c[k][1]], ll = llargC(s.c.slice(0, k + 1));
+    if (v === 'cami' || v === 'lliure') { PL.segs[j] = {c: [], diff: [], prof: profAra(v === 'lliure')}; drawPlanner(); return recompute([j]); }
+    const A = {...s, zona: null, c: s.c.slice(0, k + 1), diff: tallaDif(s.diff, ll)}, B = {...s, zona: null, c: s.c.slice(k), diff: tallaDif([...(s.diff || [])].reverse(), llargC(s.c) - ll).reverse()};
+    if (v === 'fi') { PL.pts = [...PL.pts.slice(0, j + 1), q]; PL.segs = [...PL.segs.slice(0, j), A]; }
+    else if (v === 'ini') { PL.pts = [q, ...PL.pts.slice(j + 1)]; PL.segs = [B, ...PL.segs.slice(j + 1)]; }
+    else {   // la volta, començant per un altre punt
+      const u = PL.pts[PL.pts.length - 1], p0 = PL.pts[0], salt = RIC.hav(u, p0) > 2 ? [{c: [[u[0], u[1], null], [p0[0], p0[1], null]], diff: [], prof: 'gpx'}] : [];
+      PL.pts = [q, ...PL.pts.slice(j + 1, salt.length ? undefined : -1).map(p => [...p]), ...PL.pts.slice(0, j + 1).map(p => [...p]), [...q]]; PL.segs = [B, ...PL.segs.slice(j + 1), ...salt, ...PL.segs.slice(0, j), A];
+    }
+    drawPlanner();
+  });
+}
+// la ruta es pot allargar des del final o des de l'inici
+function menuInici(el) { obreMenu(el, [['mes', PL.cap ? 'Extend from the end' : 'Extend from here'], ['treu', 'Remove point']], '', v => { if (v === 'treu') return removePoint(0); PL.cap = !PL.cap; drawPlanner(); toast(PL.cap ? 'Now tap the map to extend it from the start' : 'Now tap the map to extend it from the end', 3500); }); }
+async function addInici(ll) { snap(); PL.pts.unshift([ll.lat, ll.lng]); PL.segs.unshift({c: [], diff: [], prof: profAra()}); drawPlanner(); return recompute([0]); }
+const snap = () => { PL.tocat = true; return PL.undo.push({pts: PL.pts.map(p => [...p]), segs: [...PL.segs]}); };
 async function recompute(idxs) {
   PL.busy++; plannerStats();
-  try { await Promise.all(idxs.filter(i => i >= 0 && i < PL.pts.length - 1).map(async i => { const prof = PL.segs[i]?.prof || PL.prof; PL.segs[i] = await routeSeg(PL.pts[i], PL.pts[i + 1], prof); })); }
+  try { await Promise.all(idxs.filter(i => i >= 0 && i < PL.pts.length - 1).map(async i => { const prof = PL.segs[i]?.prof || profAra(); PL.segs[i] = await routeSeg(PL.pts[i], PL.pts[i + 1], prof); })); }
   finally { PL.busy--; drawPlanner(); }
   for (const i of idxs) repassa(i);
 }
 async function addPoint(ll) {
   // no cal esperar el tram anterior: cada tram es calcula sol i, mentrestant, es veu una línia discontínua
-  snap(); PL.pts.push([ll.lat, ll.lng]);
-  if (PL.pts.length > 1) { PL.segs.push(null); drawPlanner(); PL.segs[PL.pts.length - 2] = {c: [], diff: [], prof: PL.prof}; await recompute([PL.pts.length - 2]); }
+  if (PL.prov) return; if (PL.cap && PL.pts.length > 1) return PL.busy ? undefined : addInici(ll); snap(); PL.pts.push([ll.lat, ll.lng]);
+  if (PL.pts.length > 1) { PL.segs.push(null); drawPlanner(); PL.segs[PL.pts.length - 2] = {c: [], diff: [], prof: profAra()}; await recompute([PL.pts.length - 2]); }
   else { const D = PL.desti; if (D) { PL.desti = null; return addPoint(L.latLng(D.la, D.lo)); } drawPlanner(); }
 }
-async function movePoint(i, ll) { snap(); PL.pts[i] = [ll.lat, ll.lng]; drawPlanner(); await recompute([i - 1, i]); }
+async function movePoint(i, ll) {
+  if (PL.prov) return drawPlanner(); const g = esGpx(PL.segs[i - 1]) || esGpx(PL.segs[i]), z = PL.segs[i - 1]?.zona && PL.segs[i - 1].zona === PL.segs[i]?.zona; if (PL.busy && (g || z)) return drawPlanner();
+  snap(); const o = z && restaura(i); if (o) { parteix(o.j, o.k); return mou(o.j + 1, ll); } if (g) return mou(i, ll); PL.pts[i] = [ll.lat, ll.lng]; drawPlanner(); await recompute([i - 1, i]); }
 async function removePoint(i) {
-  if (PL.busy) return;
-  snap(); PL.pts.splice(i, 1);
+  if (PL.busy) return; const z = PL.segs[i - 1]?.zona && PL.segs[i - 1].zona === PL.segs[i]?.zona; if (!z && (esGpx(PL.segs[i - 1]) || esGpx(PL.segs[i]))) return toast('Drag it to move it', 3000);
+  snap(); if (z && restaura(i)) return drawPlanner(); PL.pts.splice(i, 1);
   if (!PL.pts.length) PL.segs = [];
   else if (i === 0) PL.segs.splice(0, 1);
   else if (i >= PL.pts.length) PL.segs.splice(i - 1, 1);
-  else { PL.segs.splice(i - 1, 2, {c: [], diff: [], prof: PL.segs[i - 1]?.prof || PL.prof}); drawPlanner(); return recompute([i - 1]); }
+  else { PL.segs.splice(i - 1, 2, {c: [], diff: [], prof: PL.segs[i - 1]?.prof || profAra()}); drawPlanner(); return recompute([i - 1]); }
   drawPlanner();
 }
 /* El temps a dalt d'un punt, els tres dies que venen, de 6 a 20 h (Open-Meteo). La temperatura és a l'altitud del punt.
@@ -3923,26 +4118,50 @@ function destiHtml() { const D = PL.desti, c = desOnSoc(); return `<div class="d
 $('#planner').addEventListener('click', e => { const b = e.target.closest('[data-des]'), D = PL.desti; if (!b || !D) return; const c = b.dataset.des === 'gps' ? desOnSoc() : [D.ref.lat, D.ref.lon]; if (c) addPoint(L.latLng(c[0], c[1])); });
 function openPlanner(pl) {
   if (st.follow) return toast('Stop following to draw a route', 3000);
-  PL.on = true; PL.nom = ''; PL.desti = null; PL.undo = []; PL.editId = pl ? pl.id : null; PL.sport = null;
+  PL.on = true; PL.recup = PL.tocat = false; PL.esbK = pl ? pl.id : 'nou' + Date.now().toString(36); PL.carp = pl ? null : (carpAra() || {}).id; PL.cap = false; if (PL.prof === 'recta') PL.prof = 'peu'; PL.nom = ''; PL.desti = null; PL.undo = []; PL.editId = pl ? pl.id : null; PL.sport = null;
   PL.pts = []; PL.segs = [];
   if (pl && pl.draw) {
     const c = RIC.decode3 ? RIC.decode3(pl.polys[0]) : [];
-    PL.pts = pl.draw.pts.map(p => [...p]);
+    PL.pts = pl.draw.pts.map((p, i) => pl.draw.anc && pl.draw.anc[i] ? [p[0], p[1], 1] : [p[0], p[1]]);
     PL.segs = pl.draw.cut.slice(0, -1).map((a, i) => ({c: c.slice(a, pl.draw.cut[i + 1] + 1), diff: (pl.draw.diff || [])[i] || [], prof: pl.draw.profs[i] || 'peu'}));
-    PL.prof = pl.draw.profs[pl.draw.profs.length - 1] || PL.prof;
-  }
+    { const u = pl.draw.profs.filter(p => p !== 'gpx' && p !== 'recta').pop(); PL.prof = u === 'esquic' ? 'esqui' : u || profDe(pl.mode); }
+  } else if (pl) { tramsDe(pl); PL.prof = profDe(pl.mode); if (PL.pts.length < 2) { PL.on = false; return toast('This route has no track', 3000); } }
+  PL.prov = null; PL.pre = null; PL.tok++; PL.nh.addTo(map); if (pl) PL.sport = PL.prof;
   PL.layer.addTo(map); PL.mk.addTo(map);
   document.body.classList.add('planning'); setTimeout(carpPinta, 0); $('#planner').hidden = false; $('#prof').hidden = true; lineLayer.clearLayers(); map.closePopup(); tancaFitxa();
   $$('#dProf button').forEach(b => b.classList.toggle('on', b.dataset.p === PL.prof));
-  $('#dTitle').textContent = pl ? pl.name : 'New route'; plObre(null); $('#dMes').hidden = true; $('#dUndo').innerHTML = UI.desfes; $('#dPerf').innerHTML = UI.perfil; $('#dMore').innerHTML = UI.punts;
+  $('#dTitle').textContent = pl ? pl.name : 'New route'; plObre(null); $('#dMes').hidden = true; $('#dUndo').innerHTML = UI.desfes; $('#dMore').innerHTML = UI.punts;
   $$('#dProf button').forEach(b => { b.innerHTML = ICOD(b.dataset.p) + `<span>${PROFS[b.dataset.p].nom}</span>`; });
   if (!ample()) setSheet('peek');
   drawPlanner();
-  if (pl) map.fitBounds(L.latLngBounds(PL.pts), {...padPl('#planner'), maxZoom: 14});
+  if (pl) { map.fitBounds(L.latLngBounds(planCoords().map(p => [p[0], p[1]])), {...padPl('#planner'), maxZoom: 15}); if (!ls.get('dibEdita', false)) { ls.set('dibEdita', true); toast('Drag the line to route it somewhere else', 5000); } const E = esbs()[pl.id]; if (E) { posaEsb(E); toastB('You have unsaved changes here', 'Discard them', () => { treuEsb(pl.id); closePlanner(); openPlanner(pl); }, 8000); } }
   else { if (!ls.get('dibAjuda', false)) { ls.set('dibAjuda', true); toast('Drag a point to move it, tap it to remove it.', 4500); } }
 }
+/* ---------- esborranys ----------
+   Tancar el dibuix no perd res: el que no has desat queda com a esborrany, i també si l'app es tanca de cop. Només la paperera l'esborra. */
+const ESB = {t: 0}, esbs = () => st.esb || (st.esb = {}), desaEsbs = () => DB.set('esb', esbs()).catch(() => {});
+const brut = () => PL.on && (PL.editId ? PL.undo.length > 0 || PL.recup : PL.pts.length > 1);
+function desaEsb() {
+  clearTimeout(ESB.t); if (!brut() || !PL.esbK) return false; const S = PL.segs.map(s => s && s.c && s.c.length > 1 ? {c: s.c, diff: s.diff || [], prof: s.prof} : null);
+  esbs()[PL.esbK] = {pts: PL.pts.map(p => [...p]), segs: S, prof: PL.prof, sport: PL.sport, nom: PL.nom, id: PL.editId, carp: PL.carp, at: Date.now(), km: llargC(planCoords()) / 1000}; desaEsbs(); return true;
+}
+const treuEsb = k => { clearTimeout(ESB.t); if (k && esbs()[k]) { delete esbs()[k]; desaEsbs(); } };
+const esbAviat = () => { clearTimeout(ESB.t); if (PL.busy) return; if (brut()) ESB.t = setTimeout(desaEsb, 700); else if (PL.on && PL.tocat) treuEsb(PL.esbK); };
+function posaEsb(E) { PL.pts = E.pts.map(p => [...p]); PL.segs = E.segs.map(s => s || {c: [], diff: [], prof: E.prof}); PL.prof = E.prof; PL.sport = E.sport; PL.nom = E.nom; PL.carp = E.carp; PL.recup = true; drawPlanner(); const falta = E.segs.flatMap((s, i) => s ? [] : [i]); if (falta.length) recompute(falta); }
+function continuaEsb(k) { const E = esbs()[k]; if (!E) return; if (E.id) { const pl = planById(E.id); return pl ? openPlanner(pl) : treuEsb(k); } openPlanner(); if (!PL.on) return; PL.esbK = k; posaEsb(E); map.fitBounds(L.latLngBounds(planCoords().map(p => [p[0], p[1]])), {...padPl('#planner'), maxZoom: 15}); }
+const torna = id => { invalidate('perfer'); if (id && planById(id)) openPlan(id); else if (tab === 'perfer' && !ample() && sheetState === 'peek') setSheet('mig'); };   // en sortir, on eres
+function tancaDibuix() {
+  const k = PL.esbK, si = desaEsb(), id = PL.editId; if (!si) treuEsb(k); closePlanner(); torna(id); if (si) toastB(id ? 'Changes not saved yet' : 'Kept as a draft', 'Continue', () => continuaEsb(k), 6000);
+}
+function descartaDibuix() {
+  const k = PL.esbK, id = PL.editId; desaEsb(); const E = esbs()[k]; treuEsb(k); closePlanner(); torna(id);
+  if (E) toastDesfes(id ? 'Changes discarded' : 'Drawing deleted', () => { esbs()[k] = E; desaEsbs(); invalidate('perfer'); continuaEsb(k); });
+}
+const quan = t => { const d = new Date(t), h = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); return Date.now() - t < 864e5 && d.getDate() === new Date().getDate() ? 'today, ' + h : fmtDate(d.toISOString().slice(0, 10)); };
+const esbHtml = () => { const K = Object.entries(esbs()).filter(([, E]) => !E.id).sort((a, b) => b[1].at - a[1].at); return K.length ? `<div class="grp esbs">${K.map(([k, E]) => `<div class="esr">${fila(`data-esb="${esc(k)}"`, UI.llapis, esc(E.nom || 'Draft'), `${E.nom ? 'Esborrany · ' : ''}${fmtN(E.km || 0, 1)} km · ${quan(E.at)}`)}<button type="button" class="cpu on" data-esbt="${esc(k)}" aria-label="Esborra l'esborrany">${UI.brossa}</button></div>`).join('')}</div>` : ''; };
 function closePlanner() {
-  PL.on = false; setTimeout(carpPinta, 0); PL.desti = null; PL.layer.remove(); PL.mk.remove(); PL.pts = []; PL.segs = [];
+  clearTimeout(ESB.t); if (PL.punt) { PL.punt.remove(); PL.punt = null; }
+  PL.on = false; setTimeout(carpPinta, 0); PL.desti = null; PL.layer.remove(); PL.mk.remove(); PL.nh.remove(); PL.prov = null; PL.pts = []; PL.segs = [];
   document.body.classList.remove('planning'); $('#planner').hidden = true;
 }
 async function savePlanner() {
@@ -3950,40 +4169,52 @@ async function savePlanner() {
   const all = [], cut = [0];
   PL.segs.forEach((s, i) => { s.c.forEach((p, k) => { if (k || !i) all.push(p); }); cut.push(all.length - 1); });
   const s = RIC.stats(all), profs = PL.segs.map(x => x.prof), modes = profs.map(p => PROFS[p].mode).filter(Boolean);
-  const mode = modes.includes('bici') ? 'bici' : modes.includes('esqui') ? 'esqui' : modes.length ? 'peu' : (PL.editId ? planById(PL.editId).mode : 'peu');
-  const draw = {pts: PL.pts.map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]), cut, profs, diff: PL.segs.map(x => x.diff)};
+  const mode = modes.includes('bici') ? 'bici' : modes.includes('esqui') ? 'esqui' : modes.length ? 'peu' : (PL.editId ? planById(PL.editId).mode : PROFS[PL.prof].mode || 'peu');
+  const draw = {pts: PL.pts.map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]), cut, profs, diff: PL.segs.map(x => x.diff || []), anc: PL.pts.map(p => p[2] ? 1 : 0)};
   const geo = {polys: [RIC.encode(all)], km: s.dist / 1000, up: s.gain, hasEle: s.hasEle, draw, src: 'Drawn in the app (paths: BRouter and OpenStreetMap)'};
   let pl;
   if (PL.editId && (pl = planById(PL.editId))) {
-    Object.assign(pl, geo); delete pl._est; delete pl._terr;
+    if (profs.includes('gpx')) geo.src = (pl.src || '').replace(/ · editada$/, '') + ' · editada'; Object.assign(pl, geo); delete pl._est; delete pl._terr;
     ask('planGone', {gid: 'plan:' + pl.id});
     const rr = planRegs(pl.id); if (rr.length) { for (const [, r] of rr) r.done = false; saveOff(); }
   } else {
     pl = {id: newId(), name: PL.nom || 'Route of ' + fmtDate(today()), mode, at: today(), ...geo};
     st.plans.unshift(pl);
   }
-  pl.mode = PL.editId ? pl.mode : mode;
-  const nC = PL.editId ? '' : aCarpeta(pl.id); await savePlans(); closePlanner(); requestCovers();
+  if (!PL.editId) pl.mode = mode;
+  treuEsb(PL.esbK); let nC = ''; if (!PL.editId) { const l = carps().find(l => l.id === PL.carp); if (l) { posaCarpeta([pl.id], l); nC = l.nom; } } await savePlans(); closePlanner(); requestCovers();
   if (PL.editId) toast('Route updated', 4000); else desatA(`Ruta desada to «${nC || 'To do'}»`, nC, l => { posaCarpeta([pl.id], l); renderPlans(); });
   openPlan(pl.id);
 }
-$('#dProf').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; PL.prof = b.dataset.p; if (PROFS[PL.prof].mode) PL.sport = PL.prof; ls.set('drawProf', PL.prof); $$('#dProf button').forEach(x => x.classList.toggle('on', x === b)); plObre(null); plannerStats(); });
+$('#dProf').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; PL.prof = b.dataset.p; $('#dCami').blur(); if (PROFS[PL.prof].mode) PL.sport = PL.prof; ls.set('drawProf', PL.prof); $$('#dProf button').forEach(x => x.classList.toggle('on', x === b)); plObre(null); plannerStats(); });
 /* La barra de dibuix: esport, desfer, perfil, més i desar. El que no fas servir a cada punt queda amagat i el mapa es veu gairebé sencer */
 function plObre(k) { for (const [id, b] of [['dProf', 'dSport'], ['dMenu', 'dMore']]) { const on = k === id && $('#' + id).hidden; $('#' + id).hidden = !on; $('#' + b).setAttribute('aria-expanded', on); } }
 $('#dSport').onclick = () => plObre('dProf'); $('#dMore').onclick = () => plObre('dMenu');
-$('#dPerf').onclick = () => { const on = $('#dMes').hidden; plObre(null); $('#dMes').hidden = !on; $('#dPerf').setAttribute('aria-expanded', on); if (on) drawMini(planCoords()); };
-$('#dUndo').onclick = () => { const u = PL.undo.pop(); if (!u || PL.busy) return; PL.pts = u.pts; PL.segs = u.segs; drawPlanner(); };
+$('#dPerf').onclick = () => { const on = $('#dMes').hidden; plObre(null); $('#dMes').hidden = !on; $('#dPerf').setAttribute('aria-expanded', on); plannerStats(); nanses(); };
+$('#dMeta').onclick = e => { if (!e.target.closest('button') && !$('#dPerf').disabled) $('#dPerf').click(); };
+$('#dUndo').onclick = () => { if (PL.busy) return; const u = PL.undo.pop(); if (!u) return; PL.pts = u.pts; PL.segs = u.segs; drawPlanner(); };
 $('#dLoop').onclick = () => { plObre(null); if (PL.pts.length > 1 && !PL.busy) addPoint(L.latLng(PL.pts[0])); };
-$('#dRev').onclick = () => { plObre(null); if (PL.pts.length < 2 || PL.busy) return; snap(); PL.pts.reverse(); PL.segs = PL.segs.reverse().map(s => ({...s, c: [...s.c].reverse(), diff: [...s.diff].reverse()})); drawPlanner(); };
+$('#dRev').onclick = () => { plObre(null); if (PL.pts.length < 2 || PL.busy) return; snap(); PL.pts = [...PL.pts].reverse(); PL.segs = [...PL.segs].reverse().map(s => ({...s, zona: null, c: [...s.c].reverse(), diff: [...s.diff].reverse()})); drawPlanner(); };
 $('#dSave').onclick = () => savePlanner();
-$('#dClose').onclick = () => { if (PL.pts.length > 1) { const q = {pts: PL.pts, segs: PL.segs, sport: PL.sport, nom: PL.nom, undo: PL.undo}, ed = PL.editId; closePlanner(); toastDesfes('Drawing discarded', () => { openPlanner(ed ? planById(ed) : undefined); Object.assign(PL, q); drawPlanner(); }); return; } closePlanner(); };
+$('#dCami').onclick = () => { const D = ls.get('drawLl', {}); D[PL.prof] = !lliure(); ls.set('drawLl', D); plObre(null); tic(); plannerStats(); toast(lliure() ? 'Free: straight line between points' : 'On trails: follows the map\'s trails', 2200); };
+$('#dTorna').onclick = () => { plObre(null); if (PL.pts.length < 2 || PL.busy) return; snap(); PL.pts = [...PL.pts, ...PL.pts.slice(0, -1).reverse().map(p => [...p])]; PL.segs = [...PL.segs, ...[...PL.segs].reverse().map(s => ({...s, zona: null, c: [...s.c].reverse(), diff: [...(s.diff || [])].reverse()}))]; drawPlanner(); };
+$('#dTreu').onclick = () => { plObre(null); descartaDibuix(); };
+$('#dClose').onclick = tancaDibuix;
 
 /* ---------- Strava: obrir el mateix lloc al seu heatmap ---------- */
-// una web sense sortir de l'app: una pestanya del navegador al damunt, amb les teves sessions; en tancar-la, tornes al mapa
-const obreWeb = u => { if (NATIVE && CapBrowser) CapBrowser.open({url: u, toolbarColor: '#151b21'}).catch(() => window.open(u, '_blank')); else window.open(u, '_blank', 'noopener'); };
-document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href^="https://www.strava.com/maps"]'); if (a && NATIVE && CapBrowser) { e.preventDefault(); obreWeb(a.href); } });
-// meteoblue: si tens la seva app, s'obre l'app; si no, la web
-document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href^="https://www.meteoblue.com"]'), R = a && NATIVE && RASTRE(); if (!R || !R.obreApp) return; e.preventDefault(); R.obreApp({url: a.href, app: 'com.meteoblue.droid'}).catch(() => obreWeb(a.href)); });
+/* Enllaços de fora: primer l'app, si la tens (Strava, meteoblue, Wikiloc, Google Maps, Instagram… o qualsevol que el sistema sàpiga que obre aquella adreça);
+   si no, la web en una pestanya al damunt, i en tancar-la tornes al mapa. */
+const APPS = [[/^https:\/\/(www\.)?strava\.com\//, 'com.strava'], [/^https:\/\/([a-z]+\.)?meteoblue\.com\//, 'com.meteoblue.droid'], [/^https:\/\/([a-z]+\.)?wikiloc\.com\//, 'com.wikiloc.wikilocandroid'], [/^https:\/\/(www\.google\.[a-z.]+\/maps|maps\.google\.)/, 'com.google.android.apps.maps'], [/^https:\/\/([a-z]+\.)?waze\.com\//, 'com.waze'], [/^https:\/\/(www\.)?instagram\.com\//, 'com.instagram.android'], [/^https:\/\/([a-z-]+\.)?facebook\.com\//, 'com.facebook.katana'], [/^https:\/\/((www|m)\.)?(youtube\.com|youtu\.be)\//, 'com.google.android.youtube']];
+const obreNav = u => { if (NATIVE && CapBrowser) CapBrowser.open({url: u, toolbarColor: '#151b21'}).catch(() => window.open(u, '_blank')); else window.open(u, '_blank', 'noopener'); };
+async function obreWeb(u) {
+  const R = NATIVE && RASTRE(), a = APPS.find(x => x[0].test(u)), heat = /^https:\/\/www\.strava\.com\/maps/.test(u); if (!R || !R.obreApp || !u.startsWith('https:')) return obreNav(u);
+  try {
+    const r = await R.obreApp({url: u, app: a ? a[1] : '', ...(heat ? {alt: ['https://www.strava.com/maps', 'strava://maps'], inici: true} : {})});
+    // l'app de Strava no accepta el lloc del heatmap: en tornar, es pot veure a la web en el punt exacte
+    if (heat && r && r.com === 'app') { const f = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', f); toastB('Strava\'s app can\'t open the exact place', 'Web', () => obreNav(u), 9000); }; setTimeout(() => document.addEventListener('visibilitychange', f), 300); }
+  } catch (e) { obreNav(u); }
+}
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href^="https://"],a[href^="http://"]'); if (!a || !NATIVE || a.origin === location.origin) return; e.preventDefault(); obreWeb(a.href); });
 const stravaHeatUrl = (la, lo, zz) => { const c = la == null ? map.getCenter() : {lat: la, lng: lo}, z = zz || Math.round(map.getZoom()); return `https://www.strava.com/maps/global-heatmap?sport=All&style=dark&terrain=false&labels=true&poi=false&cPhotos=false&gColor=hot&gOpacity=100#${z}/${c.lat.toFixed(5)}/${c.lng.toFixed(5)}`; };
 
 /* ---------- neu, allaus i pendent d'una ruta per fer ---------- */
@@ -4772,6 +5003,7 @@ function idFiltra() {
   L.sort(des ? (a, b) => 0 : or === 'prop' ? (a, b) => a.km - b.km : or === 'up' ? (a, b) => (a.up || 9e9) - (b.up || 9e9) : (a, b) => (b.q + (b.lin ? .4 : 0) + (b.up ? .3 : 0)) - (a.q + (a.lin ? .4 : 0) + (a.up ? .3 : 0)) || a.km - b.km); ID.amagades = amagades; ID.sb = sb; return L;
 }
 function pintaIdees() {
+  if (DR.on || DR.pend) { DR.repI = true; return; }
   const t = ID.t, el = $('#idBox'); $('#idCims').hidden = t !== 'cims'; el.hidden = t === 'cims'; ID.ly.clearLayers(); if (t === 'cims') { ID.ly.remove(); return; }
   onSoc(); const des = t === 'des', L_ = idFiltra(), n = Math.min(L_.length, ID.max || 60), G = !des && IDT[t].graus, hiv = !des && t !== 'via' && ambPerill();
   el.innerHTML = `<p class="hint idn">${des ? (L_.length ? 'The ones you saved.' : 'You haven\'t saved any yet.') : ID.est ? ID.est : ID.tot > ID.L.length ? `${fmtN(L_.length)} here, out of ${fmtN(ID.tot)}. Zoom in to see them all.` : `${fmtN(L_.length)} here.`}${!des && hiv && idPerill() && (L_.length || ID.amagades) ? `<br>${idPerill() === 'av' ? `${ID.amagades ? `${fmtN(ID.amagades)} ${ID.amagades === 1 ? 'hidden' : 'hidden'}: the bulletin warns about their aspect and elevation. ${MOSTRA}` : ''}` : notaPerill(ID.amagades, ID.sb)}` : ''}</p>
@@ -5166,7 +5398,7 @@ async function miraVersio(ara) {
   const n = ACT.nova(); if (n && !ara && !st.follow) toastB(`New version: v${n.v}`, 'Update', actualitza, 15000);
 }
 async function actualitza() {
-  const n = ACT.nova(), R = RASTRE(); if (!n || ACT.k != null) return; if (!R || !R.actualitza) return obreWeb(n.apk);
+  const n = ACT.nova(), R = RASTRE(); if (!n || ACT.k != null) return; if (!R || !R.actualitza) return obreNav(n.apk);
   if (st.follow) return toast('Finish recording first', 3500); if (!navigator.onLine) return toast('You\'re offline', 3000);
   if (!ACT.esc) { ACT.esc = true; R.addListener('baixaApp', o => { ACT.k = o.k; actPinta(); if (!$('#actB')) toast(`Downloading v${n.v}: ${o.k} %`, 4000); }); }
   ls.set('actuT', Date.now()); ACT.k = 0; actPinta();
@@ -5235,7 +5467,7 @@ function pkFiles(curt) {
   const f = cat.map(z => {
     const p = PK.L.find(q => q.id === z.id), on = PKB.on?.id === z.id, mig = !on && pkFet(z) > 0;
     const b = t => !base ? `<button class="btn ghost" type="button" data-pkadd>Add</button>` : pkNatiu() || z.web ? `<button class="btn primary" type="button" data-pkbaixa="${esc(z.id)}">${st.pkSure === z.id ? 'On mobile data?' : t}</button>` : `<a class="btn primary" href="${esc(base + encodeURIComponent(z.fitxer))}" target="_blank" rel="noopener">${t}</a>`;
-    if (on || (mig && base)) return `<li><div><div class="nm">${esc(z.nom)}</div><div data-pkb="${esc(z.id)}">${pkBarra(z)}</div></div><div class="rt mpb">${on ? `<button class="btn ghost" type="button" data-pkstop>Stop</button>` : b('Resume')}</div></li>`;
+    if (on || (mig && base)) return `<li><div><div class="nm">${esc(z.nom)}</div><div data-pkb="${esc(z.id)}">${pkBarra(z)}</div></div><div class="rt mpb">${on ? `<button class="btn ghost" type="button" data-pkstop>Stop</button>` : b('Continue')}</div></li>`;
     if (p) return `<li><div>${tinc(p)}</div>${te(p, base && p.bytes !== z.bytes ? b('Update') : '')}</li>`;
     return `<li><div><div class="nm">${esc(z.nom)}</div><div class="mt">${curt ? '' : esc(z.que) + ' · '}${fmtMB(z.bytes)}</div></div><div class="rt mpb">${b('Download')}</div></li>`;
   }).concat(altres.map(p => `<li><div>${tinc(p)}</div>${te(p)}</li>`)).join('');
