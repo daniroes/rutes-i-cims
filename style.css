@@ -1096,6 +1096,7 @@ body.fpoc.following #pBox,body.fpoc.following #pCv{height:88px}
 
 /* seguir: abans de començar, una sola pàgina; després, tot es queda al seu lloc mentre llisques */
 body.fpunt #fP2,body.fpunt #fP3,body.fpunt #fDot{display:none!important}
-#fLl{max-height:min(218px,calc(100dvh - 560px));touch-action:pan-x pan-y;overscroll-behavior:auto contain}
+#fLl{max-height:min(258px,calc(100dvh - 520px));touch-action:pan-x pan-y;overscroll-behavior:auto contain}
 body.fpoc:not(.fquiet) #fPag{margin-right:-14px}body.fpoc:not(.fquiet) #pFollow .fbtn{bottom:auto;top:0;right:auto;left:84px}body.fpoc:not(.fquiet) #pFollow #fAcc .btn{width:46px;height:32px;min-height:32px;border-radius:16px}
 @media (max-width:345px){body.fpoc:not(.fquiet) #pFollow .fbtn{left:72px}body.fpoc:not(.fquiet) #pFollow #fAcc .btn{width:40px}}
+body.following:not(.fpoc) #fProx{height:calc(34px*(1 - var(--k,0)));margin-top:calc(6px*(1 - var(--k,0)));opacity:calc(1 - var(--k,0));overflow-y:hidden}

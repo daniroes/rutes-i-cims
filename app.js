@@ -2274,7 +2274,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 85;
+const VERSIO = 86;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -2464,7 +2464,7 @@ async function rxBaixa(R) {
     let j = await r.json(); if (!Array.isArray(j)) j = [j]; j.forEach((x, i) => { const L = tempsDies(x.hourly || {}, C[i][2]); if (L.length) RX.m[F[i].id] = {t: Date.now(), L}; }); for (const k of Object.keys(RX.m)) if (Date.now() - RX.m[k].t > 2 * 864e5) delete RX.m[k]; DB.set('wxr', RX.m).catch(() => {});
   } catch (e) { RX.mal = true; } finally { RX.on = false; } invalidate('perfer');
 }
-const rxTxt = p => { const x = rxDe(p); if (!x) return ''; const n = v => fmtN(Math.round(v)).replace('-', '−'), g = (ic, t, c = '') => `<span class="${c}">${ic}${t}</span>`, a = Math.round(x.a), b = Math.round(x.b), plou = x.mm >= .1; return `<div class="rx">${g(UI.termo, a === b ? n(a) + '°' : `${n(a)} a ${n(b)}°`)}${x.v == null ? '' : g(UI.vent, fmtN(x.v) + ' km/h', x.v >= 60 ? 'fort' : '')}${x.p > 0 || plou ? g(plou && x.neu > x.mm / 2 ? UI.neu : UI.gota, [x.p != null ? fmtN(x.p) + ' %' : '', plou ? fmtN(x.mm, x.mm < 2 ? 1 : 0) + ' mm' : ''].filter(Boolean).join(' · ')) : ''}</div>`; };   // la probabilitat, sempre que n'hi hagi; els mm, si n'han de caure
+const rxTxt = p => { const x = rxDe(p); if (!x) return ''; const n = v => fmtN(Math.round(v)).replace('-', '−'), g = (ic, t, c = '') => `<span class="${c}">${ic}${t}</span>`, a = Math.round(x.a), b = Math.round(x.b), plou = x.mm >= .1; return `<div class="rx">${g(UI.termo, a === b ? n(a) + '°' : `${n(a)} a ${n(b)}°`)}${x.v == null ? '' : g(UI.vent, fmtN(x.v) + ' km/h', x.v >= 60 ? 'fort' : '')}${x.p > 0 || plou ? g(plou && x.neu > x.mm / 2 ? UI.neu : UI.gota, [x.p != null ? fmtN(x.p) + ' %' : '', plou ? quantCau(x).replace('<', '&lt;') : ''].filter(Boolean).join(' · ')) : ''}</div>`; };   // la probabilitat, sempre que n'hi hagi; els mm, si n'han de caure
 const onSocA = () => LLOC.p || (ls.get('ultLloc', null) || []).slice(0, 2);
 function ordenaI(I, o) {
   if (o === 'meu') return I; const J = onSocA(), v = x => { if (x.t !== 'pl') return 1e9; const p = x.o, a = planAval(p), w = rxDe(p), i = cpLin(p)[0]; return o === 'prop' ? J.length === 2 && i ? hav(J[0], J[1], i[0][0], i[0][1]) : 1e8 : o === 'curta' ? hoursFor(p.km, p.up || 0, p.mode) : o === 'up' ? p.up || 0 : o === 'perill' ? a && a.v > 0 && rxDia() < 2 ? a.v : 9 : w && w.v != null ? w.v : 1e6; };
@@ -3274,13 +3274,14 @@ for (const q of ['#fProx', '#fLl']) for (const ev of ['pointerdown', 'scroll']) 
 $('#fZoom').onclick = () => { prof.win = prof.win ? null : [0, 3.3]; updateFollowUI(); };
 // dues pàgines, lliscant: «Ara» i «Fet i falta». El panell fa l'alçada de la que es veu
 const FV = ['ara', 'fet', 'perfil'];
-function fPagina() { const F = st.follow, P = $('#fPag'); if (!F) return; if (F.vista === 'perfil' && $('#fP3').hidden) F.vista = 'ara'; const k = Math.max(0, FV.indexOf(F.vista)); $$('#fDot i').forEach((i, j) => i.classList.toggle('on', j === k)); document.body.classList.toggle('fv3', F.vista === 'perfil'); if (F._ll) return; const h = P.children[k].offsetHeight; if (h) P.style.height = h + 'px'; }
+function fPagina() { const F = st.follow, P = $('#fPag'); if (!F) return; if (F.vista === 'perfil' && $('#fP3').hidden) F.vista = 'ara'; const k = Math.max(0, FV.indexOf(F.vista)); $$('#fDot i').forEach((i, j) => i.classList.toggle('on', j === k)); document.body.classList.toggle('fv3', F.vista === 'perfil'); if (F._ll) return; $('#prof').style.setProperty('--k', F.vista === 'perfil' ? 1 : 0); const h = P.children[k].offsetHeight; if (h) P.style.height = h + 'px'; }
 // mentre el dit llisca, l'alçada acompanya el moviment; el contingut només canvia quan la pàgina ja és a lloc
 {
   const P = $('#fPag'); let tm = 0; const prepara = () => { const F = st.follow; if (!F || F.est === 'punt') return; F._toc = 0; if (!F.niv) fLlista(F); requestAnimationFrame(drawProfile); };
-  const queda = () => { const F = st.follow; if (!F) return; F._ll = false; P.style.transition = ''; const v = FV[Math.round(P.scrollLeft / (P.clientWidth || 1))] || 'ara', nou = v !== F.vista; F.vista = v; fPagina(); if (!nou) return; if (v === 'perfil' || !F.niv) updateFollowUI(); if (F.center && F.fix) setTimeout(() => st.follow === F && F.center && centerOn([F.fix.la, F.fix.lo]), 120); };
+  let dit = false; const queda = () => { const F = st.follow; if (!F || dit) return; F._ll = false; P.style.transition = ''; const v = FV[Math.round(P.scrollLeft / (P.clientWidth || 1))] || 'ara', nou = v !== F.vista; F.vista = v; fPagina(); if (!nou) return; if (v === 'perfil' || !F.niv) updateFollowUI(); if (F.center && F.fix) setTimeout(() => st.follow === F && F.center && centerOn([F.fix.la, F.fix.lo]), 120); };
+  P.addEventListener('touchstart', () => { dit = true; }, {passive: true}); for (const e of ['touchend', 'touchcancel']) P.addEventListener(e, () => { dit = false; clearTimeout(tm); tm = setTimeout(queda, 90); }, {passive: true});
   P.addEventListener('pointerdown', prepara, {passive: true});
-  P.addEventListener('scroll', () => { const F = st.follow, W = P.clientWidth; if (!F || !W) return; const x = Math.max(0, P.scrollLeft / W), i = Math.floor(x), f = x - i, C = [...P.children].filter(e => !e.hidden), a = C[i], b = C[Math.min(C.length - 1, i + 1)]; if (!a) return; F._ll = true; P.style.transition = 'none'; P.style.height = a.offsetHeight * (1 - f) + b.offsetHeight * f + 'px'; $$('#fDot i').forEach((e, k) => e.classList.toggle('on', k === Math.round(x))); clearTimeout(tm); tm = setTimeout(queda, 90); }, {passive: true});
+  P.addEventListener('scroll', () => { const F = st.follow, W = P.clientWidth; if (!F || !W) return; const x = Math.max(0, P.scrollLeft / W), i = Math.floor(x), f = x - i, C = [...P.children].filter(e => !e.hidden), a = C[i], b = C[Math.min(C.length - 1, i + 1)]; if (!a) return; F._ll = true; P.style.transition = 'none'; $('#prof').style.setProperty('--k', Math.min(1, Math.max(0, x - 1)).toFixed(3)); P.style.height = a.offsetHeight * (1 - f) + b.offsetHeight * f + 'px'; $$('#fDot i').forEach((e, k) => e.classList.toggle('on', k === Math.round(x))); clearTimeout(tm); tm = setTimeout(queda, 90); }, {passive: true});
   $('#fDot').onclick = () => { prepara(); const n = $('#fP3').hidden ? 2 : 3, k = (Math.max(0, FV.indexOf(st.follow?.vista)) + 1) % n; P.scrollTo({left: k * P.clientWidth, behavior: 'smooth'}); };
 }
 // tercera pàgina: el perfil i tot el que ve. Amb el panell petit s'hi posen el perfil i els propers cims; amb el gran, el perfil puja i a sota hi ha la llista sencera
@@ -4136,6 +4137,7 @@ const ventA = (h, i, ele) => {
   let v = V[0][1]; for (let k = 0; k < V.length; k++) { if (ele >= V[k][0]) v = k + 1 < V.length ? V[k][1] + (V[k + 1][1] - V[k][1]) * Math.min(1, (ele - V[k][0]) / (V[k + 1][0] - V[k][0])) : V[k][1]; }
   return Math.max(v, v10 ?? 0);
 };
+const quantCau = (x, cm = x.neu * .7) => x.neu > x.mm / 2 ? cm < .5 ? '<1 cm' : `${fmtN(Math.round(cm))} cm` : `${fmtN(x.mm, x.mm < 2 ? 1 : 0)} mm`;
 function tempsDies(h, ele) {
   const D = new Map(); (h.time || []).forEach((t, i) => { const H = +t.slice(11, 13); if (H < 6 || H > 20) return; const d = t.slice(0, 10); let x = D.get(d); if (!x) D.set(d, x = {d, a: 99, b: -99, v: null, p: null, mm: 0, neu: 0});
     const T = h.temperature_2m?.[i]; if (T != null) { x.a = Math.min(x.a, T); x.b = Math.max(x.b, T); } const w = ventA(h, i, ele); if (w != null) x.v = Math.max(x.v ?? 0, w); const p = h.precipitation_probability?.[i]; if (p != null) x.p = Math.max(x.p ?? 0, p); if (H > 6) { const r = h.precipitation?.[i] || 0; x.mm += r; if (T != null && T <= 1) x.neu += r; } });
@@ -4146,7 +4148,7 @@ function tempsHtml(p) {
   if (!L.length) return `<p class="twb${!navigator.onLine || TW_.mal ? ' mal' : ''}">${!navigator.onLine ? 'Sense connexió: no tinc el temps d\'aquí' : c === null || TW_.mal ? 'Ara no es pot consultar el temps' : 'Mirant el temps…'}</p>`;
   const f = (ic, g) => `<span class="twi">${ic}</span>${L.map(x => `<span>${g(x)}</span>`).join('')}`, n = v => fmtN(v).replace('-', '−'), nom = d => d === avDia(0) ? 'Avui' : d === avDia(1) ? 'Demà' : DW.format(new Date(d + 'T12:00'));
   const h = (Date.now() - c.t) / 36e5;
-  return `<div class="twg" style="--n:${L.length}"><i></i>${L.map(x => `<b>${nom(x.d)}</b>`).join('')}${f(UI.termo, x => Math.round(x.a) === Math.round(x.b) ? n(Math.round(x.a)) + '°' : `${n(Math.round(x.a))} a ${n(Math.round(x.b))}°`)}${f(UI.vent, x => x.v == null ? '–' : `<em class="${x.v >= 60 ? 'fort' : ''}">${fmtN(x.v)}</em> km/h`)}${f(UI.gota, x => x.p == null ? '–' : fmtN(x.p) + ' %')}${L.some(x => x.mm >= .1) ? f(UI.mm, x => x.mm >= .1 ? `${fmtN(x.mm, x.mm < 10 ? 1 : 0)} mm${x.neu > x.mm / 2 ? UI.neu : ''}` : '–') : ''}</div>${h > 6 ? `<small class="twv">Previsió de fa ${fmtN(h)} h</small>` : ''}`;
+  return `<div class="twg" style="--n:${L.length}"><i></i>${L.map(x => `<b>${nom(x.d)}</b>`).join('')}${f(UI.termo, x => Math.round(x.a) === Math.round(x.b) ? n(Math.round(x.a)) + '°' : `${n(Math.round(x.a))} a ${n(Math.round(x.b))}°`)}${f(UI.vent, x => x.v == null ? '–' : `<em class="${x.v >= 60 ? 'fort' : ''}">${fmtN(x.v)}</em> km/h`)}${f(UI.gota, x => x.p == null ? '–' : fmtN(x.p) + ' %')}${L.some(x => x.mm >= .1) ? f(UI.mm, x => x.mm >= .1 ? `${quantCau(x).replace('<', '&lt;')}${x.neu > x.mm / 2 ? UI.neu : ''}` : '–') : ''}</div>${h > 6 ? `<small class="twv">Previsió de fa ${fmtN(h)} h</small>` : ''}`;
 }
 async function tempsCim(p) {
   if (!TW_.m) TW_.m = await DB.get('wxp').catch(() => null) || {}; const pinta = () => { const b = fx.id === p.id && pop.el.querySelector('.twa'); if (b) b.innerHTML = tempsHtml(p); }; TW_.mal = false; pinta();
