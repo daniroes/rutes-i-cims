@@ -2275,7 +2275,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 86;
+const VERSIO = 87;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -2958,7 +2958,7 @@ async function grava(F, resumed, vell = {}) {
   if (R) try {
     if (!st.rastreEsc) { st.rastreEsc = true; R.addListener('fix', o => { const F = st.follow; if (F && F.nat && F.est === 'grava') { F.ult = o; geoOff(); if (!document.hidden) fixNatiu(F, o); } }); R.addListener('pausa', o => { const F = st.follow; if (F && F.nat) posaEst(F, o.on ? 'pausa' : 'grava', true); }); R.addListener('error', o => { const F = st.follow; if (F) { F.gpsErr = o.m === 'gps' ? 'The phone\'s location is off' : 'The GPS failed: ' + o.m; updateFollowUI(); } }); }
     const e = await R.estat(); if (resumed && e.viu) viuP = !!e.pausa; if (!(resumed && e.viu)) await R.comenca({en: LLENGUA === 'en', titol: F.lliure ? 'Recording the outing' : F.name, so: ls.get('avisos', true), ruta: F.lliure ? null : rutaPla(F.t), continua: !!resumed && e.fitxer > 0});
-    nat = F.nat = true; if (resumed) await posaPunts(F);
+    nat = F.nat = true; if (resumed) await posaPunts(F); else setTimeout(() => { if (st.follow === F && F.est === 'grava' && !F.ult && !F.rec.length && !F.gpsErr) toast('No satellites yet. Outdoors it is usually quick.', 6000); }, 25000);
   } catch (e) { if (/denied/.test(e.message)) { toast(GPSMSG.denied, 7000); return stopFollow(); } toast('Could not start background recording: keep the screen on', 6000); }
   F.engega = false; if (st.follow !== F) return;
   if (!nat) keepAwake();
@@ -3009,8 +3009,8 @@ function restaCami(C, la, lo) {
 function distC(c, la, lo) { const kx = 111320 * Math.cos(la * Math.PI / 180), ky = 110540; let m = 1e9; for (let i = 1; i < c.length; i++) { const ax = (c[i - 1][1] - lo) * kx, ay = (c[i - 1][0] - la) * ky, dx = (c[i][1] - c[i - 1][1]) * kx, dy = (c[i][0] - c[i - 1][0]) * ky, u = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1e-9))); m = Math.min(m, Math.hypot(ax + u * dx, ay + u * dy)); } return m; }
 const rumbA = (la, lo, a, b) => (Math.atan2((b - lo) * Math.cos(la * Math.PI / 180), a - la) * 180 / Math.PI + 360) % 360;
 // des d'on ets fins al punt de sortida, amb l'app que triïs
-const MAPES = () => [['google', 'Google Maps'], ['waze', 'Waze'], ...(IOS ? [['apple', 'Apple Maps']] : []), ...(NATIVE ? [['altres', 'Another app…']] : [])];
-const obreMaps = (F, a) => { const la = F.t.lat[0].toFixed(6), lo = F.t.lon[0].toFixed(6); if (a === 'waze') return obreWeb(`https://waze.com/ul?ll=${la},${lo}&navigate=yes`); if (a === 'apple') return window.open(`https://maps.apple.com/?daddr=${la},${lo}`, '_blank'); if (a === 'altres') return RASTRE().mapes({la, lo, nom: F.name, titol: 'How to get there'}).catch(() => toast('There\'s no other maps app', 3000)); const d = F.fix ? hav(F.fix.la, F.fix.lo, F.t.lat[0], F.t.lon[0]) / 1000 : 99; obreWeb(`https://www.google.com/maps/dir/?api=1&destination=${F.t.lat[0].toFixed(6)},${F.t.lon[0].toFixed(6)}&travelmode=${d < 2.5 ? 'walking' : 'driving'}`); };
+const MAPES = () => [['google', 'Google Maps'], ['waze', 'Waze'], ...(IOS ? [['apple', 'Apple Maps']] : []), ...(NATIVE || navigator.share ? [['altres', 'Another app…']] : [])];
+const obreMaps = (F, a) => { const la = F.t.lat[0].toFixed(6), lo = F.t.lon[0].toFixed(6); if (a === 'waze') return obreWeb(`https://waze.com/ul?ll=${la},${lo}&navigate=yes`); if (a === 'apple') return window.open(`https://maps.apple.com/?daddr=${la},${lo}`, '_blank'); if (a === 'altres' && !NATIVE) return navigator.share({title: F.name, url: `https://www.google.com/maps/search/?api=1&query=${la},${lo}`}).catch(() => {}); if (a === 'altres') return RASTRE().mapes({la, lo, nom: F.name, titol: 'How to get there'}).catch(() => toast('There\'s no other maps app', 3000)); const d = F.fix ? hav(F.fix.la, F.fix.lo, F.t.lat[0], F.t.lon[0]) / 1000 : 99; obreWeb(`https://www.google.com/maps/dir/?api=1&destination=${F.t.lat[0].toFixed(6)},${F.t.lon[0].toFixed(6)}&travelmode=${d < 2.5 ? 'walking' : 'driving'}`); };
 const rutaPla = t => { const o = []; for (let i = 0; i < t.lat.length; i++) { if (i && t.brk && t.brk[i]) o.push(null, null); o.push(+t.lat[i].toFixed(6), +t.lon[i].toFixed(6)); } return o; };
 function stopFollow(silent) {
   folSeq++; geoOff(); clearInterval(st.folT);
@@ -3187,7 +3187,7 @@ function updateFollowUI() {
   let cap = '', cos = '', cos2 = '', ban = null;
   $('#fNi').innerHTML = F.lliure ? '<i class="fviu"></i>' : '';
   if (F.lliure) {
-    cap = `<b>${F.est === 'pausa' ? 'Paused' : 'Recording the outing'}</b><small>${F.fix ? `GPS ±${fmtN(F.fix.acc)} m` : esc(F.gpsErr || 'Looking for GPS…')}</small>`;
+    cap = `<b>${F.est === 'pausa' ? 'Paused' : 'Recording the outing'}</b><small>${F.nat && !F.ult && !F.rec.length && !F.gpsErr ? 'Looking for satellites…' : F.fix ? `GPS ±${fmtN(F.fix.acc)} m` : esc(F.gpsErr || 'Looking for GPS…')}</small>`;
     const h = F.rec.length ? (F.rec[F.rec.length - 1][4] ?? F.rec[F.rec.length - 1][2]) : null;
     cos = `<div class="fgrid">${seg(fmtN(F.recKm, 1), 'km done')}${seg(fmtN(F.recUp), 'm of ascent')}${seg(fmtDur(dur).replace(' min', '′'), h != null ? `you're at ${fmtN(h)} m` : 'time')}</div>`;
     const f2 = (nom, v) => `<tr><th>${nom}</th><td><b>${v}</b></td></tr>`; cos2 = `<div class="fgrid cp">${seg('↓ ' + fmtN(F.recDn), 'm of descent')}${seg(fmtDur(F.mou / 3600).replace(' min', '′'), 'moving')}${seg(F.mou > 60 ? fmtN(F.recKm / (F.mou / 3600), 1) : '—', 'km/h average')}</div><table class="ftau un"><tbody>${f2('Ascent and descent', `↑ ${fmtN(F.recUp)} m  ↓ ${fmtN(F.recDn)} m`)}${f2('Moving', fmtDur(F.mou / 3600))}${f2('Moving average', F.mou > 60 ? fmtN(F.recKm / (F.mou / 3600), 1) + ' km/h' : '—')}</tbody></table>`;
@@ -3279,6 +3279,7 @@ function fPagina() { const F = st.follow, P = $('#fPag'); if (!F) return; if (F.
 // mentre el dit llisca, l'alçada acompanya el moviment; el contingut només canvia quan la pàgina ja és a lloc
 {
   const P = $('#fPag'); let tm = 0; const prepara = () => { const F = st.follow; if (!F || F.est === 'punt') return; F._toc = 0; if (!F.niv) fLlista(F); requestAnimationFrame(drawProfile); };
+  { const o = new ResizeObserver(() => { const F = st.follow; if (F && !F._ll) fPagina(); }); for (const e of P.children) o.observe(e); }
   let dit = false; const queda = () => { const F = st.follow; if (!F || dit) return; F._ll = false; P.style.transition = ''; const v = FV[Math.round(P.scrollLeft / (P.clientWidth || 1))] || 'ara', nou = v !== F.vista; F.vista = v; fPagina(); if (!nou) return; if (v === 'perfil' || !F.niv) updateFollowUI(); if (F.center && F.fix) setTimeout(() => st.follow === F && F.center && centerOn([F.fix.la, F.fix.lo]), 120); };
   P.addEventListener('touchstart', () => { dit = true; }, {passive: true}); for (const e of ['touchend', 'touchcancel']) P.addEventListener(e, () => { dit = false; clearTimeout(tm); tm = setTimeout(queda, 90); }, {passive: true});
   P.addEventListener('pointerdown', prepara, {passive: true});
@@ -5451,7 +5452,7 @@ async function miraVersio(ara) {
   if (!navigator.onLine) { if (ara) toast('You\'re offline', 3000); return; }
   if (!ara && Date.now() - ls.get('verT', 0) < 216e5 && !(ACT.nova() && Date.now() - ls.get('actuT', 0) < 6e5)) return;
   ACT.mira = !!ara; actPinta(); let be = false;
-  try { const r = await fetch(PUB + 'versio.json', {cache: 'no-store'}); if (r.ok) { const j = await r.json(); be = true; ls.set('verT', Date.now()); ls.set('verN', {v: +j.v, apk: j.apk}); } } catch (e) {}
+  for (const u of [PUB, 'https://raw.githubusercontent.com/daniroes/rutes-i-cims/gh-pages/']) { try { const r = await fetch(u + 'versio.json', {cache: 'no-store', signal: AbortSignal.timeout(9000)}); if (r.ok) { const j = await r.json(); be = true; ls.set('verT', Date.now()); ls.set('verN', {v: +j.v, apk: j.apk}); break; } } catch (e) {} }
   ACT.mira = false; actPinta(); if (ara && !be) return toast('Couldn\'t check. Try again.', 3500);
   const n = ACT.nova(); if (n && !ara && !st.follow) toastB(`New version: v${n.v}`, 'Update', actualitza, 15000);
 }
