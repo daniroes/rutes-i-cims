@@ -679,7 +679,7 @@ self.onmessage = async e => {
       case 'uneix': {
         const A = await dbGet(e.data.nou), B = await dbGet(e.data.vell); if (!A || !B) { r = null; break; } const du = d => d.et || d.mt || 0, S = A.strava ? A : B.strava ? B : null, X = S === A ? B : A;
         // el traç que es queda: el més llarg si n'hi ha un de clarament més complet; si són iguals, el que ja té tot el detall; si no, el del rellotge (Strava o Garmin)
-        const la = du(A), lb = du(B), ig = la && lb && Math.abs(la - lb) < .04 * lb && Math.abs(A.dist - B.dist) < .03 * B.dist, llarg = la > lb * 1.15 ? A : lb > la * 1.15 ? B : null, W = llarg || (ig && !B.app ? B : A.app ? B : A), P = W === A ? B : A;
+        const la = du(A), lb = du(B), ig = la && lb && Math.abs(la - lb) < .04 * lb && Math.abs(A.dist - B.dist) < .03 * B.dist, llarg = la > lb * 1.15 ? A : lb > la * 1.15 ? B : null, W = llarg || (ig && !B.app && !(B.lowres && !A.lowres) ? B : A.app ? B : A), P = W === A ? B : A;
         const {altra, ...net} = P, D = {...W, unides: [...new Set([...(W.unides || []), ...(P.unides || []), P.id])], altra: net}; if (S) { D.name = S.name; D.kind = S.kind || D.kind; D.strava = S.strava; if (!D.modeSet) D.mode = S.mode; }
         await dbDel(P.id); T.delete(P.id); post('tracks', {del: [P.id]}); await putDocs([D], {full: true}); r = {id: D.id, fora: P.id}; break;
       }
@@ -702,6 +702,8 @@ self.onmessage = async e => {
       case 'covers': r = await covers(e.data.items); break;
       case 'tiles': r = await tilesOf(e.data.gid); break;
       case 'planGone': TREK.delete(e.data.gid); r = true; break;
+      case 'zipa': r = fflate.zipSync(Object.fromEntries(e.data.F.map(([n, t]) => [n, fflate.strToU8(t)]))); break;
+      case 'llegeixCarp': { let j = null; const Z = fflate.unzipSync(new Uint8Array(await e.data.f.arrayBuffer()), {filter: x => x.name === 'carpeta.json' && x.originalSize < 6e7}); if (Z['carpeta.json']) { j = JSON.parse(fflate.strFromU8(Z['carpeta.json'])); if (j.app !== 'rutes-i-cims' || !j.carpeta) j = null; } r = j; break; }
       case 'parsePlan': r = await parsePlans(e.data.files); break;
       case 'setmode': {
         const d = await tx('tracks', 'readonly', s => s.get(e.data.tid)); if (!d) { r = false; break; }
