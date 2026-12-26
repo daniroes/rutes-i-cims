@@ -67,7 +67,7 @@ async function xarxa(bb, k = 0, max = CM.max) {
     const ox = (tx - x0) * M, oy = (ty - y0) * M; for (const L of T.riu || []) for (let i = 2; i < L.length; i += 2) RIU.push([ox + L[i - 2] * M, oy + L[i - 1] * M, ox + L[i] * M, oy + L[i + 1] * M]);
     for (const [v, L] of T) if (!k || apta(v, k)) for (let i = 0; i < L.length; i += 2) { X.push(ox + L[i] * M); Y.push(oy + L[i + 1] * M); if (i) S.push([X.length - 2, X.length - 1, v]); }
   }
-  if (!S.length) return null;
+  if (!S.length) return falta ? null : 0;
   // graella de trams, per trobar els que es toquen
   const C = 60, G = new Map(), clau = (i, j) => i * 65536 + j;
   const posa = s => { const [a, b] = S[s], i0 = Math.floor((Math.min(X[a], X[b]) - 8) / C), i1 = Math.floor((Math.max(X[a], X[b]) + 8) / C), j0 = Math.floor((Math.min(Y[a], Y[b]) - 8) / C), j1 = Math.floor((Math.max(Y[a], Y[b]) + 8) / C); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = clau(i + 99, j + 99); let q = G.get(k); if (!q) G.set(k, q = []); q.push(s); } };
@@ -120,7 +120,7 @@ async function camiLocal(a, b, prof) {
   const km = Math.hypot((a[0] - b[0]) * 111.2, (a[1] - b[1]) * 111.3 * Math.cos(a[0] * rad)); if (km > 25) return null;
   for (const marge of [Math.max(1.5, km * .35), Math.max(4, km * .9)]) {
     const dla = marge / 111.2, dlo = marge / (111.3 * Math.cos(a[0] * rad));
-    const R = await xarxa([Math.min(a[0], b[0]) - dla, Math.min(a[1], b[1]) - dlo, Math.max(a[0], b[0]) + dla, Math.max(a[1], b[1]) + dlo]); if (!R) return null;
+    const R = await xarxa([Math.min(a[0], b[0]) - dla, Math.min(a[1], b[1]) - dlo, Math.max(a[0], b[0]) + dla, Math.max(a[1], b[1]) + dlo]); if (R === 0) continue; if (!R) return null;
     const {X, Y, E, trams} = R;
     // cada punt s'enganxa al camí més proper (fins a 700 m), però tots dos a la mateixa xarxa: si no, un trosset solt a prop ho espatllaria
     const cp = new Map(), ar = i => { let r = i; while ((cp.get(r) ?? r) !== r) r = cp.get(r); while ((cp.get(i) ?? i) !== r) { const q = cp.get(i) ?? i; cp.set(i, r); i = q; } return r; };
@@ -146,7 +146,7 @@ async function camiLocal(a, b, prof) {
     const out = [], diff = []; let n = fi; for (;;) { const e = await el(n); out.push([R.lat(n), R.lon(n), isFinite(e) ? Math.round(e) : null]); const p = ve.get(n); if (!p) break; diff.push([p[2], p[1][0]]); n = p[0]; }
     return {c: out.reverse(), diff: diff.reverse(), falta: R.falta};
   }
-  return null;
+  return {c: [], no: 1};
 }
 
 /* Rutes circulars: des d'un punt, voltes d'uns quants quilòmetres pels camins del mapa baixat.
