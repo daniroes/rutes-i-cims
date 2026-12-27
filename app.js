@@ -2286,7 +2286,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 91;
+const VERSIO = 92;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -4036,21 +4036,13 @@ async function routeSeg(a, b, prof, xarxa) {
 const dIcon = cls => L.divIcon({className: 'dpt ' + cls, html: '<i></i>', iconSize: [36, 36], iconAnchor: [18, 18]});
 function drawPlanner() {
   PL.layer.clearLayers(); PL.mk.clearLayers();
-  const V = PL.prov, lines = [...PL.segs.filter((s, i) => s && !(V && (i === V.i || i === V.i - 1))).map(s => s.c), ...(V ? V.tros : [])].map(c => c.map(p => [p[0], p[1]]));
+  const V = PL.prov, lines = [...PL.segs.filter((s, i) => s && !(V && (i >= V.a && i < V.b))).map(s => s.c)].map(c => c.map(p => [p[0], p[1]]));
   for (let i = 1; !V && i < PL.segs.length; i++) { const a = PL.segs[i - 1], b = PL.segs[i]; if (!a || !b || !a.c.length || !b.c.length) continue; const p = a.c[a.c.length - 1], q = b.c[0]; if (RIC.hav(p, q) > 2) lines.push([[p[0], p[1]], [q[0], q[1]]]); }   // on dos trams no es toquen, la ruta hi va recta
-  const ll_ = PL.segs.filter((s, i) => esLliure(s) && s.c.length && !(V && (i === V.i || i === V.i - 1))).map(s => s.c.map(p => [p[0], p[1]]));   // els trams lliures, a punts
+  const ll_ = PL.segs.filter((s, i) => esLliure(s) && s.c.length && !(V && (i >= V.a && i < V.b))).map(s => s.c.map(p => [p[0], p[1]]));   // els trams lliures, a punts
   if (lines.length) { L.polyline(lines, {color: '#0b0f13', weight: 8, opacity: .55, interactive: false}).addTo(PL.layer); L.polyline(lines, {color: '#ffd84d', weight: 4.5, interactive: false}).addTo(PL.layer); if (ll_.length) L.polyline(ll_, {color: '#0b0f13', weight: 2, opacity: .8, dashArray: '1 9', interactive: false}).addTo(PL.layer); }
-  const pend = V ? [...V.pend] : []; for (let i = 0; i < PL.pts.length - 1; i++) if (!PL.segs[i] || !PL.segs[i].c.length) pend.push([PL.pts[i], PL.pts[i + 1]]);
+  const pend = V ? [...V.pend] : []; for (let i = 0; i < PL.pts.length - 1; i++) if (!(V && i >= V.a && i < V.b)) if (!PL.segs[i] || !PL.segs[i].c.length) pend.push([PL.pts[i], PL.pts[i + 1]]);
   if (pend.length) L.polyline(pend, {color: '#ffd84d', weight: 3, opacity: .9, dashArray: '6 8', interactive: false}).addTo(PL.layer);
   if (PL.desti) L.marker([PL.desti.la, PL.desti.lo], {icon: dIcon('end'), interactive: false, keyboard: false}).addTo(PL.mk);
-  PL.pts.forEach((p, i) => {
-    if (p[2]) return; if (V && i === V.i) p = V.P; const m = L.marker(p, {draggable: true, icon: dIcon((i === 0 ? 'start' : i === PL.pts.length - 1 ? 'end' : '') + (PL.cap && i === 0 ? ' cap' : '')), zIndexOffset: 1000, keyboard: false});
-    m.on('dragstart', () => { tic(); PL.nh.clearLayers(); });
-    m.on('drag', () => { const l = m.getLatLng(), P = [l.lat, l.lng], R = abast(RIC.hav(p, P)), A = PL.segs[i - 1], B = PL.segs[i]; previsualitza([A && (local_(A) ? A.c[cua(A.c, R)] : PL.pts[i - 1]), P, B && (local_(B) ? B.c[cap(B.c, R)] : PL.pts[i + 1])].filter(Boolean)); });
-    m.on('dragend', () => { previsualitza(null); const l = m.getLatLng(); fes(() => movePoint(i, l), l); });
-    m.on('click', ev => { L.DomEvent.stop(ev); menuPunt(m.getElement(), i); });
-    m.addTo(PL.mk);
-  });
   plannerStats(); nanses(); esbAviat();
 }
 function planCoords() { const out = []; PL.segs.forEach((s, i) => { if (s) s.c.forEach((p, k) => { if (k || !i) out.push(p); }); }); if (!PL.segs.length && PL.pts.length) out.push([...PL.pts[0], null]); return out; }
@@ -4107,7 +4099,7 @@ const llargC = c => { let d = 0; for (let i = 1; i < c.length; i++) d += RIC.hav
 async function repassa(i) {
   const s = PL.segs[i], a = PL.pts[i], b = PL.pts[i + 1]; if (!s || !s.local || !a || !b || !navigator.onLine || llargC(s.c) < 1.15 * RIC.hav(a, b)) return;
   const q = await routeSeg(a, b, s.prof, true).catch(() => null), j = PL.segs.indexOf(s); if (!q || j < 0 || !PL.on || q.c.length < 2 || llargC(q.c) > .88 * llargC(s.c)) return;
-  PL.segs[j] = q; drawPlanner();
+  PL.segs[j] = {...enganxa(q, PL.pts[j], PL.pts[j + 1]), zn: s.zn}; drawPlanner();
 }
 /* ---------- refer un tros de la ruta ----------
    Qualsevol ruta es pot editar, també un GPX. El traç original és un tram «gpx»: no es recalcula mai sencer. En arrossegar-ne un punt, només canvia
@@ -4117,8 +4109,6 @@ PROFS.gpx = {nom: 'Original', br: null, mode: null}; PROFS.esquic = {nom: 'Esqu�
    Amb esquís es comença lliure (la neu tapa els camins); amb la resta, pel camí. */
 const lliure = () => (ls.get('drawLl', {})[PL.prof]) ?? PL.prof === 'esqui', ara_ = () => PL.forca ?? lliure(), profAra = (ll = ara_()) => PL.prof === 'recta' ? 'recta' : PL.prof === 'esqui' ? ll ? 'esqui' : 'esquic' : ll ? 'recta' : PL.prof;
 const esLliure = s => !!s && (s.prof === 'recta' || s.prof === 'esqui');
-// d'aquests només se'n toca el tros del voltant del dit: l'original i, en lliure, també els que van per un camí
-const local_ = s => esGpx(s) || (!!s && ara_() && !esLliure(s) && s.c.length > 2), profMou = s => ara_() || esGpx(s) || esLliure(s) ? profAra() : s.prof;
 const capD = (s, m) => tallaDif(s.diff, m), cuaD = (s, m) => tallaDif([...(s.diff || [])].reverse(), m).reverse();
 PL.nh = L.layerGroup(); PL.prov = null; PL.pre = null; PL.tok = 0;
 const profDe = m => m === 'bici' ? 'bici' : m === 'esqui' ? 'esqui' : 'peu', esGpx = s => !!s && s.prof === 'gpx';
@@ -4133,61 +4123,16 @@ function tramsDe(pl) {
 // fins on arriba el canvi, comptant des d'un extrem del tram
 const cap = (c, R) => { let d = 0, i = 0; while (i < c.length - 1 && d < R) { d += RIC.hav(c[i], c[i + 1]); i++; } return i; };
 const cua = (c, R) => { let d = 0, i = c.length - 1; while (i > 0 && d < R) { d += RIC.hav(c[i], c[i - 1]); i--; } return i; };
-const abast = d => ara_() ? Math.max(25, .8 * d) : Math.max(150, 1.3 * d);   // a mà alçada només es toca el que cal
-// si el camí nou torna enrere pel mateix lloc abans de desviar-se, l'anada i tornada es treu. c acaba on comença n
-function senseCua(c, n) {
-  let ll = 0; for (let i = 1; i < n.length; i++) ll += RIC.hav(n[i - 1], n[i]); const q0 = cua(c, ll * 1.2), kx = 111320 * Math.cos(c[0][0] * Math.PI / 180);
-  for (let m = n.length - 1; m > 0; m--) for (let q = q0; q < c.length - 1; q++) if (Math.abs(c[q][0] - n[m][0]) * 111320 < 16 && Math.abs(c[q][1] - n[m][1]) * kx < 16) return [q, m];
-  return null;
-}
-async function mou(i, ll) {
-  const P = [ll.lat, ll.lng], A = PL.segs[i - 1], B = PL.segs[i], R = abast(RIC.hav(PL.pts[i], P)), gA = local_(A), gB = local_(B), S = PL.segs, tok = ++PL.tok;
-  let kA = gA ? cua(A.c, R) : 0, kB = gB ? cap(B.c, R) : 0; const a = A ? gA ? A.c[kA] : PL.pts[i - 1] : null, b = B ? gB ? B.c[kB] : PL.pts[i + 1] : null;
-  const pr = profMou;
-  PL.prov = {i, P, tros: [gA && A.c.slice(0, kA + 1), gB && B.c.slice(kB)].filter(c => c && c.length > 1), pend: [a && [a, P], b && [P, b]].filter(Boolean)}; PL.busy++; drawPlanner();
-  let sa = null, sb = null; try { [sa, sb] = await Promise.all([a && routeSeg(a, P, pr(A)), b && routeSeg(P, b, pr(B))]); } finally { PL.busy--; }
-  if (tok !== PL.tok || !PL.on || PL.segs !== S) { if (PL.on) drawPlanner(); return; } PL.prov = null; let iA = 0, iB = B ? B.c.length - 1 : 0;
-  const T = [], X = [];   // trams i punts nous; X són els que van entre els trams
-  if (sa) {
-    if (gA && kA > 0) {
-      let c = A.c.slice(0, kA + 1); const z = PROFS[sa.prof].br && senseCua(c, sa.c); if (z) { c = c.slice(0, z[0] + 1); sa.c = [c[c.length - 1], ...sa.c.slice(z[1])]; }
-      if (c.length > 1) { T.push({...A, c, zona: null, diff: capD(A, llargC(c))}); const u = c[c.length - 1]; X.push([u[0], u[1], 1]); iA = c.length - 1; }
-    }
-    T.push(sa);
-  }
-  { const e = sa && PROFS[sa.prof].br ? sa.c[sa.c.length - 1] : sb && PROFS[sb.prof].br ? sb.c[0] : null; X.push(e ? [e[0], e[1]] : P); }   // el punt queda sobre el camí
-  if (sb) {
-    T.push(sb);
-    if (gB && kB < B.c.length - 1) {
-      let c = B.c.slice(kB); const z = PROFS[sb.prof].br && senseCua([...c].reverse(), [...sb.c].reverse()); if (z) { c = c.slice(c.length - 1 - z[0]); sb.c = [...sb.c.slice(0, sb.c.length - z[1]), c[0]]; }
-      if (c.length > 1) { X.push([c[0][0], c[0][1], 1]); T.push({...B, c, zona: null, diff: cuaD(B, llargC(c))}); iB = B.c.length - c.length; }
-    }
-  }
-  if (gA && gB && A.prof === B.prof) sa.zona = sb.zona = {o: A.c.slice(iA).concat(B.c.slice(1, iB + 1)), k: A.c.length - 1 - iA, p: A.prof, d: [...cuaD(A, llargC(A.c.slice(iA))), ...capD(B, llargC(B.c.slice(0, iB + 1)))]};   // el tros original, per si el punt es treu
-  PL.pts.splice(i, 1, ...X); PL.segs.splice(A ? i - 1 : 0, (A ? 1 : 0) + (B ? 1 : 0), ...T); drawPlanner();
-  for (const s of [sa, sb]) if (s) repassa(PL.segs.indexOf(s));
-}
-// un punt que desviava el traç original: es torna a posar com era i se sap on era
-function restaura(i) {
-  const s = PL.segs[i - 1], q = PL.segs[i]; if (!s || !q || !s.zona || s.zona !== q.zona) return null;
-  let c = s.zona.o, k = s.zona.k, D = s.zona.d || [], j = i - 1, n = 2; const zp = s.zona.p || 'gpx'; const A = PL.segs[i - 2], B = PL.segs[i + 1];
-  let p0 = i, pn = 1;
-  if (PL.pts[i - 1][2] && A && A.prof === zp) { c = [...A.c.slice(0, -1), ...c]; D = [...(A.diff || []), ...D]; k += A.c.length - 1; j--; n++; p0--; pn++; }
-  if (PL.pts[i + 1][2] && B && B.prof === zp) { c = [...c, ...B.c.slice(1)]; D = [...D, ...(B.diff || [])]; n++; pn++; }
-  PL.segs.splice(j, n, {c, diff: D, prof: zp}); PL.pts.splice(p0, pn); return {j, k};
-}
-function parteix(j, k) { const s = PL.segs[j]; const m = llargC(s.c.slice(0, k + 1)); PL.segs.splice(j, 1, {...s, zona: null, c: s.c.slice(0, k + 1), diff: capD(s, m)}, {...s, zona: null, c: s.c.slice(k), diff: cuaD(s, llargC(s.c) - m)}); PL.pts.splice(j + 1, 0, [s.c[k][0], s.c[k][1]]); }
-// arrossegar la línia: el punt k del tram j passa a ser ll
 /* El mode mana: en «Camí» la línia segueix camins i prou. Si on has deixat el punt no n'hi ha cap, la ruta es queda com estava i es diu per què;
    la línia recta només es posa si la tries tu, amb el botó de l'avís o canviant a «Lliure». */
 const desfa = () => { const u = PL.undo.pop(); if (!u) return; PL.pts = u.pts; PL.segs = u.segs; PL.prov = null; PL.tok++; PL.ultim = null; drawPlanner(); };
-const pxM = (n, la) => n * 40075016 * Math.cos((la ?? map.getCenter().lat) * Math.PI / 180) / 256 / 2 ** map.getZoom(), marDit = la => Math.max(30, pxM(40, la));
+const pxM = (n, la) => n * 40075016 * Math.cos((la ?? map.getCenter().lat) * Math.PI / 180) / 256 / 2 ** map.getZoom(), marDit = la => Math.max(30, pxM(48, la));
 const lluny = ll => { const kx = Math.cos(ll.lat * Math.PI / 180) * 111320, C = planCoords(); let m = Infinity;
   for (let i = 1; i < C.length; i++) { const ax = (C[i - 1][1] - ll.lng) * kx, ay = (C[i - 1][0] - ll.lat) * 111320, ex = (C[i][1] - C[i - 1][1]) * kx, ey = (C[i][0] - C[i - 1][0]) * 111320, t = Math.max(0, Math.min(1, -(ax * ex + ay * ey) / (ex * ex + ey * ey || 1e-9))); m = Math.min(m, Math.hypot(ax + t * ex, ay + t * ey)); } return m > marDit(ll.lat); };
 const capCami = fro => fro ? 'Aquesta ratlla és la frontera, no un camí' : 'Aquí no hi ha cap camí', ambCami = () => !ara_() && PL.prof !== 'recta';
 const diuSalt = () => { const m = Math.max(0, ...PL.segs.map(s => s && s.salt || 0)); for (const s of PL.segs) if (s) s.salt = 0; if (m > 14) toast(`Hi ha ${fmtN(m)} m sense camí marcat`, 3500); };
 async function fes(f, ll) {
-  if (PL.busy && ll) { drawPlanner(); return toast('Un moment: encara busco el camí', 2000); }
+  if (PL.busy) { drawPlanner(); return toast('Un moment: encara busco el camí', 2000); }
   const n = PL.undo.length, abans = new Set(PL.segs); PL.fent = true; PL.dit = ll || null; try { await f(); } finally { PL.fent = false; } if (!PL.on || PL.undo.length !== n + 1 || PL.busy) return;
   if (ambCami()) {
     const nous = PL.segs.filter(s => s && !abans.has(s)), mal = nous.find(s => s.falla);
@@ -4195,52 +4140,90 @@ async function fes(f, ll) {
   }
   diuSalt(); PL.ultim = {n: n + 1, f: () => fes(f, ll)};
 }
-const ofereixRecta = (t, n, f) => toastB(t, 'Línia recta', () => { if (PL.on && !PL.busy && PL.undo.length === n) f(); }, 8000);
-async function desvia(j, k, ll) {
-  if (PL.busy) return drawPlanner(); snap(); const s = PL.segs[j];
-  if (local_(s)) { parteix(j, k); return mou(j + 1, ll); }
-  PL.pts.splice(j + 1, 0, [ll.lat, ll.lng]); { const p = profMou(s); PL.segs.splice(j, 1, {c: [], diff: [], prof: p}, {c: [], diff: [], prof: p}); const q = recompute([j, j + 1]); drawPlanner(); return q; }
+const ofereixRecta = (t, n, f) => { PL.avis = true; toastB(t, 'Línia recta', () => { if (PL.on && !PL.busy && PL.undo.length === n) f(); }, 8000); };
+/* ---------- els punts que es veuen ----------
+   La ruta es toca pels punts que surten a la pantalla: els que has posat i, entremig, un cada SEP píxels. En moure'n un, el d'abans i el de després s'hi uneixen
+   de nou; en esborrar-lo, aquests dos s'uneixen entre ells. La resta no es toca. Cada tram comença i acaba exactament als seus dos punts: cap punt no queda fora de la línia.
+   pts[i][2] = 1 vol dir que el punt no l'has posat tu: si el camí nou hi torna enrere, es pot recular fins on se separen. */
+const SEP = 84;
+function punts() {
+  const u = PL.pts.length - 1; if (u < 0) return []; const z = map.getZoom(), S = 256 * 2 ** z, rd = Math.PI / 180;
+  const q = p => [(p[1] + 180) / 360 * S, (1 - Math.asinh(Math.tan(p[0] * rd)) / Math.PI) / 2 * S], di = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), R = PL.pts.map(q), M = [0];
+  for (let i = 1; i < u; i++) if (di(R[i], R[M[M.length - 1]]) >= 34 && di(R[i], R[u]) >= 34) M.push(i); if (u) M.push(u);
+  const T = M.map(i => ({i, q: R[i], ll: [PL.pts[i][0], PL.pts[i][1]]})), oc = T.map(t => t.q), out = [T[0]];
+  for (let m = 1; m < M.length; m++) {
+    const a = M[m - 1], b = M[m], G = PL.segs.slice(a, b), V = []; let l = 0;
+    if (!PL.busy && G.length && G.every(s => s && s.c.length > 1)) {
+      G.forEach((s, g) => { let p = q(s.c[0]); for (let k = 1; k < s.c.length; k++) { const n = q(s.c[k]), d = di(p, n); V.push([a + g, k - 1, l, d]); l += d; p = n; } });
+      const n = G.some(s => s.zn != null && z < s.zn + .9) ? 0 : Math.max(Math.floor(l / SEP) - 1, l > 120 || (u === 1 && l > 60) ? 1 : 0); let v = 0;   // d'on s'ha esborrat un punt no en surt cap altre fins que acostes el mapa
+      for (let h = 1; h <= n; h++) {
+        const t = l * h / (n + 1); while (v < V.length - 1 && V[v][2] + V[v][3] < t) v++; const [j, k, l0, d] = V[v], f = d ? (t - l0) / d : 0, A = PL.segs[j].c[k], B = PL.segs[j].c[k + 1], ll = [A[0] + f * (B[0] - A[0]), A[1] + f * (B[1] - A[1])], pq = q(ll);
+        if (oc.some(o => di(o, pq) < 30)) continue; oc.push(pq); out.push({j, k, f, ll, q: pq});
+      }
+    }
+    out.push(T[m]);
+  }
+  return out;
+}
+// un punt que només es veia passa a ser-ho de debò: el tram es parteix allà. Torna on queda i si s'ha afegit
+function fixa(x, dalt) {
+  if (x.i != null) return [x.i, 0]; const s = PL.segs[x.j], k = x.k, f = dalt && dalt.j === x.j && dalt.k === k && dalt.f > 0 && k === s.c.length - 2 ? Math.min(1, x.f / dalt.f) : x.f, A = s.c[k], B = s.c[k + 1], N = [x.ll[0], x.ll[1], A[2] != null && B[2] != null ? Math.round(A[2] + f * (B[2] - A[2])) : A[2]];
+  const c1 = [...s.c.slice(0, k + 1), N], c2 = [N, ...s.c.slice(k + 1)]; PL.segs.splice(x.j, 1, {...s, cru: null, c: c1, diff: capD(s, llargC(c1))}, {...s, cru: null, c: c2, diff: cuaD(s, llargC(c2))}); PL.pts.splice(x.j + 1, 0, [N[0], N[1], 1]); return [x.j + 1, 1];
+}
+// el tram comença a A i acaba a B, encara que el camí més proper en quedi a uns metres
+function enganxa(s, A, B) {
+  if (!s || !s.c.length) return s; let c = s.c, d = s.diff || []; const u = c.length - 1, a = RIC.hav(c[0], A), b = RIC.hav(c[u], B);
+  if (a > .5) { c = [[A[0], A[1], c[0][2]], ...c]; d = [[a, 0], ...d]; } else c = [[A[0], A[1], c[0][2]], ...c.slice(1)];
+  const e = c[c.length - 1]; if (b > .5 || c.length < 2) { c = [...c, [B[0], B[1], e[2]]]; d = [...d, [b, 0]]; } else c = [...c.slice(0, -1), [B[0], B[1], e[2]]]; return {...s, c, diff: d};
+}
+// quants metres del camí nou (n) tornen enrere per la línia que ja hi arribava (c): [tros de c on se separen, punt de n]
+function recula(c, n) {
+  const kx = 111320 * Math.cos(n[0][0] * Math.PI / 180), dt = (p, a, b) => { const ax = (a[1] - p[1]) * kx, ay = (a[0] - p[0]) * 111320, ex = (b[1] - a[1]) * kx, ey = (b[0] - a[0]) * 111320, t = Math.max(0, Math.min(1, -(ax * ex + ay * ey) / (ex * ex + ey * ey || 1e-9))); return Math.hypot(ax + t * ex, ay + t * ey); };
+  let m = 0, q = c.length - 1, tot = 0, ok = 0;
+  for (let i = 1; i < n.length - 1; i++) { const pas = RIC.hav(n[i - 1], n[i]); let l = 0, t = -1; for (let k = q; k > 0 && l < pas + 40; k--) { if (dt(n[i], c[k - 1], c[k]) < 14) { t = k; break; } l += RIC.hav(c[k - 1], c[k]); } if (t < 0) break; tot += pas; m = i; q = t; ok = tot; }
+  return ok > 20 ? [q - 1, m] : null;
+}
+const girat = s => ({...s, c: [...s.c].reverse(), diff: [...(s.diff || [])].reverse()});
+/* El canvi: D són els punts que es veien, n el que has tocat i ll on l'has deixat (res = esborrat). */
+async function canvia(D, n, ll) {
+  // un punt del mig d'una recta no fa de veí: la recta s'hi va posar pel punt que ara canvia, i es refà sencera fins al seu extrem
+  const vei = d => { let i = n + d; while (D[i] && D[i + d] && (D[i].i == null ? esLliure(PL.segs[D[i].j]) : PL.pts[D[i].i][2] && esLliure(PL.segs[D[i].i - 1]) && esLliure(PL.segs[D[i].i]))) i += d; return D[i]; }, a = vei(-1), b = vei(1); snap(); let ia = null, ib = null, dalt = null;
+  if (b) { const r = fixa(b); ib = r[0]; if (r[1]) dalt = b; } if (a) { const r = fixa(a, dalt); ia = r[0]; if (ib != null) ib += r[1]; }
+  const P = ll ? [ll.lat, ll.lng] : null, A = a ? PL.pts[ia] : null, B = b ? PL.pts[ib] : null, net = () => { const L_ = PL.pts; if (L_.length) { L_[0] = L_[0].slice(0, 2); L_[L_.length - 1] = L_[L_.length - 1].slice(0, 2); } };
+  if (!P && !(A && B)) { PL.pts = A ? PL.pts.slice(0, ia + 1) : B ? PL.pts.slice(ib) : []; PL.segs = A ? PL.segs.slice(0, ia) : B ? PL.segs.slice(ib) : []; net(); return drawPlanner(); }
+  if (P && !A && !B) { PL.pts = [P]; PL.segs = []; return drawPlanner(); }
+  const prof = profAra(), cam = !!PROFS[prof].br, S = PL.segs, tok = ++PL.tok; PL.prov = {a: ia ?? 0, b: ib ?? PL.pts.length - 1, pend: P ? [A && [A, P], B && [P, B]].filter(Boolean) : [[A, B]]}; PL.busy++; drawPlanner();
+  let s1 = null, s2 = null; try { if (P) [s1, s2] = await Promise.all([A && routeSeg(A, P, prof), B && routeSeg(P, B, prof)]); else s1 = await routeSeg(A, B, prof); } finally { PL.busy--; }
+  if (tok !== PL.tok || !PL.on || PL.segs !== S) { if (PL.on) drawPlanner(); return; } PL.prov = null;
+  let E = P; if (P && cam && !(s1 && s1.falla) && !(s2 && s2.falla)) { const e = s1 ? s1.c[s1.c.length - 1] : s2.c[0]; E = [e[0], e[1]]; }   // el punt queda sobre el camí
+  const nous = (P ? [s1 && enganxa(s1, A, E), s2 && enganxa(s2, E, B)] : [{...enganxa(s1, A, B), zn: map.getZoom()}]).filter(Boolean), abans = S.slice(0, ia ?? 0), desp = ib != null ? S.slice(ib) : [], pA = A ? PL.pts.slice(0, ia + 1) : [], pB = B ? PL.pts.slice(ib) : [];
+  if (cam && A && A[2] && abans.length) { const w = abans[abans.length - 1], s = nous[0], z = recula(w.c, s.c); if (z) { const c = [...w.c.slice(0, z[0] + 1), s.c[z[1]]], c2 = s.c.slice(z[1]); abans[abans.length - 1] = {...w, cru: null, c, diff: capD(w, llargC(c))}; nous[0] = {...s, c: c2, diff: cuaD(s, llargC(c2))}; pA[pA.length - 1] = [c2[0][0], c2[0][1], 1]; } }
+  if (cam && B && B[2] && desp.length) { const w = girat(desp[0]), h = nous.length - 1, s = girat(nous[h]), z = recula(w.c, s.c); if (z) { const c = [...w.c.slice(0, z[0] + 1), s.c[z[1]]], c2 = s.c.slice(z[1]); desp[0] = girat({...w, cru: null, c, diff: capD(w, llargC(c))}); nous[h] = girat({...s, c: c2, diff: cuaD(s, llargC(c2))}); pB[0] = [c2[0][0], c2[0][1], 1]; } }
+  PL.pts = [...pA, ...(P ? [E] : []), ...pB]; PL.segs = [...abans, ...nous, ...desp]; net(); drawPlanner(); for (const s of nous) if (s.local) repassa(PL.segs.indexOf(s));
+}
+// en obrir una ruta o un esborrany d'abans: si algun punt havia quedat fora de la línia, hi torna
+function normalitza() {
+  for (let i = 0; i < PL.pts.length; i++) { const x = PL.segs[i - 1], y = PL.segs[i], e = x && x.c.length ? x.c[x.c.length - 1] : null, f = y && y.c.length ? y.c[0] : null, p = PL.pts[i], on = e && f ? RIC.hav(e, f) < 30 ? e : null : e || f; if (on) PL.pts[i] = p[2] ? [on[0], on[1], 1] : [on[0], on[1]]; }
+  // els trams pel camí que no arribaven als seus punts es tornen a buscar
+  const refer = PL.segs.flatMap((s, i) => s && s.c.length && PL.pts[i + 1] && PROFS[s.prof]?.br && Math.max(RIC.hav(s.c[0], PL.pts[i]), RIC.hav(s.c[s.c.length - 1], PL.pts[i + 1])) > 30 ? [i] : []);
+  PL.segs = PL.segs.map((s, i) => s && s.c.length && PL.pts[i + 1] ? enganxa(s, PL.pts[i], PL.pts[i + 1]) : s); return refer;
 }
 const linia = (P, o) => L.polyline(P, {interactive: false, ...o});
 function previsualitza(L_) { if (PL.pre) PL.pre.remove(); PL.pre = L_ && linia(L_, {color: '#fff', weight: 3, dashArray: '5 8', opacity: .95}).addTo(PL.layer); }
-// les nanses: un punt petit cada tros de línia que es veu, per agafar-la d'on vulguis
 function nanses() {
-  PL.nh.clearLayers(); if (!PL.on || PL.busy || PL.pts.length < 2) return; const m = map.getSize(), baix = m.y - ($('#planner').offsetHeight || 0) - 20, oc = PL.pts.filter(p => !p[2]).map(p => map.latLngToContainerPoint(p));
-  PL.segs.forEach((s, j) => { let a = null, d = 45; if (!s) return; s.c.forEach((q, k) => { const c = map.latLngToContainerPoint(q); if (a) d += Math.hypot(c.x - a.x, c.y - a.y); a = c;
-    if (d < 84 || !k || k === s.c.length - 1 || c.x < 14 || c.x > m.x - 14 || c.y < 70 || c.y > baix || oc.some(o => Math.hypot(o.x - c.x, o.y - c.y) < 42)) return; d = 0; oc.push(c);
-    const h = L.marker(q, {draggable: true, icon: dIcon('mig'), zIndexOffset: 500, keyboard: false, bubblingMouseEvents: false});
-    h.on('dragstart', () => { tic(); PL.nh.eachLayer(x => { if (x !== h) x.setOpacity(0); }); });
-    h.on('drag', () => { const l = h.getLatLng(), P = [l.lat, l.lng], g = local_(s), R = g && abast(RIC.hav(q, P)); previsualitza([g ? s.c[cua(s.c.slice(0, k + 1), R)] : PL.pts[j], P, g ? s.c[k + cap(s.c.slice(k), R)] : PL.pts[j + 1]]); });
-    h.on('dragend', () => { previsualitza(null); const l = h.getLatLng(); fes(() => desvia(j, k, l), l); }); h.on('click', ev => { L.DomEvent.stop(ev); menuTram(h.getElement(), j, k); }); h.addTo(PL.nh); }); });
+  PL.nh.clearLayers(); PL.D = []; if (!PL.on || !PL.pts.length) return; const D = PL.D = punts(), u = D.length - 1, m = map.getSize(), V = PL.prov;
+  D.forEach((d, n) => {
+    if (V && d.i > V.a && d.i < V.b) return; const c = map.latLngToContainerPoint(d.ll); if (c.x < -20 || c.y < -20 || c.x > m.x + 20 || c.y > m.y + 20) return;
+    const h = L.marker(d.ll, {draggable: !V, icon: dIcon((n === 0 ? 'start' : n === u ? 'end' : 'mig') + (PL.cap && n === 0 ? ' cap' : '')), zIndexOffset: n === 0 || n === u ? 1000 : 500, keyboard: false, bubblingMouseEvents: false}), veins = [D[n - 1], D[n + 1]];
+    h._n = n; h.on('dragstart', () => { tic(); PL.nh.eachLayer(x => { if (x !== h && x._n !== n - 1 && x._n !== n + 1) x.setOpacity(.25); }); });
+    h.on('drag', () => { const l = h.getLatLng(); previsualitza([veins[0] && veins[0].ll, [l.lat, l.lng], veins[1] && veins[1].ll].filter(Boolean)); });
+    h.on('dragend', () => { previsualitza(null); const l = h.getLatLng(); fes(() => canvia(D, n, l), l); });
+    h.on('click', ev => { L.DomEvent.stop(ev); menuPunt(h.getElement(), D, n); }); h.addTo(PL.nh);
+  });
 }
 map.on('moveend', () => { if (PL.on) nanses(); });
 const tallaDif = (D, m) => { const o = []; for (const [d, k] of D || []) { if (m <= 0) break; o.push([Math.min(d, m), k]); m -= d; } return o; };
 const esVolta = () => PL.pts.length > 1 && PL.segs.every(Boolean) && RIC.hav(PL.pts[0], PL.pts[PL.pts.length - 1]) < 60;
-/* Esborrar un punt: la ruta deixa de passar per allà i s'ajunta l'abans i el després, pel camí o recte segons el mode.
-   En una ruta feta (GPX), només canvia el tros fins als punts del costat. */
-async function treuPunt(i, tros) {
-  const A = PL.segs[i - 1], B = PL.segs[i], P = PL.pts[i], R = pxM(84, P[0]), S = PL.segs, tok = ++PL.tok;
-  if (!A || !B) {   // un extrem
-    if (A) { const k = esGpx(A) || tros ? cua(A.c, R) : 0; if (k) { const c = A.c.slice(0, k + 1), u = c[k]; PL.segs[i - 1] = {...A, zona: null, c, diff: capD(A, llargC(c))}; PL.pts[i] = [u[0], u[1]]; } else { PL.segs.pop(); PL.pts.pop(); PL.pts.length && (PL.pts[PL.pts.length - 1] = PL.pts[PL.pts.length - 1].slice(0, 2)); } }
-    else if (B) { const k = esGpx(B) || tros ? cap(B.c, R) : B.c.length - 1; if (k < B.c.length - 1) { const c = B.c.slice(k); PL.segs[0] = {...B, zona: null, c, diff: cuaD(B, llargC(c))}; PL.pts[0] = [c[0][0], c[0][1]]; } else { PL.segs.shift(); PL.pts.shift(); PL.pts[0] = PL.pts[0].slice(0, 2); } }
-    else { PL.pts = []; PL.segs = []; }
-    return drawPlanner();
-  }
-  const tA = tros || esGpx(A), tB = tros || esGpx(B), kA = tA ? cua(A.c, R) : 0, kB = tB ? cap(B.c, R) : B.c.length - 1, a = tA ? A.c[kA] : PL.pts[i - 1], b = tB ? B.c[kB] : PL.pts[i + 1], vell = [...A.c.slice(kA), ...B.c.slice(1, kB + 1)];
-  PL.busy++; plannerStats(); let N = null; try { N = await routeSeg(a, b, profAra()); } finally { PL.busy--; } if (tok !== PL.tok || !PL.on || PL.segs !== S || !N) { if (PL.on) drawPlanner(); return; }
-  if (ambCami() && !N.falla) {
-    const l0 = llargC(vell), l1 = llargC(N.c), kx = 111320 * Math.cos(P[0] * Math.PI / 180), da = RIC.hav(N.c[0], a) + RIC.hav(N.c[N.c.length - 1], b);
-    if (l1 > l0 * 1.25 + 40 || da > 120) N.falla = 'Pel camí faria més volta';
-    else if (Math.abs(l1 - l0) < l0 * .06 + 12 && N.c.every(q => vell.some(p => Math.hypot((p[0] - q[0]) * 111320, (p[1] - q[1]) * kx) < 30))) N.falla = 'El camí ja passa per aquí';
-  }
-  const T = [], X = []; if (tA && kA > 0) { const c = A.c.slice(0, kA + 1); T.push({...A, zona: null, c, diff: capD(A, llargC(c))}); X.push([a[0], a[1], 1]); } T.push(N);
-  if (tB && kB < B.c.length - 1) { const c = B.c.slice(kB); T.push({...B, zona: null, c, diff: cuaD(B, llargC(c))}); X.push([b[0], b[1], 1]); }
-  PL.pts.splice(i, 1, ...X); PL.segs.splice(i - 1, 2, ...T); drawPlanner();
-}
-async function removePoint(i) {
-  if (PL.busy) return; const z = PL.segs[i - 1]?.zona && PL.segs[i - 1].zona === PL.segs[i]?.zona;
-  snap(); if (z && restaura(i)) return drawPlanner(); return treuPunt(i);
-}
 // talla la ruta per un punt: comença aquí, acaba aquí o, si és una volta, fes-la sortir d'aquí
 function tallaRuta(v, i) {
   if (v === 'fi') { PL.pts = PL.pts.slice(0, i + 1); PL.segs = PL.segs.slice(0, i); PL.pts[i] = PL.pts[i].slice(0, 2); }
@@ -4251,45 +4234,49 @@ function tallaRuta(v, i) {
   }
   drawPlanner();
 }
-const TALLS = () => [...(esVolta() ? [['surt', 'Surt d\'aquí, volta sencera']] : []), ['ini', 'Treu el tros d\'abans'], ['fi', 'Treu el tros de després']];
-// en tocar un punt petit de la línia
-function menuTram(el, j, k) {
-  if (PL.busy) return; const s = PL.segs[j]; if (!s) return;
-  obreMenu(el, [['treu', 'Esborra el punt'], ...(esGpx(s) ? [] : [esLliure(s) ? ['cami', 'Tram pel camí'] : ['lliure', 'Tram recte']]), ...TALLS()], '', v => {
-    if (v === 'treu') return fes(() => { snap(); parteix(j, k); return treuPunt(j + 1, true); });
-    if (v === 'lliure' || v === 'cami') return fes(() => { snap(); PL.segs[j] = {c: [], diff: [], prof: profAra(v === 'lliure')}; drawPlanner(); return recompute([j]); });
-    snap(); parteix(j, k); tallaRuta(v, j + 1);
+function menuPunt(el, D, n) {
+  if (PL.busy) return; const u = D.length - 1, x = D[n], O = [['treu', 'Esborra el punt']], j = x.i != null ? Math.min(x.i, PL.segs.length - 1) : x.j;
+  if (!n && u > 0) O.push(['mes', PL.cap ? 'Allarga des del final' : 'Allarga des d\'aquí']); else if (n && n < u) { if (esLliure(PL.segs[j])) O.push(['cami', 'Tram pel camí']); if (esVolta()) O.push(['surt', 'Surt d\'aquí, volta sencera']); O.push(['ini', 'Treu el tros d\'abans'], ['fi', 'Treu el tros de després']); }
+  obreMenu(el, O, '', v => {
+    if (v === 'treu') return fes(() => canvia(D, n)); if (v === 'cami') return fes(() => { snap(); PL.segs[j] = {c: [], diff: [], prof: profAra(false)}; drawPlanner(); return recompute([j]); });
+    if (v === 'mes') { PL.cap = !PL.cap; drawPlanner(); return toast(PL.cap ? 'Ara toca el mapa per allargar-la des de l\'inici' : 'Ara toca el mapa per allargar-la des del final', 3500); }
+    snap(); tallaRuta(v, fixa(x)[0]);
   });
 }
-// en tocar un punt dels grossos
-function menuPunt(el, i) {
-  if (PL.busy) return; const u = PL.pts.length - 1, O = [['treu', 'Esborra el punt']];
-  if (!i && u > 0) O.push(['mes', PL.cap ? 'Allarga des del final' : 'Allarga des d\'aquí']); else if (i && i < u) O.push(...TALLS());
-  obreMenu(el, O, '', v => { if (v === 'treu') return fes(() => removePoint(i)); if (v !== 'mes') { snap(); return tallaRuta(v, i); } PL.cap = !PL.cap; drawPlanner(); toast(PL.cap ? 'Ara toca el mapa per allargar-la des de l\'inici' : 'Ara toca el mapa per allargar-la des del final', 3500); });
+// editant, tocar la línia hi posa un punt
+function puntALinia(ll) {
+  if (!PL.editId || PL.cap || PL.busy) return false; const c = map.latLngToContainerPoint(ll); let b = null;
+  PL.segs.forEach((s, j) => { if (!s) return; let p = null; s.c.forEach((w, k) => { const n = map.latLngToContainerPoint(w); if (p) { const ex = n.x - p.x, ey = n.y - p.y, f = Math.max(0, Math.min(1, ((c.x - p.x) * ex + (c.y - p.y) * ey) / (ex * ex + ey * ey || 1e-9))), d = Math.hypot(p.x + f * ex - c.x, p.y + f * ey - c.y); if (d < 16 && (!b || d < b.d)) { const A = s.c[k - 1]; b = {d, j, k: k - 1, f, ll: [A[0] + f * (w[0] - A[0]), A[1] + f * (w[1] - A[1])]}; } } p = n; }); });
+  if (!b) return false; snap(); const [i] = fixa(b); PL.pts[i] = PL.pts[i].slice(0, 2); tic(); drawPlanner(); return true;
 }
-async function addInici(ll) { snap(); PL.pts.unshift([ll.lat, ll.lng]); PL.segs.unshift({c: [], diff: [], prof: profAra()}); drawPlanner(); return recompute([0]); }
-const snap = () => { PL.tocat = true; PL.ultim = null; return PL.undo.push({pts: PL.pts.map(p => [...p]), segs: [...PL.segs]}); };
+async function addInici(ll) {
+  snap(); const P = [ll.lat, ll.lng], p = profAra(); PL.pts = [P, ...PL.pts.map(q => [...q])]; PL.segs = [{c: [], diff: [], prof: p}, ...PL.segs]; const S = PL.segs; PL.busy++; drawPlanner(); let s; try { s = await routeSeg(P, PL.pts[1], p); } finally { PL.busy--; } if (!PL.on || PL.segs !== S) return;
+  if (!s.falla && PROFS[p].br) PL.pts[0] = [s.c[0][0], s.c[0][1]]; PL.segs[0] = enganxa(s, PL.pts[0], PL.pts[1]); drawPlanner();
+}
+const snap = () => { PL.tocat = true; PL.avis = false; PL.ultim = null; return PL.undo.push({pts: PL.pts.map(p => [...p]), segs: [...PL.segs]}); };
 async function recompute(idxs) {
   PL.busy++; plannerStats();
-  try { await Promise.all(idxs.filter(i => i >= 0 && i < PL.pts.length - 1).map(async i => { const prof = PL.segs[i]?.prof || profAra(); PL.segs[i] = await routeSeg(PL.pts[i], PL.pts[i + 1], prof); })); }
+  try { await Promise.all(idxs.filter(i => i >= 0 && i < PL.pts.length - 1).map(async i => { const prof = PL.segs[i]?.prof || profAra(); PL.segs[i] = enganxa(await routeSeg(PL.pts[i], PL.pts[i + 1], prof), PL.pts[i], PL.pts[i + 1]); })); }
   finally { PL.busy--; drawPlanner(); }
   for (const i of idxs) repassa(i);
 }
+const lliga = () => { PL.segs = PL.segs.map((s, i) => s && s.cru && PL.pts[i + 1] ? {...enganxa({...s, c: s.cru, diff: s.crud}, PL.pts[i], PL.pts[i + 1]), cru: s.cru, crud: s.crud} : s); };
 async function addPoint(ll, desti) {
   // no cal esperar el tram anterior: cada tram es calcula sol i, mentrestant, es veu una línia discontínua
-  if (PL.prov) return; if (PL.cap && PL.pts.length > 1) return PL.busy ? undefined : fes(() => addInici(ll), ll); snap(); const P = [ll.lat, ll.lng], n0 = PL.undo.length - 1; PL.pts.push(P);
-  if (PL.pts.length > 1) { PL.segs.push(null); drawPlanner(); const i = PL.pts.length - 2, cam = ambCami(); PL.segs[i] = {c: [], diff: [], prof: profAra()}; PL.fent = true; PL.dit = desti ? null : ll; try { await recompute([i]); } finally { PL.fent = false; }
-    const s = PL.segs[i]; if (!PL.on || !cam || !s || PL.pts[i + 1] !== P || !s.c.length) return;
-    const E = s.c[s.c.length - 1], d = RIC.hav(E, P), dar = !PL.busy && PL.pts.length === i + 2 && PL.undo.length === n0 + 1;
-    // sense camí fins aquí: el punt no es posa, i es pot acabar recte si ho tries
-    if (s.falla || !desti && d > marDit(ll.lat)) { if (!dar) return toast(s.falla || capCami(s.fro), 3500); const t = s.falla || capCami(s.fro); desfa();
-      return ofereixRecta(t, n0, async () => { snap(); const a = PL.pts[PL.pts.length - 1], ok = !s.falla && RIC.hav(a, E) > 20, r = await straightSeg(ok ? [E[0], E[1]] : a, P); if (!PL.on) return; if (ok) { PL.segs.push(s); PL.pts.push([E[0], E[1]]); } PL.segs.push({...r, prof: PL.prof === 'esqui' ? 'esqui' : 'recta'}); PL.pts.push(P); drawPlanner(); }); }
-    if (i === 0 && RIC.hav(s.c[0], PL.pts[0]) < marDit(ll.lat)) { PL.pts[0][0] = s.c[0][0]; PL.pts[0][1] = s.c[0][1]; } if (!desti) { P[0] = E[0]; P[1] = E[1]; } diuSalt(); drawPlanner(); }
-  else { const D = PL.desti; if (D) { PL.desti = null; return addPoint(L.latLng(D.la, D.lo), true); } drawPlanner(); }
+  if (PL.prov) return; if (PL.cap && PL.pts.length > 1) return PL.busy ? undefined : fes(() => addInici(ll), ll); if (!desti && puntALinia(ll)) return;
+  snap(); const n0 = PL.undo.length - 1, i = PL.pts.length - 1, cam = ambCami(), prof = profAra(); PL.pts.push([ll.lat, ll.lng]);
+  if (i < 0) { const D = PL.desti; if (D) { PL.desti = null; return addPoint(L.latLng(D.la, D.lo), true); } return drawPlanner(); }
+  PL.segs[i] = {c: [], diff: [], prof}; PL.busy++; drawPlanner(); PL.fent = true; PL.dit = desti ? null : ll; let s; try { s = await routeSeg(PL.pts[i], [ll.lat, ll.lng], prof); } finally { PL.busy--; PL.fent = false; }
+  const P = PL.pts[i + 1]; if (!PL.on) return; if (!P || P[0] !== ll.lat || P[1] !== ll.lng || !PL.segs[i]) return drawPlanner();
+  const E = s.c[s.c.length - 1], d = RIC.hav(E, P);
+  // sense camí fins aquí: el punt no es posa, i es pot acabar recte si ho tries
+  if (cam && (s.falla || !desti && d > marDit(ll.lat))) {
+    const t = s.falla || capCami(s.fro); if (!PL.busy && PL.pts.length === i + 2 && PL.undo.length === n0 + 1) { desfa(); return ofereixRecta(t, n0, async () => { snap(); const a = PL.pts[PL.pts.length - 1], ok = !s.falla && RIC.hav(a, E) > 20, q = [ll.lat, ll.lng], r = await straightSeg(ok ? [E[0], E[1]] : a, q); if (!PL.on) return; if (ok) { PL.segs.push(enganxa(s, a, E)); PL.pts.push([E[0], E[1]]); } PL.segs.push({...r, prof: PL.prof === 'esqui' ? 'esqui' : 'recta'}); PL.pts.push(q); drawPlanner(); }); }
+    toast(t, 3500);
+  }
+  if (cam && !s.falla) { if (!desti && d <= marDit(ll.lat)) { P[0] = E[0]; P[1] = E[1]; } if (i === 0 && RIC.hav(s.c[0], PL.pts[0]) < marDit(ll.lat)) PL.pts[0] = [s.c[0][0], s.c[0][1]]; }
+  PL.segs[i] = {...s, cru: s.c, crud: s.diff || []}; lliga(); diuSalt(); drawPlanner(); if (s.local) repassa(i);
 }
-async function movePoint(i, ll) {
-  if (PL.prov) return drawPlanner(); const g = local_(PL.segs[i - 1]) || local_(PL.segs[i]), z = PL.segs[i - 1]?.zona && PL.segs[i - 1].zona === PL.segs[i]?.zona; if (PL.busy) return drawPlanner();
-  snap(); const o = z && restaura(i); if (o) { parteix(o.j, o.k); return mou(o.j + 1, ll); } if (g) return mou(i, ll); PL.pts[i] = [ll.lat, ll.lng]; for (const j of [i - 1, i]) if (PL.segs[j]) PL.segs[j] = {...PL.segs[j], zona: null, prof: profMou(PL.segs[j])}; drawPlanner(); await recompute([i - 1, i]); }
 /* El temps a dalt d'un punt, els tres dies que venen, de 6 a 20 h (Open-Meteo). La temperatura és a l'altitud del punt.
    El vent és el de l'aire lliure a l'altitud del cim: el de «10 m» del model és el del relleu suavitzat i a dalt es queda molt curt. */
 const TW_ = {m: null, on: new Set(), H: 3 * 36e5}, NIV = [[850, 1460], [800, 1950], [700, 3010], [600, 4200]];
@@ -4344,14 +4331,14 @@ function openPlanner(pl) {
     PL.segs = pl.draw.cut.slice(0, -1).map((a, i) => ({c: c.slice(a, pl.draw.cut[i + 1] + 1), diff: (pl.draw.diff || [])[i] || [], prof: pl.draw.profs[i] || 'peu'}));
     { const u = pl.draw.profs.filter(p => p !== 'gpx' && p !== 'recta').pop(); PL.prof = u === 'esquic' ? 'esqui' : u || profDe(pl.mode); }
   } else if (pl) { tramsDe(pl); PL.prof = profDe(pl.mode); if (PL.pts.length < 2) { PL.on = false; return toast('Aquesta ruta no té traç', 3000); } }
-  PL.prov = null; PL.pre = null; PL.ultim = PL.forca = null; PL.tok++; PL.nh.addTo(map); if (pl) PL.sport = PL.prof;
+  const rf = normalitza(); PL.prov = null; PL.pre = null; PL.ultim = PL.forca = null; PL.tok++; PL.nh.addTo(map); if (pl) PL.sport = PL.prof;
   PL.layer.addTo(map); PL.mk.addTo(map);
   document.body.classList.add('planning'); setTimeout(carpPinta, 0); $('#planner').hidden = false; $('#prof').hidden = true; lineLayer.clearLayers(); map.closePopup(); tancaFitxa();
   $('#dTitle').textContent = pl ? pl.name : 'Nova ruta'; plObre(null); $('#dMes').hidden = true; $('#dUndo').innerHTML = UI.desfes; $('#dMore').innerHTML = UI.punts;
   PL.sub = pl ? pl.sub || '' : ls.get('drawSub', ''); $$('#dProf button').forEach(b => { const k = b.dataset.sub || b.dataset.p; b.innerHTML = ICOD(k) + `<span>${k === 'btt' ? PROFS.btt.nom : MENA[k].c || MENA[k].n}</span>`; if (MENA[k]) b.setAttribute('aria-label', MENA[k].n); }); plMira();
   if (!ample()) setSheet('peek');
   drawPlanner();
-  if (pl) { map.fitBounds(L.latLngBounds(planCoords().map(p => [p[0], p[1]])), {...padPl('#planner'), maxZoom: 15}); if (!ls.get('dibEdita', false)) { ls.set('dibEdita', true); toast('Arrossega la línia per fer-la passar per un altre lloc', 5000); } const E = esbs()[pl.id]; if (E) { posaEsb(E); toastB('Hi tens canvis sense desar', 'Descarta\'ls', () => { treuEsb(pl.id); closePlanner(); openPlanner(pl); }, 8000); } }
+  if (pl) { map.fitBounds(L.latLngBounds(planCoords().map(p => [p[0], p[1]])), {...padPl('#planner'), maxZoom: 15}); if (!ls.get('dibEdita', false)) { ls.set('dibEdita', true); toast('Arrossega un punt per moure\'l i toca\'l per esborrar-lo.', 5000); } const E = esbs()[pl.id]; if (!E && rf.length) recompute(rf); if (E) { posaEsb(E); toastB('Hi tens canvis sense desar', 'Descarta\'ls', () => { treuEsb(pl.id); closePlanner(); openPlanner(pl); }, 8000); } }
   else { if (!ls.get('dibAjuda', false)) { ls.set('dibAjuda', true); toast('Arrossega un punt per moure\'l i toca\'l per esborrar-lo.', 4500); } }
 }
 /* ---------- esborranys ----------
@@ -4364,7 +4351,7 @@ function desaEsb() {
 }
 const treuEsb = k => { clearTimeout(ESB.t); if (k && esbs()[k]) { delete esbs()[k]; desaEsbs(); } };
 const esbAviat = () => { clearTimeout(ESB.t); if (PL.busy) return; if (brut()) ESB.t = setTimeout(desaEsb, 700); else if (PL.on && PL.tocat) treuEsb(PL.esbK); };
-function posaEsb(E) { PL.pts = E.pts.map(p => [...p]); PL.segs = E.segs.map(s => s || {c: [], diff: [], prof: E.prof}); PL.prof = E.prof; PL.sport = E.sport; PL.sub = E.sub || ''; plMira(); PL.nom = E.nom; PL.carp = E.carp; PL.recup = true; drawPlanner(); const falta = E.segs.flatMap((s, i) => s ? [] : [i]); if (falta.length) recompute(falta); }
+function posaEsb(E) { PL.pts = E.pts.map(p => [...p]); PL.segs = E.segs.map(s => s || {c: [], diff: [], prof: E.prof}); PL.prof = E.prof; PL.sport = E.sport; PL.sub = E.sub || ''; plMira(); PL.nom = E.nom; PL.carp = E.carp; PL.recup = true; const rf = normalitza(); drawPlanner(); const falta = E.segs.flatMap((s, i) => s && !rf.includes(i) ? [] : [i]); if (falta.length) recompute(falta); }
 function continuaEsb(k) { const E = esbs()[k]; if (!E) return; if (E.id) { const pl = planById(E.id); return pl ? openPlanner(pl) : treuEsb(k); } openPlanner(); if (!PL.on) return; PL.esbK = k; posaEsb(E); map.fitBounds(L.latLngBounds(planCoords().map(p => [p[0], p[1]])), {...padPl('#planner'), maxZoom: 15}); }
 const torna = id => { invalidate('perfer'); if (id && planById(id)) openPlan(id); else if (tab === 'perfer' && !ample() && sheetState === 'peek') setSheet('mig'); };   // en sortir, on eres
 function tancaDibuix() {
@@ -4378,7 +4365,7 @@ const quan = t => { const d = new Date(t), h = String(d.getHours()).padStart(2, 
 const esbHtml = () => { const K = Object.entries(esbs()).filter(([, E]) => !E.id).sort((a, b) => b[1].at - a[1].at); return K.length ? `<div class="grp esbs">${K.map(([k, E]) => `<div class="esr">${fila(`data-esb="${esc(k)}"`, UI.llapis, esc(E.nom || 'Esborrany'), `${E.nom ? 'Esborrany · ' : ''}${fmtN(E.km || 0, 1)} km · ${quan(E.at)}`)}<button type="button" class="cpu on" data-esbt="${esc(k)}" aria-label="Esborra l'esborrany">${UI.brossa}</button></div>`).join('')}</div>` : ''; };
 function closePlanner() {
   clearTimeout(ESB.t); if (PL.punt) { PL.punt.remove(); PL.punt = null; }
-  PL.on = false; setTimeout(carpPinta, 0); PL.desti = null; PL.layer.remove(); PL.mk.remove(); PL.nh.remove(); PL.prov = null; PL.pts = []; PL.segs = [];
+  PL.on = false; if (PL.avis) { PL.avis = false; $('#toast').hidden = true; } setTimeout(carpPinta, 0); PL.desti = null; PL.layer.remove(); PL.mk.remove(); PL.nh.remove(); PL.prov = null; PL.pts = []; PL.segs = [];
   document.body.classList.remove('planning'); $('#planner').hidden = true;
 }
 async function savePlanner() {
