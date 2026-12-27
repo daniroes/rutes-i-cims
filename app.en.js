@@ -1153,7 +1153,7 @@ function popupHtml(p) {
     ${wxBad(p.id) ? `<p class="wxw">⚠ Bad weather expected ${esc(wxBad(p.id))}</p>` : ''}
     <div class="acc min"><button type="button" data-act="tolist" class="${L.length ? 'on' : ''}">${UI.llistaMes}<span>${L.length ? esc(L.length === 1 ? L[0] : L.length + ' llistes') : 'List'}</span></button><button type="button" data-act="pano">${UI.panorama}<span>What you see</span></button><a href="${stravaHeatUrl(p.lat, p.lon, 14)}" target="_blank" rel="noopener">${UI.heat}<span>Heatmap</span></a></div>
     ${ref ? `<div class="hinf">${hutInfo(p)}</div>` : ''}${climbs}
-    ${osm || apm || p.own ? `<div class="peu">${apm}${osm ? enll(osm, 'Data on OpenStreetMap') : ''}${p.own ? '<button type="button" data-act="delpt">Delete the point</button>' : ''}</div>` : ''}</div>`;
+    ${osm || apm || p.own ? `<div class="peu">${apm}${osm ? enll(osm, 'Data on OpenStreetMap') : ''}${p.own ? '<button type="button" data-act="delpt">Delete point</button>' : ''}</div>` : ''}</div>`;
 }
 // la fitxa va a baix, com el perfil: el mapa i el punt es continuen veient
 const pop = {el: $('#fitxa'), isOpen: () => !!fx.id, getElement: () => pop.el, setContent(h) { const y = pop.el.scrollTop; pop.el.innerHTML = h; pop.el.scrollTop = y; }};
@@ -1221,7 +1221,7 @@ map.on('click', e => {
   $('#layers').hidden = true; $('#bpaMenu').hidden = true;
   if (st.adding) return addPointAt(e.latlng);
   if (VO.on) { const q = marks.hit(e.containerPoint); return voltaPunt(q ? L.latLng(q.lat, q.lon) : e.latlng); }
-  if (PL.on) { const q = marks.hit(e.containerPoint); const l = q ? L.latLng(q.lat, q.lon) : e.latlng; return fes(() => addPoint(l)); }
+  if (PL.on) { const q = marks.hit(e.containerPoint); const l = q ? L.latLng(q.lat, q.lon) : e.latlng; return addPoint(l); }
   const p = marks.hit(e.containerPoint);
   if (p) { if (p._tros) { ask('xdesa', {fila: p._tros}).catch(() => {}); p._tros = null; } return openPeak(p.id); } const pm = cimDelMapa(e.latlng); if (pm) return openPeak(pm.id);
   if (carpMapa(e)) return;
@@ -2287,7 +2287,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 90;
+const VERSIO = 91;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -4016,7 +4016,11 @@ async function routeSeg(a, b, prof, xarxa) {
   if (!P.br) return {...await straightSeg(a, b), prof};
   let buit = false;
   // amb el mapa baixat, el camí es busca al mòbil: és immediat i no cal cobertura. Si no hi surt, es demana al servei
-  if (!xarxa) try { const l = await ask2('cami', {a: [a[0], a[1]], b: [b[0], b[1]], prof: prof === 'esquic' ? 'peu' : prof}); if (l && l.c.length > 1) return {c: l.c, diff: l.diff, prof, local: true}; if (l && l.no) buit = true; } catch (e) {}
+  if (!xarxa) try { const l = await ask2('cami', {a: [a[0], a[1]], b: [b[0], b[1]], prof: prof === 'esquic' ? 'peu' : prof}); if (l && l.c.length > 1) {
+    const s = {c: l.c, diff: l.diff, prof, local: true, salt: l.salt}, D = PL.dit, k = D ? [a, b].findIndex(p => Math.abs(p[0] - D.lat) + Math.abs(p[1] - D.lng) < 1e-9) : -1, err = q => D && k >= 0 ? RIC.hav(q.c[k ? q.c.length - 1 : 0], [D.lat, D.lng]) : 0; s.fro = k >= 0 && !!(l.fro && l.fro[k]);
+    // el camí més proper queda lluny: potser és nou i al mapa baixat encara no hi és. Es mira al servei, sense fer esperar gaire
+    if (D && navigator.onLine && err(s) > marDit(D.lat)) { const q = await Promise.race([routeSeg(a, b, prof, true), new Promise(f => setTimeout(f, 2500, null))]); if (q && q.c.length > 1 && err(q) < err(s) - 25) return q; }
+    return s; } if (l && l.no) buit = true; } catch (e) {}
   const ac = new AbortController(), t1 = setTimeout(() => { if (!xarxa) toast('The path service is slow, one moment…', 5000); }, 3000), t2 = setTimeout(() => ac.abort(), xarxa ? 9000 : buit ? 3500 : 8000); let lent = false; ac.signal.addEventListener('abort', () => { lent = true; });
   try {
     const r = await fetch(`https://brouter.de/brouter?lonlats=${a[1].toFixed(6)},${a[0].toFixed(6)}|${b[1].toFixed(6)},${b[0].toFixed(6)}&profile=${P.br}&alternativeidx=0&format=geojson`, {signal: ac.signal});
@@ -4026,8 +4030,8 @@ async function routeSeg(a, b, prof, xarxa) {
     return {c: f.geometry.coordinates.map(c => [c[1], c[0], c[2] != null ? Math.round(c[2]) : null]), diff, prof};
   } catch (e) {
     if (xarxa) return null;
-    PL.recte = true; toast(buit ? 'No trail here: straight line' : lent ? 'The path service isn\'t responding: straight line. Undo and try again' : !navigator.onLine ? 'Offline: straight line' : e instanceof TypeError ? 'Could not reach the path service: straight line' : 'There\'s no path here: straight line', lent ? 6000 : 3000);
-    return {...await straightSeg(a, b), prof: buit ? prof === 'esquic' ? 'esqui' : 'recta' : prof};
+    const falla = buit ? 'There is no trail here' : !navigator.onLine ? 'I can\'t look for the trail offline' : lent || e instanceof TypeError ? 'The trail service isn\'t responding' : 'There is no trail here'; if (!PL.fent) toast(falla, 3500);
+    return {...await straightSeg(a, b), prof: prof === 'esquic' ? 'esqui' : 'recta', falla};
   } finally { clearTimeout(t1); clearTimeout(t2); }
 }
 const dIcon = cls => L.divIcon({className: 'dpt ' + cls, html: '<i></i>', iconSize: [36, 36], iconAnchor: [18, 18]});
@@ -4045,7 +4049,7 @@ function drawPlanner() {
     m.on('dragstart', () => { tic(); PL.nh.clearLayers(); });
     m.on('drag', () => { const l = m.getLatLng(), P = [l.lat, l.lng], R = abast(RIC.hav(p, P)), A = PL.segs[i - 1], B = PL.segs[i]; previsualitza([A && (local_(A) ? A.c[cua(A.c, R)] : PL.pts[i - 1]), P, B && (local_(B) ? B.c[cap(B.c, R)] : PL.pts[i + 1])].filter(Boolean)); });
     m.on('dragend', () => { previsualitza(null); const l = m.getLatLng(); fes(() => movePoint(i, l), l); });
-    m.on('click', ev => { L.DomEvent.stop(ev); if (i === 0 && PL.pts.length > 1) menuInici(m.getElement()); else removePoint(i); });
+    m.on('click', ev => { L.DomEvent.stop(ev); menuPunt(m.getElement(), i); });
     m.addTo(PL.mk);
   });
   plannerStats(); nanses(); esbAviat();
@@ -4175,17 +4179,24 @@ function restaura(i) {
 }
 function parteix(j, k) { const s = PL.segs[j]; const m = llargC(s.c.slice(0, k + 1)); PL.segs.splice(j, 1, {...s, zona: null, c: s.c.slice(0, k + 1), diff: capD(s, m)}, {...s, zona: null, c: s.c.slice(k), diff: cuaD(s, llargC(s.c) - m)}); PL.pts.splice(j + 1, 0, [s.c[k][0], s.c[k][1]]); }
 // arrossegar la línia: el punt k del tram j passa a ser ll
-/* El dit mana. fes() fa un canvi i el recorda: si llavors toques «Camí» o «Lliure», es pot refer d'aquella manera. I si anant pel camí la línia no arriba
-   on has deixat el dit (allà no n'hi ha cap, o no s'ha pogut buscar), només aquell tros es fa recte en lloc de tornar enrere sense dir res. */
+/* El mode mana: en «Camí» la línia segueix camins i prou. Si on has deixat el punt no n'hi ha cap, la ruta es queda com estava i es diu per què;
+   la línia recta només es posa si la tries tu, amb el botó de l'avís o canviant a «Lliure». */
 const desfa = () => { const u = PL.undo.pop(); if (!u) return; PL.pts = u.pts; PL.segs = u.segs; PL.prov = null; PL.tok++; PL.ultim = null; drawPlanner(); };
-const lluny = ll => { const kx = Math.cos(ll.lat * Math.PI / 180) * 111320, C = planCoords(), px = 40075016 * Math.cos(ll.lat * Math.PI / 180) / 256 / 2 ** map.getZoom(); let m = Infinity;
-  for (let i = 1; i < C.length; i++) { const ax = (C[i - 1][1] - ll.lng) * kx, ay = (C[i - 1][0] - ll.lat) * 111320, ex = (C[i][1] - C[i - 1][1]) * kx, ey = (C[i][0] - C[i - 1][0]) * 111320, t = Math.max(0, Math.min(1, -(ax * ex + ay * ey) / (ex * ex + ey * ey || 1e-9))); m = Math.min(m, Math.hypot(ax + t * ex, ay + t * ey)); } return m > 26 * px; };
+const pxM = (n, la) => n * 40075016 * Math.cos((la ?? map.getCenter().lat) * Math.PI / 180) / 256 / 2 ** map.getZoom(), marDit = la => Math.max(30, pxM(40, la));
+const lluny = ll => { const kx = Math.cos(ll.lat * Math.PI / 180) * 111320, C = planCoords(); let m = Infinity;
+  for (let i = 1; i < C.length; i++) { const ax = (C[i - 1][1] - ll.lng) * kx, ay = (C[i - 1][0] - ll.lat) * 111320, ex = (C[i][1] - C[i - 1][1]) * kx, ey = (C[i][0] - C[i - 1][0]) * 111320, t = Math.max(0, Math.min(1, -(ax * ex + ay * ey) / (ex * ex + ey * ey || 1e-9))); m = Math.min(m, Math.hypot(ax + t * ex, ay + t * ey)); } return m > marDit(ll.lat); };
+const capCami = fro => fro ? 'This line is the border, not a trail' : 'There is no trail here', ambCami = () => !ara_() && PL.prof !== 'recta';
+const diuSalt = () => { const m = Math.max(0, ...PL.segs.map(s => s && s.salt || 0)); for (const s of PL.segs) if (s) s.salt = 0; if (m > 14) toast(`There are ${fmtN(m)} m with no marked trail`, 3500); };
 async function fes(f, ll) {
   if (PL.busy && ll) { drawPlanner(); return toast('One moment: still finding the trail', 2000); }
-  const n = PL.undo.length; PL.recte = false; await f(); if (!PL.on || PL.undo.length !== n + 1 || PL.busy) return;
-  if (ll && !lliure() && PL.prof !== 'recta' && (PL.recte || lluny(ll))) { const dit = PL.recte; desfa(); PL.forca = true; let p; try { p = f(); } finally { PL.forca = null; } await p; if (!PL.on || PL.undo.length !== n + 1) return; if (!dit) toast('No trail here: straight line', 3000); }
-  PL.ultim = {n: n + 1, f: () => fes(f, ll)};
+  const n = PL.undo.length, abans = new Set(PL.segs); PL.fent = true; PL.dit = ll || null; try { await f(); } finally { PL.fent = false; } if (!PL.on || PL.undo.length !== n + 1 || PL.busy) return;
+  if (ambCami()) {
+    const nous = PL.segs.filter(s => s && !abans.has(s)), mal = nous.find(s => s.falla);
+    if (mal || ll && lluny(ll)) { const t = mal ? mal.falla : capCami(nous.some(s => s.fro)); desfa(); return ofereixRecta(t, n, async () => { let p; PL.forca = true; try { p = f(); } finally { PL.forca = null; } await p; }); }
+  }
+  diuSalt(); PL.ultim = {n: n + 1, f: () => fes(f, ll)};
 }
+const ofereixRecta = (t, n, f) => toastB(t, 'Straight line', () => { if (PL.on && !PL.busy && PL.undo.length === n) f(); }, 8000);
 async function desvia(j, k, ll) {
   if (PL.busy) return drawPlanner(); snap(); const s = PL.segs[j];
   if (local_(s)) { parteix(j, k); return mou(j + 1, ll); }
@@ -4204,28 +4215,59 @@ function nanses() {
     h.on('dragend', () => { previsualitza(null); const l = h.getLatLng(); fes(() => desvia(j, k, l), l); }); h.on('click', ev => { L.DomEvent.stop(ev); menuTram(h.getElement(), j, k); }); h.addTo(PL.nh); }); });
 }
 map.on('moveend', () => { if (PL.on) nanses(); });
-// en tocar la línia: què fer amb aquest tram o a partir d'aquest punt
 const tallaDif = (D, m) => { const o = []; for (const [d, k] of D || []) { if (m <= 0) break; o.push([Math.min(d, m), k]); m -= d; } return o; };
 const esVolta = () => PL.pts.length > 1 && PL.segs.every(Boolean) && RIC.hav(PL.pts[0], PL.pts[PL.pts.length - 1]) < 60;
+/* Esborrar un punt: la ruta deixa de passar per allà i s'ajunta l'abans i el després, pel camí o recte segons el mode.
+   En una ruta feta (GPX), només canvia el tros fins als punts del costat. */
+async function treuPunt(i, tros) {
+  const A = PL.segs[i - 1], B = PL.segs[i], P = PL.pts[i], R = pxM(84, P[0]), S = PL.segs, tok = ++PL.tok;
+  if (!A || !B) {   // un extrem
+    if (A) { const k = esGpx(A) || tros ? cua(A.c, R) : 0; if (k) { const c = A.c.slice(0, k + 1), u = c[k]; PL.segs[i - 1] = {...A, zona: null, c, diff: capD(A, llargC(c))}; PL.pts[i] = [u[0], u[1]]; } else { PL.segs.pop(); PL.pts.pop(); PL.pts.length && (PL.pts[PL.pts.length - 1] = PL.pts[PL.pts.length - 1].slice(0, 2)); } }
+    else if (B) { const k = esGpx(B) || tros ? cap(B.c, R) : B.c.length - 1; if (k < B.c.length - 1) { const c = B.c.slice(k); PL.segs[0] = {...B, zona: null, c, diff: cuaD(B, llargC(c))}; PL.pts[0] = [c[0][0], c[0][1]]; } else { PL.segs.shift(); PL.pts.shift(); PL.pts[0] = PL.pts[0].slice(0, 2); } }
+    else { PL.pts = []; PL.segs = []; }
+    return drawPlanner();
+  }
+  const tA = tros || esGpx(A), tB = tros || esGpx(B), kA = tA ? cua(A.c, R) : 0, kB = tB ? cap(B.c, R) : B.c.length - 1, a = tA ? A.c[kA] : PL.pts[i - 1], b = tB ? B.c[kB] : PL.pts[i + 1], vell = [...A.c.slice(kA), ...B.c.slice(1, kB + 1)];
+  PL.busy++; plannerStats(); let N = null; try { N = await routeSeg(a, b, profAra()); } finally { PL.busy--; } if (tok !== PL.tok || !PL.on || PL.segs !== S || !N) { if (PL.on) drawPlanner(); return; }
+  if (ambCami() && !N.falla) {
+    const l0 = llargC(vell), l1 = llargC(N.c), kx = 111320 * Math.cos(P[0] * Math.PI / 180), da = RIC.hav(N.c[0], a) + RIC.hav(N.c[N.c.length - 1], b);
+    if (l1 > l0 * 1.25 + 40 || da > 120) N.falla = 'Following trails would be longer';
+    else if (Math.abs(l1 - l0) < l0 * .06 + 12 && N.c.every(q => vell.some(p => Math.hypot((p[0] - q[0]) * 111320, (p[1] - q[1]) * kx) < 30))) N.falla = 'The trail already goes through here';
+  }
+  const T = [], X = []; if (tA && kA > 0) { const c = A.c.slice(0, kA + 1); T.push({...A, zona: null, c, diff: capD(A, llargC(c))}); X.push([a[0], a[1], 1]); } T.push(N);
+  if (tB && kB < B.c.length - 1) { const c = B.c.slice(kB); T.push({...B, zona: null, c, diff: cuaD(B, llargC(c))}); X.push([b[0], b[1], 1]); }
+  PL.pts.splice(i, 1, ...X); PL.segs.splice(i - 1, 2, ...T); drawPlanner();
+}
+async function removePoint(i) {
+  if (PL.busy) return; const z = PL.segs[i - 1]?.zona && PL.segs[i - 1].zona === PL.segs[i]?.zona;
+  snap(); if (z && restaura(i)) return drawPlanner(); return treuPunt(i);
+}
+// talla la ruta per un punt: comença aquí, acaba aquí o, si és una volta, fes-la sortir d'aquí
+function tallaRuta(v, i) {
+  if (v === 'fi') { PL.pts = PL.pts.slice(0, i + 1); PL.segs = PL.segs.slice(0, i); PL.pts[i] = PL.pts[i].slice(0, 2); }
+  else if (v === 'ini') { PL.pts = PL.pts.slice(i); PL.segs = PL.segs.slice(i); PL.pts[0] = PL.pts[0].slice(0, 2); }
+  else {
+    const u = PL.pts[PL.pts.length - 1], p0 = PL.pts[0], salt = RIC.hav(u, p0) > 2 ? [{c: [[u[0], u[1], null], [p0[0], p0[1], null]], diff: [], prof: 'gpx'}] : [], P = PL.pts, S = PL.segs;
+    PL.pts = [P[i].slice(0, 2), ...P.slice(i + 1, salt.length ? undefined : -1).map(p => [...p]), ...P.slice(0, i).map(p => [...p]), P[i].slice(0, 2)]; PL.segs = [...S.slice(i), ...salt, ...S.slice(0, i)];
+  }
+  drawPlanner();
+}
+const TALLS = () => [...(esVolta() ? [['surt', 'Start the loop here']] : []), ['ini', 'Remove what comes before'], ['fi', 'Remove what comes after']];
+// en tocar un punt petit de la línia
 function menuTram(el, j, k) {
-  if (PL.busy) return; const s = PL.segs[j], O = []; if (!s) return;
-  if (!esGpx(s)) O.push(esLliure(s) ? ['cami', 'This part on trails'] : ['lliure', 'This part free']);
-  if (esVolta()) O.push(['surt', 'Set out from here']); O.push(['ini', 'Start here'], ['fi', 'End here']);
-  obreMenu(el, O, '', v => {
-    snap(); const q = [s.c[k][0], s.c[k][1]], ll = llargC(s.c.slice(0, k + 1));
-    if (v === 'cami' || v === 'lliure') { PL.segs[j] = {c: [], diff: [], prof: profAra(v === 'lliure')}; drawPlanner(); return recompute([j]); }
-    const A = {...s, zona: null, c: s.c.slice(0, k + 1), diff: tallaDif(s.diff, ll)}, B = {...s, zona: null, c: s.c.slice(k), diff: tallaDif([...(s.diff || [])].reverse(), llargC(s.c) - ll).reverse()};
-    if (v === 'fi') { PL.pts = [...PL.pts.slice(0, j + 1), q]; PL.segs = [...PL.segs.slice(0, j), A]; }
-    else if (v === 'ini') { PL.pts = [q, ...PL.pts.slice(j + 1)]; PL.segs = [B, ...PL.segs.slice(j + 1)]; }
-    else {   // la volta, començant per un altre punt
-      const u = PL.pts[PL.pts.length - 1], p0 = PL.pts[0], salt = RIC.hav(u, p0) > 2 ? [{c: [[u[0], u[1], null], [p0[0], p0[1], null]], diff: [], prof: 'gpx'}] : [];
-      PL.pts = [q, ...PL.pts.slice(j + 1, salt.length ? undefined : -1).map(p => [...p]), ...PL.pts.slice(0, j + 1).map(p => [...p]), [...q]]; PL.segs = [B, ...PL.segs.slice(j + 1), ...salt, ...PL.segs.slice(0, j), A];
-    }
-    drawPlanner();
+  if (PL.busy) return; const s = PL.segs[j]; if (!s) return;
+  obreMenu(el, [['treu', 'Delete point'], ...(esGpx(s) ? [] : [esLliure(s) ? ['cami', 'This part on trails'] : ['lliure', 'Straight section']]), ...TALLS()], '', v => {
+    if (v === 'treu') return fes(() => { snap(); parteix(j, k); return treuPunt(j + 1, true); });
+    if (v === 'lliure' || v === 'cami') return fes(() => { snap(); PL.segs[j] = {c: [], diff: [], prof: profAra(v === 'lliure')}; drawPlanner(); return recompute([j]); });
+    snap(); parteix(j, k); tallaRuta(v, j + 1);
   });
 }
-// la ruta es pot allargar des del final o des de l'inici
-function menuInici(el) { obreMenu(el, [['mes', PL.cap ? 'Extend from the end' : 'Extend from here'], ['treu', 'Remove point']], '', v => { if (v === 'treu') return removePoint(0); PL.cap = !PL.cap; drawPlanner(); toast(PL.cap ? 'Now tap the map to extend it from the start' : 'Now tap the map to extend it from the end', 3500); }); }
+// en tocar un punt dels grossos
+function menuPunt(el, i) {
+  if (PL.busy) return; const u = PL.pts.length - 1, O = [['treu', 'Delete point']];
+  if (!i && u > 0) O.push(['mes', PL.cap ? 'Extend from the end' : 'Extend from here']); else if (i && i < u) O.push(...TALLS());
+  obreMenu(el, O, '', v => { if (v === 'treu') return fes(() => removePoint(i)); if (v !== 'mes') { snap(); return tallaRuta(v, i); } PL.cap = !PL.cap; drawPlanner(); toast(PL.cap ? 'Now tap the map to extend it from the start' : 'Now tap the map to extend it from the end', 3500); });
+}
 async function addInici(ll) { snap(); PL.pts.unshift([ll.lat, ll.lng]); PL.segs.unshift({c: [], diff: [], prof: profAra()}); drawPlanner(); return recompute([0]); }
 const snap = () => { PL.tocat = true; PL.ultim = null; return PL.undo.push({pts: PL.pts.map(p => [...p]), segs: [...PL.segs]}); };
 async function recompute(idxs) {
@@ -4234,24 +4276,21 @@ async function recompute(idxs) {
   finally { PL.busy--; drawPlanner(); }
   for (const i of idxs) repassa(i);
 }
-async function addPoint(ll) {
+async function addPoint(ll, desti) {
   // no cal esperar el tram anterior: cada tram es calcula sol i, mentrestant, es veu una línia discontínua
-  if (PL.prov) return; if (PL.cap && PL.pts.length > 1) return PL.busy ? undefined : addInici(ll); snap(); PL.pts.push([ll.lat, ll.lng]);
-  if (PL.pts.length > 1) { PL.segs.push(null); drawPlanner(); PL.segs[PL.pts.length - 2] = {c: [], diff: [], prof: profAra()}; await recompute([PL.pts.length - 2]); }
-  else { const D = PL.desti; if (D) { PL.desti = null; return addPoint(L.latLng(D.la, D.lo)); } drawPlanner(); }
+  if (PL.prov) return; if (PL.cap && PL.pts.length > 1) return PL.busy ? undefined : fes(() => addInici(ll), ll); snap(); const P = [ll.lat, ll.lng], n0 = PL.undo.length - 1; PL.pts.push(P);
+  if (PL.pts.length > 1) { PL.segs.push(null); drawPlanner(); const i = PL.pts.length - 2, cam = ambCami(); PL.segs[i] = {c: [], diff: [], prof: profAra()}; PL.fent = true; PL.dit = desti ? null : ll; try { await recompute([i]); } finally { PL.fent = false; }
+    const s = PL.segs[i]; if (!PL.on || !cam || !s || PL.pts[i + 1] !== P || !s.c.length) return;
+    const E = s.c[s.c.length - 1], d = RIC.hav(E, P), dar = !PL.busy && PL.pts.length === i + 2 && PL.undo.length === n0 + 1;
+    // sense camí fins aquí: el punt no es posa, i es pot acabar recte si ho tries
+    if (s.falla || !desti && d > marDit(ll.lat)) { if (!dar) return toast(s.falla || capCami(s.fro), 3500); const t = s.falla || capCami(s.fro); desfa();
+      return ofereixRecta(t, n0, async () => { snap(); const a = PL.pts[PL.pts.length - 1], ok = !s.falla && RIC.hav(a, E) > 20, r = await straightSeg(ok ? [E[0], E[1]] : a, P); if (!PL.on) return; if (ok) { PL.segs.push(s); PL.pts.push([E[0], E[1]]); } PL.segs.push({...r, prof: PL.prof === 'esqui' ? 'esqui' : 'recta'}); PL.pts.push(P); drawPlanner(); }); }
+    if (i === 0 && RIC.hav(s.c[0], PL.pts[0]) < marDit(ll.lat)) { PL.pts[0][0] = s.c[0][0]; PL.pts[0][1] = s.c[0][1]; } if (!desti) { P[0] = E[0]; P[1] = E[1]; } diuSalt(); drawPlanner(); }
+  else { const D = PL.desti; if (D) { PL.desti = null; return addPoint(L.latLng(D.la, D.lo), true); } drawPlanner(); }
 }
 async function movePoint(i, ll) {
   if (PL.prov) return drawPlanner(); const g = local_(PL.segs[i - 1]) || local_(PL.segs[i]), z = PL.segs[i - 1]?.zona && PL.segs[i - 1].zona === PL.segs[i]?.zona; if (PL.busy) return drawPlanner();
   snap(); const o = z && restaura(i); if (o) { parteix(o.j, o.k); return mou(o.j + 1, ll); } if (g) return mou(i, ll); PL.pts[i] = [ll.lat, ll.lng]; for (const j of [i - 1, i]) if (PL.segs[j]) PL.segs[j] = {...PL.segs[j], zona: null, prof: profMou(PL.segs[j])}; drawPlanner(); await recompute([i - 1, i]); }
-async function removePoint(i) {
-  if (PL.busy) return; const z = PL.segs[i - 1]?.zona && PL.segs[i - 1].zona === PL.segs[i]?.zona; if (!z && (esGpx(PL.segs[i - 1]) || esGpx(PL.segs[i]))) return toast('Drag it to move it', 3000);
-  snap(); if (z && restaura(i)) return drawPlanner(); PL.pts.splice(i, 1);
-  if (!PL.pts.length) PL.segs = [];
-  else if (i === 0) PL.segs.splice(0, 1);
-  else if (i >= PL.pts.length) PL.segs.splice(i - 1, 1);
-  else { PL.segs.splice(i - 1, 2, {c: [], diff: [], prof: PL.segs[i - 1]?.prof || profAra()}); drawPlanner(); return recompute([i - 1]); }
-  drawPlanner();
-}
 /* El temps a dalt d'un punt, els tres dies que venen, de 6 a 20 h (Open-Meteo). La temperatura és a l'altitud del punt.
    El vent és el de l'aire lliure a l'altitud del cim: el de «10 m» del model és el del relleu suavitzat i a dalt es queda molt curt. */
 const TW_ = {m: null, on: new Set(), H: 3 * 36e5}, NIV = [[850, 1460], [800, 1950], [700, 3010], [600, 4200]];
@@ -4314,7 +4353,7 @@ function openPlanner(pl) {
   if (!ample()) setSheet('peek');
   drawPlanner();
   if (pl) { map.fitBounds(L.latLngBounds(planCoords().map(p => [p[0], p[1]])), {...padPl('#planner'), maxZoom: 15}); if (!ls.get('dibEdita', false)) { ls.set('dibEdita', true); toast('Drag the line to route it somewhere else', 5000); } const E = esbs()[pl.id]; if (E) { posaEsb(E); toastB('You have unsaved changes here', 'Discard them', () => { treuEsb(pl.id); closePlanner(); openPlanner(pl); }, 8000); } }
-  else { if (!ls.get('dibAjuda', false)) { ls.set('dibAjuda', true); toast('Drag a point to move it, tap it to remove it.', 4500); } }
+  else { if (!ls.get('dibAjuda', false)) { ls.set('dibAjuda', true); toast('Drag a point to move it, tap it to delete it.', 4500); } }
 }
 /* ---------- esborranys ----------
    Tancar el dibuix no perd res: el que no has desat queda com a esborrany, i també si l'app es tanca de cop. Només la paperera l'esborra. */

@@ -51,7 +51,7 @@ function viaDe(f) {
 async function trosCamins(x, y) {
   const k = x + '_' + y; if (CM.T.has(k)) { const v = CM.T.get(k); CM.T.delete(k); CM.T.set(k, v); return v; }
   const b = await PK.tros('o', CM.Z, x, y); let r = null;
-  if (b) { r = []; r.riu = []; for (const f of mvt(b, ['trail', 'transportation', 'waterway'])) { if (f.nom === 'waterway') { if (f.P.class === 'river') r.riu.push(f.L); continue; } const v = viaDe(f); if (v) r.push([v, f.L]); } }
+  if (b) { r = []; r.riu = []; r.fro = []; for (const f of mvt(b, ['trail', 'transportation', 'waterway', 'boundary'])) { if (f.nom === 'boundary') { r.fro.push(f.L); continue; } if (f.nom === 'waterway') { if (f.P.class === 'river') r.riu.push(f.L); continue; } const v = viaDe(f); if (v) r.push([v, f.L]); } }
   CM.T.set(k, r); if (CM.T.size > 160) CM.T.delete(CM.T.keys().next().value); return r;
 }
 // a la bici de carretera, només carreteres i carrils bici (cap pista ni camí)
@@ -61,10 +61,11 @@ async function xarxa(bb, k = 0, max = CM.max) {
   const N = 2 ** CM.Z, x0 = Math.floor(mx(bb[1]) * N), x1 = Math.floor(mx(bb[3]) * N), y0 = Math.floor(my(bb[2]) * N), y1 = Math.floor(my(bb[0]) * N);
   if ((x1 - x0 + 1) * (y1 - y0 + 1) > max) return null;
   const M = 40075016.686 * Math.cos((bb[0] + bb[2]) / 2 * rad) / N; let falta = 0;
-  const X = [], Y = [], S = [], RIU = [];   // S: [a, b, via]
+  const X = [], Y = [], S = [], RIU = [], FRO = [];   // S: [a, b, via]
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
     const T = await trosCamins(tx, ty); if (!T) { falta++; continue; }
     const ox = (tx - x0) * M, oy = (ty - y0) * M; for (const L of T.riu || []) for (let i = 2; i < L.length; i += 2) RIU.push([ox + L[i - 2] * M, oy + L[i - 1] * M, ox + L[i] * M, oy + L[i + 1] * M]);
+    for (const L of T.fro || []) for (let i = 2; i < L.length; i += 2) FRO.push([ox + L[i - 2] * M, oy + L[i - 1] * M, ox + L[i] * M, oy + L[i + 1] * M]);
     for (const [v, L] of T) if (!k || apta(v, k)) for (let i = 0; i < L.length; i += 2) { X.push(ox + L[i] * M); Y.push(oy + L[i + 1] * M); if (i) S.push([X.length - 2, X.length - 1, v]); }
   }
   if (!S.length) return falta ? null : 0;
@@ -79,12 +80,14 @@ async function xarxa(bb, k = 0, max = CM.max) {
   const TOL = 4;
   for (const q of G.values()) for (let u = 0; u < q.length; u++) for (let w = u + 1; w < q.length; w++) {
     const s = q[u], r = q[w], [a, b] = S[s], [c, d] = S[r]; if (a === c || a === d || b === c || b === d) continue;
+    if (Math.max(X[a], X[b]) + TOL < Math.min(X[c], X[d]) || Math.max(X[c], X[d]) + TOL < Math.min(X[a], X[b]) || Math.max(Y[a], Y[b]) + TOL < Math.min(Y[c], Y[d]) || Math.max(Y[c], Y[d]) + TOL < Math.min(Y[a], Y[b])) continue;
     const ax = X[a], ay = Y[a], bx = X[b] - ax, by = Y[b] - ay, cx = X[c], cy = Y[c], dx = X[d] - cx, dy = Y[d] - cy, z = bx * dy - by * dx;
     if (Math.abs(z) > 1e-6) { const t = ((cx - ax) * dy - (cy - ay) * dx) / z, m = ((cx - ax) * by - (cy - ay) * bx) / z; if (t > .001 && t < .999 && m > .001 && m < .999) { const n = X.length; X.push(ax + t * bx); Y.push(ay + t * by); pare.push(n); talla(s, t, n); talla(r, m, n); continue; } }
     // un extrem que arriba a tocar de l'altre tram
-    const prop = (p, e, ex, ey, o) => { const l = ex * ex + ey * ey || 1e-9, t = Math.max(0, Math.min(1, ((X[p] - X[o]) * ex + (Y[p] - Y[o]) * ey) / l)), h = Math.hypot(X[o] + t * ex - X[p], Y[o] + t * ey - Y[p]); return h <= TOL ? [t, l] : null; };
-    for (const p of [a, b]) if (nSeg[p] === 1) { const h = prop(p, r, dx, dy, c); if (h) h[0] * Math.sqrt(h[1]) < 1 ? junta(p, c) : (1 - h[0]) * Math.sqrt(h[1]) < 1 ? junta(p, d) : talla(r, h[0], p); }
-    for (const p of [c, d]) if (nSeg[p] === 1) { const h = prop(p, s, bx, by, a); if (h) h[0] * Math.sqrt(h[1]) < 1 ? junta(p, a) : (1 - h[0]) * Math.sqrt(h[1]) < 1 ? junta(p, b) : talla(s, h[0], p); }
+    const TOL_ = p => nSeg[p] === 1 ? TOL : 1.3;   // els punts del mig d'un camí també poden ser un encreuament: hi passen tots dos camins i cap no hi acaba
+    const prop = (p, e, ex, ey, o) => { const l = ex * ex + ey * ey || 1e-9, t = Math.max(0, Math.min(1, ((X[p] - X[o]) * ex + (Y[p] - Y[o]) * ey) / l)), h = Math.hypot(X[o] + t * ex - X[p], Y[o] + t * ey - Y[p]); return h <= TOL_(p) ? [t, l] : null; };
+    for (const p of [a, b]) { const h = prop(p, r, dx, dy, c); if (h) h[0] * Math.sqrt(h[1]) < 1 ? junta(p, c) : (1 - h[0]) * Math.sqrt(h[1]) < 1 ? junta(p, d) : talla(r, h[0], p); }
+    for (const p of [c, d]) { const h = prop(p, s, bx, by, a); if (h) h[0] * Math.sqrt(h[1]) < 1 ? junta(p, a) : (1 - h[0]) * Math.sqrt(h[1]) < 1 ? junta(p, b) : talla(s, h[0], p); }
   }
   const E = new Map(), aresta = (a, b, v) => { a = arrel(a); b = arrel(b); if (a === b) return; const l = Math.hypot(X[a] - X[b], Y[a] - Y[b]); for (const [i, j] of [[a, b], [b, a]]) { let q = E.get(i); if (!q) E.set(i, q = []); q.push([j, l, v]); } };
   const trams = [];
@@ -112,7 +115,7 @@ async function xarxa(bb, k = 0, max = CM.max) {
     aresta(n, m, w); trams.push([n, m, w]);
   }
   const lat = i => tileLat(y0 + Y[i] / M, CM.Z), lon = i => (x0 + X[i] / M) / N * 360 - 180;
-  return {X, Y, E, trams, arrel, lat, lon, falta, de: (la, lo) => [(mx(lo) * N - x0) * M, (my(la) * N - y0) * M], nous(x, y) { const n = X.length; X.push(x); Y.push(y); pare.push(n); return n; }, aresta};
+  return {X, Y, E, trams, arrel, lat, lon, falta, FRO, de: (la, lo) => [(mx(lo) * N - x0) * M, (my(la) * N - y0) * M], nous(x, y) { const n = X.length; X.push(x); Y.push(y); pare.push(n); return n; }, aresta};
 }
 async function camiLocal(a, b, prof) {
   const k = {peu: 1, btt: 2, bici: 3}[prof]; if (!k) return null;
@@ -128,6 +131,15 @@ async function camiLocal(a, b, prof) {
     const agafa = p => { const [px, py] = R.de(p[0], p[1]), best = new Map(); for (const [i, j, v] of trams) { if (v[k] === NO) continue; const ex = X[j] - X[i], ey = Y[j] - Y[i], l = ex * ex + ey * ey || 1e-9, t = Math.max(0, Math.min(1, ((px - X[i]) * ex + (py - Y[i]) * ey) / l)), d = Math.hypot(X[i] + t * ex - px, Y[i] + t * ey - py); if (d > 700) continue; const c = ar(R.arrel(i)), q = best.get(c); if (!q || d < q[0]) best.set(c, [d, [i, j, v, t]]); } return best; };
     const CA = agafa(a), CB = agafa(b); let mi = Infinity, tr = null; for (const [c, q] of CA) { const w = CB.get(c); if (w && q[0] + w[0] < mi) { mi = q[0] + w[0]; tr = [q[1], w[1]]; } }
     if (!tr) continue;
+    // el camí que toques pot no enllaçar amb la resta. Si el buit és de menys de 150 m s'hi passa recte (i es diu); si no, no s'agafa un altre camí lluny sense avisar
+    let salt = 0; { const prop = C => { let q = null; for (const [c, w] of C) if (!q || w[0] < q[1][0]) q = [c, w]; return q; }, nA = prop(CA), nB = prop(CB);
+      if (nA[0] !== nB[0] && mi - nA[1][0] - nB[1][0] > 40) {
+        const de_ = c => trams.filter(t => t[2][k] !== NO && ar(R.arrel(t[0])) === c), TA = de_(nA[0]), TB = de_(nB[0]), [P, G] = TA.length < TB.length ? [TA, TB] : [TB, TA]; let x0 = 1e12, x1 = -1e12, y0 = 1e12, y1 = -1e12; for (const [i, j] of P) for (const n of [i, j]) { x0 = Math.min(x0, X[n]); x1 = Math.max(x1, X[n]); y0 = Math.min(y0, Y[n]); y1 = Math.max(y1, Y[n]); }
+        const V = G.filter(([i, j]) => Math.max(X[i], X[j]) > x0 - 150 && Math.min(X[i], X[j]) < x1 + 150 && Math.max(Y[i], Y[j]) > y0 - 150 && Math.min(Y[i], Y[j]) < y1 + 150); let g = null;
+        const d2 = (n, [i, j, v], [i2, j2, v2]) => { const ex = X[j] - X[i], ey = Y[j] - Y[i], t = Math.max(0, Math.min(1, ((X[n] - X[i]) * ex + (Y[n] - Y[i]) * ey) / (ex * ex + ey * ey || 1e-9))), d = Math.hypot(X[i] + t * ex - X[n], Y[i] + t * ey - Y[n]); if (d <= 150 && (!g || d < g[0])) g = [d, n, i, j, t, v]; };
+        if (P.length * V.length < 4e6) for (const p of P) for (const q of V) { if (Math.min(X[p[0]], X[p[1]]) - 150 > Math.max(X[q[0]], X[q[1]]) || Math.max(X[p[0]], X[p[1]]) + 150 < Math.min(X[q[0]], X[q[1]]) || Math.min(Y[p[0]], Y[p[1]]) - 150 > Math.max(Y[q[0]], Y[q[1]]) || Math.max(Y[p[0]], Y[p[1]]) + 150 < Math.min(Y[q[0]], Y[q[1]])) continue; d2(p[0], q, p); d2(p[1], q, p); d2(q[0], p, q); d2(q[1], p, q); }
+        if (g) { const [d, n, i, j, t, v] = g, m = R.nous(X[i] + t * (X[j] - X[i]), Y[i] + t * (Y[j] - Y[i])); R.aresta(m, i, v); R.aresta(m, j, v); R.aresta(n, m, [0, 3, 5, NO, 1]); tr = [nA[1][1], nB[1][1]]; mi = nA[1][0] + nB[1][0]; salt = d; }
+      } }
     const punt = m => { const n = R.nous(X[m[0]] + m[3] * (X[m[1]] - X[m[0]]), Y[m[0]] + m[3] * (Y[m[1]] - Y[m[0]])); return [n, m]; }, A = punt(tr[0]), B = punt(tr[1]);
     for (const [n, m] of [A, B]) { R.aresta(n, m[0], m[2]); R.aresta(n, m[1], m[2]); }
     if (A[1][0] === B[1][0] && A[1][1] === B[1][1]) R.aresta(A[0], B[0], A[1][2]);
@@ -143,8 +155,8 @@ async function camiLocal(a, b, prof) {
       for (const [m, l, v] of E.get(n) || []) { if (tan.has(m) || v[k] === NO) continue; const e1 = await el(m), c = gn + l * v[k] * minF + (e1 > e0 ? (e1 - e0) * pu : 0); if (c < (g.get(m) ?? Infinity)) { g.set(m, c); ve.set(m, [n, v, l]); puja([c + h(m), m]); } }
     }
     if (!trobat) continue;
-    const out = [], diff = []; let n = fi; for (;;) { const e = await el(n); out.push([R.lat(n), R.lon(n), isFinite(e) ? Math.round(e) : null]); const p = ve.get(n); if (!p) break; diff.push([p[2], p[1][0]]); n = p[0]; }
-    return {c: out.reverse(), diff: diff.reverse(), falta: R.falta};
+    const out = [], diff = []; let n = fi, passa = 0; for (;;) { const e = await el(n); out.push([R.lat(n), R.lon(n), isFinite(e) ? Math.round(e) : null]); const p = ve.get(n); if (!p) break; diff.push([p[2], p[1][0]]); if (p[1][4]) passa = Math.round(salt); n = p[0]; }
+    return {c: out.reverse(), diff: diff.reverse(), falta: R.falta, salt: passa, fro: [a, b].map(p => { const [x, y] = R.de(p[0], p[1]); return R.FRO.some(s => { const ex = s[2] - s[0], ey = s[3] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * ex + (y - s[1]) * ey) / (ex * ex + ey * ey || 1e-9))); return Math.hypot(s[0] + t * ex - x, s[1] + t * ey - y) < 45; }); })};
   }
   return {c: [], no: 1};
 }
