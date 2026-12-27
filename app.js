@@ -1596,7 +1596,7 @@ let mnu = null;
 function tancaMenu() { if (!mnu) return false; const m = mnu; mnu = null; m.b.setAttribute('aria-expanded', 'false'); m.b.classList.remove('obert'); m.el.remove(); return true; }
 function obreMenu(b, O, val, tria) {
   if (mnu && mnu.b === b) return tancaMenu(); tancaMenu(); const el = document.createElement('div'); el.className = 'mnu'; el.setAttribute('role', 'listbox');
-  el.innerHTML = O.map(([k, n]) => `<button type="button" role="option" data-v="${esc(k)}" aria-selected="${k === val}">${esc(n)}${k === val ? UI.fet : ''}</button>`).join(''); document.body.append(el);
+  el.innerHTML = O.map(([k, n, ic]) => `<button type="button" role="option" data-v="${esc(k)}" aria-selected="${k === val}">${ic ? `<span class="mic">${ic}${esc(n)}</span>` : esc(n)}${k === val ? UI.fet : ''}</button>`).join(''); document.body.append(el);
   const r = b.getBoundingClientRect(), w = Math.max(r.width, el.offsetWidth), sota = innerHeight - r.bottom - NAVH() - 14, h = el.offsetHeight, amunt = h > sota && r.top > sota + 60;
   el.style.minWidth = w + 'px'; el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px'; el.style.maxHeight = Math.max(150, amunt ? r.top - 90 : sota) + 'px'; if (amunt) el.style.bottom = innerHeight - r.top + 6 + 'px'; else el.style.top = r.bottom + 6 + 'px';
   el.classList.add(amunt ? 'cap-amunt' : 'cap-avall'); b.setAttribute('aria-expanded', 'true'); b.classList.add('obert'); mnu = {b, el};
@@ -2286,7 +2286,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 92;
+const VERSIO = 93;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -2670,11 +2670,9 @@ function renderPlan(pl) {
   if (PK.carrega && !PK.L.length && !st.pkEsp) { st.pkEsp = true; PK.carrega.then(() => { const t = $('#offTop'); if (st.plan === pl.id && t) { t.outerHTML = offTop(pl); $('#offBox').innerHTML = offlineHtml(pl); } }); }
   const c = st.planCover[pl.id], pc = c == null ? 0 : Math.round(c * 100), fol = st.follow && st.follow.id === pl.id, seg = st.confirmPlan === pl.id, nL = carps().filter(l => ulHas(l, 'pl', pl.id)), cM = carpOn();
   const B = (at, i, t, on) => `<button type="button" ${at} class="${on ? 'on' : ''}">${i}<span>${t}</span></button>`;
-  $('#p-perfer').innerHTML = `<button class="back" data-plans>‹ ${cM ? esc(cM.nom) : 'Per fer'}</button>
-    <div class="rth">${st.canviaNom === pl.id ? `<input id="plName" class="nomg" type="text" value="${esc(pl.name)}" maxlength="80" enterkeyhint="done" aria-label="Nom de la ruta">` : `<h2><button type="button" data-pnom aria-label="Canvia el nom: ${esc(pl.name)}"><span>${esc(pl.name)}</span>${UI.llapis}</button></h2>`}<p>${[fmtN(pl.km, 1) + ' km', pl.up ? '↑ ' + fmtN(pl.up) + ' m' : '', tempsR(pl.km, pl.up || 0, menaDe(pl))].filter(Boolean).join(' &nbsp;·&nbsp; ')}</p></div>
-    <div class="mena" role="group" aria-label="Com la fas">${Object.entries(MENA).map(([k, q]) => `<button type="button" data-mena="${k}" class="${k === menaDe(pl) ? 'on' : ''}" aria-pressed="${k === menaDe(pl)}" aria-label="${q.n}">${ICON[k]}<span>${q.c || q.n}</span></button>`).join('')}</div>
+  $('#p-perfer').innerHTML = `<div class="rcap"><button class="back" type="button" data-plans aria-label="Torna a ${cM ? esc(cM.nom) : 'Per fer'}">‹</button><div class="rth">${st.canviaNom === pl.id ? `<input id="plName" class="nomg" type="text" value="${esc(pl.name)}" maxlength="80" enterkeyhint="done" aria-label="Nom de la ruta">` : `<h2><button type="button" data-pnom aria-label="Canvia el nom: ${esc(pl.name)}"><span>${esc(pl.name)}</span>${UI.llapis}</button></h2>`}<p>${[fmtN(pl.km, 1) + ' km', pl.up ? '↑ ' + fmtN(pl.up) + ' m' : '', `<span>${tempsR(pl.km, pl.up || 0, menaDe(pl))}</span>`].filter(Boolean).join(' · ')}</p></div></div>
     ${pc ? `<div class="prgr"><div class="tr"><i style="width:${pc}%"></i></div><span>${pc} % fet</span></div>` : ''}
-    <div class="segar"><button class="btn block gros${fol ? '' : ' primary'}" type="button" data-follow>${UI.nav}${fol ? 'Acaba' : 'Segueix amb el GPS'}</button>${pl.polys && pl.polys.length ? `<button class="arr" type="button" aria-label="Com arribar-hi" data-parriba>${UI.cotxe}<b>Arribar-hi</b></button>` : ''}</div>
+    <div class="segar"><button class="btn block gros${fol ? '' : ' primary'}" type="button" data-follow>${UI.nav}${fol ? 'Acaba' : '<em>Segueix<span> la ruta</span></em>'}</button><button class="arr act" type="button" data-mact aria-haspopup="listbox" aria-label="Activitat: ${MENA[menaDe(pl)].n}">${ICON[menaDe(pl)]}<b>${MENA[menaDe(pl)].c || MENA[menaDe(pl)].n}${UI.avall}</b></button>${pl.polys && pl.polys.length ? `<button class="arr" type="button" aria-label="Com arribar-hi" data-parriba>${UI.cotxe}<b>Arribar-hi</b></button>` : ''}</div>
     <div class="acc">${B('data-pprof', UI.perfil, 'Perfil', prof.trek === 'plan:' + pl.id && !$('#prof').hidden)}${B('data-ptria', UI.carpeta, nL.length ? esc(nL[0].nom) : 'Carpeta', nL.length)}${B('data-penvia', UI.gpx, 'Envia')}${B('data-pedit', UI.llapis, 'Edita')}</div>
     <div class="grp"><div class="fob${obert('mapa') ? ' ob' : ''}">${offTop(pl)}<div class="fco" id="offBox"${obert('mapa') ? '' : ' hidden'}>${offlineHtml(pl)}</div></div><div id="terrBox"></div></div>
     <div class="row2 fi2">${pl.fet ? `<button type="button" class="btn" data-pnofeta="${esc(pl.id)}">Torna-la a «Per fer»</button>` : `<button class="btn" type="button" data-pfeta="${esc(pl.id)}">✓ Ja l'he feta</button>`}<button class="btn perill" type="button" data-pdel>Esborra</button></div>
@@ -2785,8 +2783,8 @@ $('#p-perfer').addEventListener('click', async e => {
 $('#p-perfer').addEventListener('keydown', e => { if (e.target.id === 'plName' && e.key === 'Enter') e.target.blur(); });
 $('#p-perfer').addEventListener('focusout', e => { if (e.target.id === 'plName') setTimeout(() => { if (st.canviaNom && st.plan === st.canviaNom) { st.canviaNom = null; renderPlan(planById(st.plan)); } }, 120); });
 $('#p-perfer').addEventListener('click', async e => {
-  const b = e.target.closest('[data-mena]'), pl = b && st.plan && planById(st.plan); if (!pl || b.dataset.mena === menaDe(pl)) return; const m = pl.mode;
-  posaMena(pl, b.dataset.mena); tic(); const y = body.scrollTop; renderPlan(pl); body.scrollTop = y; await savePlans(); if (pl.mode !== m) requestCovers(); st.dirty.perfer = true;
+  const b = e.target.closest('[data-mact]'), pl = b && st.plan && planById(st.plan); if (!pl) return;
+  obreMenu(b, Object.entries(MENA).map(([k, q]) => [k, q.n, ICON[k]]), menaDe(pl), async k => { const m = pl.mode; posaMena(pl, k); const y = body.scrollTop; renderPlan(pl); body.scrollTop = y; await savePlans(); if (pl.mode !== m) requestCovers(); st.dirty.perfer = true; });
 });
 $('#p-perfer').addEventListener('change', async e => {
   const pl = st.plan && planById(st.plan); if (!pl) return;
@@ -4378,7 +4376,7 @@ async function savePlanner() {
   const geo = {polys: [RIC.encode(all)], km: s.dist / 1000, up: s.gain, hasEle: s.hasEle, draw, src: 'Dibuixada a l\'app (camins: BRouter i OpenStreetMap)'};
   let pl;
   if (PL.editId && (pl = planById(PL.editId))) {
-    if (profs.includes('gpx')) geo.src = (pl.src || '').replace(/ · editada$/, '') + ' · editada'; Object.assign(pl, geo); delete pl._est; delete pl._terr;
+    if (profs.includes('gpx')) geo.src = (pl.src || '').replace(/ · editada$/, '') + ' · editada'; Object.assign(pl, geo); delete pl._est; delete pl._terr; delete pl._dif;
     ask('planGone', {gid: 'plan:' + pl.id});
     const rr = planRegs(pl.id); if (rr.length) { for (const [, r] of rr) r.done = false; saveOff(); }
   } else {
@@ -4448,8 +4446,8 @@ function terrainHtml(pl) {
     if (up && up.g > 1) steep += `<p>Tram de més pujada: km ${fmtN(up.k0, 1)}–${fmtN(up.k1, 1)} · <i class="q" style="background:${gradeCol(up.g, B)}"></i><b>${pctT(up.g, B)}</b></p>`;
     if (dn && dn.g < -1) steep += `<p>Tram de més baixada: km ${fmtN(dn.k0, 1)}–${fmtN(dn.k1, 1)} · <i class="q" style="background:${gradeCol(dn.g, B)}"></i><b>${pctT(dn.g, B)}</b></p>`;
   }
-  const dk = {}; for (const seg of (pl.draw && pl.draw.diff) || []) for (const [d, k] of seg) dk[k] = (dk[k] || 0) + d / 1000;
-  const df = Object.keys(dk).length ? `<div class="ddiff big">${Object.entries(dk).filter(([, v]) => v >= .05).sort((a, b) => a[0] - b[0]).map(([k, v]) => `<span><i style="background:${(SACC[k] || SACC[0])[0]}"></i>${esc((SACC[k] || SACC[0])[1])}: ${fmtN(v, 1)} km</span>`).join('')}</div><p class="hint">Segons l'escala SAC dels camins d'OpenStreetMap.</p>` : '';
+  let dk = {}, fora = 0; if (pl._dif) { dk = pl._dif.km; fora = pl._dif.fora; } else for (const seg of (pl.draw && pl.draw.diff) || []) for (const [d, k] of seg) dk[k] = (dk[k] || 0) + d / 1000;
+  const df = Object.keys(dk).length ? `<div class="ddiff big">${Object.entries(dk).filter(([, v]) => v >= .05).sort((a, b) => a[0] - b[0]).map(([k, v]) => `<span><i style="background:${(SACC[k] || SACC[0])[0]}"></i>${esc((SACC[k] || SACC[0])[1])}: ${fmtN(v, 1)} km</span>`).join('')}${fora >= .1 ? `<span><i style="background:#fff"></i>Fora de camí: ${fmtN(fora, 1)} km</span>` : ''}</div><p class="hint">Escala SAC dels camins d'OpenStreetMap${pl._dif ? ', del mapa que tens baixat' : ''}.</p>` : '';
   let wx = '';
   if (st.trek && st.trek.id === 'plan:' + pl.id) {
     const t = st.trek.t; let hi = 0; if (t.hasEle) for (let i = 1; i < t.ele.length; i++) if (t.ele[i] > t.ele[hi]) hi = i;
@@ -4473,7 +4471,8 @@ async function fillTerrain(pl) {
   try { await loadAllaus(); } catch (e) {}
   if (!pinta()) return;
   try { await analyseTerrain(pl); pl._terrMal = false; } catch (e) { pl._terrMal = true; }
-  pinta();
+  if (!pinta()) return;
+  if (pl._dif === undefined) { try { const t = await ask('trek', {gid: 'plan:' + pl.id, mode: pl.mode}); pl._dif = await ask2('dific', {lat: Array.from(t.lat), lon: Array.from(t.lon), brk: Array.from(t.brk)}); } catch (e) { pl._dif = undefined; } if (pl._dif) pinta(); else pl._dif = undefined; }
 }
 
 /* ---------- vista 3D (MapLibre GL, es carrega només quan l'obres) ---------- */
@@ -4921,16 +4920,61 @@ $('#volta').onclick = e => {
 /* ---------- quin cim és? ----------
    La càmera, i a sobre l'horitzó calculat amb el relleu i els noms dels cims que no queden tapats. La brúixola del mòbil pot fallar uns graus:
    l'app compara l'horitzó calculat amb el de la imatge i es corregeix sola; també es pot arrossegar amb el dit. Sense càmera es veu el panorama dibuixat. */
-const CAM = {on: false, d: null, B: null, daz: 0, dp: 0, fov: ls.get('camFov', 63), str: null, raf: 0, sens: false, az: 0, el: .03, q: null, P: [], hit: []};
+for (const k of ['camFov', 'camFovMa']) try { localStorage.removeItem('ric.' + k); } catch (e) {}
+const CAM = {on: false, d: null, B: null, daz: 0, dp: 0, fov: 66, zoom: 1, lent: null, lab: '', opt: null, str: null, raf: 0, sens: false, az: 0, el: .03, q: null, P: [], hit: []};
 const camFov = () => CAM.pan ? CAM.fovP : CAM.fov;
+/* ---------- quant abasta la càmera ----------
+   Si l'angle no és el de debò, els noms surten massa junts o massa separats i no hi ha manera de quadrar-los. Surt de l'òptica del mòbil i es comprova mesurant:
+   entre dos moments amb el mòbil quiet, el giroscopi diu quant has girat i la imatge quant s'ha mogut. (Abans, un pessic o un quadrat dubtós el canviaven per sempre.) */
+const camCal = () => ls.get('camCal', {})[CAM.lab || ''] || null, camDesa = o => { const D = ls.get('camCal', {}); if (o) D[CAM.lab || ''] = o; else delete D[CAM.lab || '']; ls.set('camCal', D); };
+const tg = f => Math.tan(f / 2 * Math.PI / 180), atg = t => 2 * Math.atan(t) * 180 / Math.PI;
+function posaFov(f) { f = Math.max(30, Math.min(100, f)); CAM.dp *= tg(CAM.fov) / tg(f); CAM.fov = f; }
+// l'òptica de la càmera que s'està fent servir. Un mòbil amb unes quantes càmeres dona unes quantes distàncies focals: la bona és la que dona un angle normal
+const fovsDe = c => (c.F || []).map(f => atg(c.w / (2 * f))).filter(a => a > 20 && a < 140).sort((a, b) => Math.abs(a - 71) - Math.abs(b - 71));
+function camOptica() {
+  const O = CAM.opt, id = (/camera2?\s*(\d+)/i.exec(CAM.lab || '') || [])[1]; if (CAM.pan) return; let f = null;
+  if (O && O.cams && O.cams.length) { const c = O.cams.find(q => q.id === id) || O.cams[0]; f = fovsDe(c)[0]; if (CAM.str && id != null && f && (f > 95 || f < 45) && !CAM.canvi) { const m = O.cams.map(q => [q, fovsDe(q)[0]]).filter(q => q[1] >= 50 && q[1] <= 90).sort((a, b) => Math.abs(a[1] - 71) - Math.abs(b[1] - 71))[0]; if (m && m[0].id !== id) { CAM.canvi = true; return camCanvia(m[0].id); } } }
+  else if (O && O.fov > 45 && O.fov < 95) f = O.fov;
+  CAM.lent = f || null; const c = camCal(); posaFov(c ? c.fov : f || 66); CAM.mesurat = !!c;
+}
+async function camCanvia(id) { try { const D = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && new RegExp('camera2?\\s*' + id + '\\b', 'i').test(d.label)); if (!D) return camOptica(); CAM.str.getTracks().forEach(t => t.stop()); await camVideo(D.deviceId); } catch (e) { camOptica(); } }
+const MD = {K: [], E: [], t: 0};
+function camQuiet() { const H = CAM.hist || [], u = H[H.length - 1]; if (!u || performance.now() - u.t > 200 || u.t - H[0].t < 200) return null; const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); for (const h of H) if (u.t - h.t < 280 && (d(h.f, u.f) > .0065 || d(h.r, u.r) > .0065)) return null; return u; }
+function camMida() {
+  const v = $('#camV'), {W, H} = camMarc(), c0 = camCal(); if (!W || !v.videoWidth || CAM.pan || c0 && c0.ma) return; const q = camQuiet(); if (!q) return;
+  const ang = (a, b) => Math.acos(Math.max(-1, Math.min(1, a.f[0] * b.f[0] + a.f[1] * b.f[1] + a.f[2] * b.f[2]))) * 57.2958; if (MD.K.length && ang(MD.K[MD.K.length - 1], q) < 2.5) return;
+  const k = 220 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k), cv = MD.cv = MD.cv || document.createElement('canvas'); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const x = cv.getContext('2d', {willReadFrequently: true}), z = CAM.zoom; x.setTransform(k, 0, 0, k, 0, 0); CAM.zoom = 1; camVideoA(x, W, H); CAM.zoom = z; const I = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h), S = new Float64Array((w + 1) * (h + 1));
+  for (let j = 0; j < h; j++) { let s = 0; for (let i = 0; i < w; i++) { const o = j * w + i, l = I[o * 4] * .3 + I[o * 4 + 1] * .59 + I[o * 4 + 2] * .11; g[o] = l; s += l; S[(j + 1) * (w + 1) + i + 1] = S[j * (w + 1) + i + 1] + s; } }
+  const G = new Float32Array(w * h), R = 9; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = Math.max(0, i - R), b = Math.min(w, i + R + 1), c = Math.max(0, j - R), d = Math.min(h, j + R + 1); G[j * w + i] = Math.max(-28, Math.min(28, g[j * w + i] - (S[d * (w + 1) + b] - S[c * (w + 1) + b] - S[d * (w + 1) + a] + S[c * (w + 1) + a]) / ((b - a) * (d - c)))); }
+  const N = {G, w, h, k, r: q.r, u: q.u, f: q.f}; for (const a of MD.K) { if (a.w !== w || a.h !== h) continue; const d = ang(a, N); if (d < 3.5 || d > 24) continue; const e = mideix(a, N); if (e) MD.E.push(e); }
+  MD.K.push(N); if (MD.K.length > 5) MD.K.shift(); if (MD.E.length > 15) MD.E.splice(0, MD.E.length - 15);
+  if (MD.E.length < 3) return; const E = [...MD.E].sort((a, b) => a - b), m = E[E.length >> 1], prop = E.filter(e => Math.abs(e / m - 1) < .035); if (prop.length < 3 || prop.length < E.length * .55) return;
+  const f = atg(prop.reduce((a, b) => a + b, 0) / prop.length); CAM.mesurat = true; if (Math.abs(f - CAM.fov) > .35) { posaFov(f); CAM.ult2 = null; } if (!c0 || Math.abs(c0.fov - f) > .3) camDesa({fov: +f.toFixed(2)}); pintaCamB();
+}
+// prova angles fins que la primera imatge, girada el que diu el giroscopi, cau a sobre de la segona. Només es mira el que és lluny: de l'horitzó en amunt i una mica per sota
+function mideix(a, b) {
+  const {w, h} = a, M = [b.r, b.u, b.f].map(p => [a.r, a.u, a.f].map(q => p[0] * q[0] + p[1] * q[1] + p[2] * q[2])), base = Math.max(w, h) / 2, t0 = tg(CAM.lent || 66), P = [], lim = -.14;
+  for (let j = 3; j < h - 3; j += 3) for (let i = 3; i < w - 3; i += 2) P.push(i, j);
+  const nota = t => { const F = base / t; let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0; for (let q = 0; q < P.length; q += 2) { const X = P[q] - w / 2, Y = h / 2 - P[q + 1], vz = a.r[2] * X + a.u[2] * Y + a.f[2] * F; if (vz < lim * F) continue; const z = M[2][0] * X + M[2][1] * Y + M[2][2] * F; if (z <= 0) continue; const x = F * (M[0][0] * X + M[0][1] * Y + M[0][2] * F) / z + w / 2, y = h / 2 - F * (M[1][0] * X + M[1][1] * Y + M[1][2] * F) / z; if (x < 1 || y < 1 || x > w - 2 || y > h - 2) continue;
+    const i = x | 0, j = y | 0, u = x - i, v = y - j, o = j * w + i, A = a.G[P[q + 1] * w + P[q]], B = (b.G[o] * (1 - u) + b.G[o + 1] * u) * (1 - v) + (b.G[o + w] * (1 - u) + b.G[o + w + 1] * u) * v; n++; sa += A; sb += B; saa += A * A; sbb += B * B; sab += A * B; }
+    if (n < 350) return 0; const va = saa / n - (sa / n) ** 2, vb = sbb / n - (sb / n) ** 2; return va < 4 || vb < 4 ? 0 : (sab / n - sa / n * sb / n) / Math.sqrt(va * vb); };
+  const T = [], S = []; for (let e = .62; e <= (CAM.lent ? 1.1 : 1.4); e *= 1.015) { T.push(t0 * e); S.push(nota(t0 * e)); }
+  let i = 0; S.forEach((s, j) => { if (s > S[i]) i = j; }); if (S[i] < .5 || i < 1 || i > S.length - 2) return null; const lluny = Math.max(0, ...S.filter((_, j) => Math.abs(j - i) >= 5)); if (S[i] - lluny < .06) return null;
+  const d = S[i - 1] - 2 * S[i] + S[i + 1], o = d ? .5 * (S[i - 1] - S[i + 1]) / d : 0; return T[i] * 1.015 ** o;
+}
+// el zoom amplia el que veus sense tocar res del quadrat
+function camZoom(z) { CAM.zoom = Math.max(1, Math.min(8, z)); if (CAM.zoom < 1.04) CAM.zoom = 1; $('#camV').style.transform = CAM.zoom > 1 ? `scale(${CAM.zoom})` : ''; const b = $('#camZ'); b.hidden = CAM.zoom === 1; b.textContent = `${fmtN(CAM.zoom, 1)}× ✕`; }
+$('#camZ').onclick = () => { tic(); camZoom(1); };
+
 const decl = lo => 1.2 + .27 * lo;   // declinació magnètica aproximada (2026) entre el Pirineu i els Alps, en graus
 async function obreCam(ll) {
   PN.noSat = false; CAM.op = ''; $('#camOp').hidden = true; CAM.net = ls.get('camNet', false); CAM.pend = true; $('#cam').classList.remove('net'); $('#camObre').hidden = true; CAM.max = ls.get('camKm', 80); CAM.on = true; CAM.d = null; CAM.B = null; CAM.sens = false; CAM.daz = CAM.dp = 0; CAM.err = ''; CAM.pan = !!ll; CAM.gir = false; CAM.el = ll ? .055 : .03; CAM.fovP = 38; $('#cam').hidden = false; $('#camTxt').textContent = 'Buscant on ets…'; document.body.classList.add('incomp');
-  CAM.auto = !ll; CAM.ult2 = null; CAM.ok = 0; CAM.nE = -1; CAM.fix = false; CAM.phi = 0; CAM.uiW = 0; CAM.des = performance.now(); CAM.prec = null; $('#camAj').hidden = !!ll; $('#cam').classList.toggle('pano', !!ll); pintaCamB();
+  camZoom(1); CAM.opt = null; CAM.lab = ''; CAM.canvi = false; CAM.hist = []; CAM.mesurat = false; MD.K = []; MD.E = []; camOptica(); CAM.auto = !ll; CAM.ult2 = null; CAM.ok = 0; CAM.nE = -1; CAM.fix = false; CAM.phi = 0; CAM.uiW = 0; CAM.des = performance.now(); CAM.prec = null; $('#camAj').hidden = !!ll; $('#cam').classList.toggle('pano', !!ll); pintaCamB();
   if (!ll) { camSensor(); camVideo(); } cancelAnimationFrame(CAM.raf); camLoop();   // ll: el panorama des d'un lloc triat, sense càmera
   const pos = ll ? {la: ll.lat, lo: ll.lng, al: null, acc: 0} : await new Promise(r => { const F = st.follow && st.follow.fix; if (F) return r({la: F.la, lo: F.lo, al: null, acc: F.acc}); navigator.geolocation.getCurrentPosition(p => r({la: p.coords.latitude, lo: p.coords.longitude, al: p.coords.altitude, acc: p.coords.accuracy}), () => r(null), {enableHighAccuracy: true, timeout: 15000, maximumAge: 4000}); });
   if (!CAM.on) return; if (!pos) { $('#camTxt').textContent = 'No trobo on ets. Activa la ubicació del mòbil i torna-ho a provar'; return; }
-  CAM.pos = pos; CAM.dec = null; if (RASTRE()) RASTRE().optica({lat: pos.la, lon: pos.lo, alt: pos.al || 0}).then(o => { if (o.decl != null) CAM.dec = o.decl; if (o.fov > 30 && !ls.get('camFovMa', false)) CAM.fov = o.fov; }).catch(() => {});
+  CAM.pos = pos; CAM.dec = null; if (RASTRE()) RASTRE().optica({lat: pos.la, lon: pos.lo, alt: pos.al || 0}).then(o => { if (o.decl != null) CAM.dec = o.decl; CAM.opt = o; camOptica(); }).catch(() => {});
   $('#camTxt').textContent = navigator.onLine ? 'Baixant el relleu i calculant què es veu…' : 'Calculant què es veu…';
   CAM.D = (CAM.max || 80) > 80 ? 200 : 80;
   try { await camTot(pos); CAM.pend = false; if (CAM.on && CAM.pos === pos) camPosaNet(); }
@@ -4953,14 +4997,14 @@ async function camCalc(pos, R) {
   pintaCamB();
   for (const x of R) if (typeof x[0] !== 'string' || x[0][0] !== 'v') { if (CAM.P.some(p => p.id === String(x[0]))) addPt(x); }
 }
-async function camVideo() {
-  try { const s = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false}); if (!CAM.on) return s.getTracks().forEach(t => t.stop()); CAM.str = s; const v = $('#camV'); v.srcObject = s; await v.play().catch(() => {}); $('#cam').classList.add('viu'); }
+async function camVideo(quina) {
+  try { const s = await navigator.mediaDevices.getUserMedia({video: {...(quina ? {deviceId: {exact: quina}} : {facingMode: {ideal: 'environment'}}), width: {ideal: 1920}, height: {ideal: 1080}}, audio: false}); if (!CAM.on) return s.getTracks().forEach(t => t.stop()); CAM.str = s; CAM.lab = s.getVideoTracks()[0]?.label || ''; MD.K = []; MD.E = []; camOptica(); const v = $('#camV'); v.srcObject = s; await v.play().catch(() => {}); $('#cam').classList.add('viu'); }
   catch (e) { CAM.err = e.name; if (CAM.on && e.name === 'NotAllowedError') toast('Sense permís de càmera veus el panorama dibuixat.', 7000); }
 }
 function tancaCam() { CAM.on = false; pnBuida(); PN.k = ''; clearTimeout(CAM.tK); if (PN.osm) { PN.osm = ''; ask2('osmtex', {k: ''}).catch(() => {}); } cancelAnimationFrame(CAM.raf); removeEventListener('deviceorientationabsolute', camOri); removeEventListener('deviceorientation', camOriI); clearTimeout(CAM.tS); if (CAM.natiu && RASTRE()) RASTRE().girs({on: false}).catch(() => {}); CAM.natiu = false; if (CAM.str) CAM.str.getTracks().forEach(t => t.stop()); CAM.str = null; $('#camV').srcObject = null; $('#cam').classList.remove('viu'); $('#cam').hidden = true; document.body.classList.remove('incomp'); }
 /* La orientació: al mòbil, del sensor d'Android (diu també com és de precisa la brúixola); si no respon, la del navegador */
 function camSensor() {
-  const R = RASTRE(); if (R && R.girs) { if (!CAM.esc) { CAM.esc = true; R.addListener('gir', o => { if (!CAM.on || CAM.pan) return; CAM.natiu = true; const m = o.r; if (o.p != null) CAM.prec = o.p; camEixos([m[0], m[3], m[6]], [m[1], m[4], m[7]], [-m[2], -m[5], -m[8]]); }); } R.girs({on: true}).catch(() => {}); }
+  const R = RASTRE(); if (R && R.girs) { if (!CAM.esc) { CAM.esc = true; R.addListener('gir', o => { if (!CAM.on || CAM.pan) return; CAM.natiu = true; const m = o.r; if (o.p != null) CAM.prec = o.p; camEixos([m[0], m[3], m[6]], [m[1], m[4], m[7]], [-m[2], -m[5], -m[8]], o.g); }); } R.girs({on: true}).catch(() => {}); }
   if (IOS) { const D = self.DeviceOrientationEvent, va = () => CAM.on && addEventListener('deviceorientation', camOriI); CAM.ofI = null; if (D && D.requestPermission) D.requestPermission().then(x => x === 'granted' ? va() : toast('Sense permís de moviment, els noms no es poden col·locar', 5000)).catch(() => {}); else va(); return; }
   CAM.tS = setTimeout(() => { if (CAM.on && !CAM.natiu) addEventListener('deviceorientationabsolute', camOri); }, R && R.girs ? 1200 : 0);
 }
@@ -4974,9 +5018,10 @@ function camOri(e) {
   if (e.alpha == null || CAM.natiu) return; const R = Math.PI / 180, a = e.alpha * R, b = e.beta * R, g = e.gamma * R, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
   camEixos([ca * cg - sa * sb * sg, sa * cg + ca * sb * sg, -cb * sg], [-sa * cb, ca * cb, sb], [-(ca * sg + sa * sb * cg), -(sa * sg - ca * sb * cg), -(cb * cg)]);
 }
-function camEixos(r, u, f) {
+function camEixos(r, u, f, g) {
   const R = Math.PI / 180;
   const o = (screen.orientation?.angle || 0) * R, co = Math.cos(o), so = Math.sin(o), r2 = r.map((x, i) => x * co + u[i] * so), u2 = u.map((x, i) => x * co - r[i] * so); r = r2; u = u2;
+  { const c = Math.cos(g || 0), s = Math.sin(g || 0), G = g ? v => [c * v[0] + s * v[1], c * v[1] - s * v[0], v[2]] : v => v, H = CAM.hist = CAM.hist || []; H.push({r: G(r), u: G(u), f: G(f), t: performance.now()}); while (H.length > 4 && H[H.length - 1].t - H[1].t > 340) H.shift(); }   // sense la correcció de la brúixola: per mesurar girs petits
   // es suavitza: el sensor tremola
   const q = CAM.q, k = q && CAM.sens ? .16 : 1, m = (p, n) => { const v = p.map((x, i) => x + k * (n[i] - x)), l = Math.hypot(...v) || 1; return v.map(x => x / l); }; if (q) CAM.mou = Math.hypot(...f.map((x, i) => x - q.f[i])); CAM.q = q ? {r: m(q.r, r), u: m(q.u, u), f: m(q.f, f)} : {r, u, f}; CAM.sens = true;
 }
@@ -4986,8 +5031,8 @@ function camVista() {   // cap on mira, amb la correcció feta amb el dit
   else { const a = CAM.az * R, e = CAM.el; f = [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)]; r = [Math.cos(a), -Math.sin(a), 0]; u = [-Math.sin(a) * Math.sin(e), -Math.cos(a) * Math.sin(e), Math.cos(e)]; }
   return {r, u, f, az: (Math.atan2(f[0], f[1]) / R + 360) % 360};
 }
-function camLoop() { if (!CAM.on) return; CAM.raf = requestAnimationFrame(camLoop); const t = performance.now(); if (t - (CAM.ult || 0) < 40) return; CAM.ult = t; camDibuixa(); if (CAM.auto && t - (CAM.tA || 0) > 600) { CAM.tA = t; camAjusta(); } }
-function camPr(V, W, H, dy) { const {co, si} = camMarc(), dx = -si * dy; dy *= co; const Fo = Math.max(W, H) / 2 / Math.tan(camFov() / 2 * Math.PI / 180); const pr = (az, g) => { const a = az * Math.PI / 180, v = [Math.sin(a), Math.cos(a), g], z = v[0] * V.f[0] + v[1] * V.f[1] + v[2] * V.f[2]; if (z < .15) return null; return [W / 2 + Fo * (v[0] * V.r[0] + v[1] * V.r[1] + v[2] * V.r[2]) / z + dx, H / 2 - Fo * (v[0] * V.u[0] + v[1] * V.u[1] + v[2] * V.u[2]) / z + dy]; }; pr.Fo = Fo; return pr; }
+function camLoop() { if (!CAM.on) return; CAM.raf = requestAnimationFrame(camLoop); const t = performance.now(); if (t - (CAM.ult || 0) < 40) return; CAM.ult = t; camDibuixa(); if (t - (CAM.tM || 0) > 140 && $('#cam').classList.contains('viu')) { CAM.tM = t; camMida(); } if (CAM.auto && t - (CAM.tA || 0) > 600) { CAM.tA = t; camAjusta(); } }
+function camPr(V, W, H, dy) { const {co, si} = camMarc(), dx = -si * dy; dy *= co; const Fo = Math.max(W, H) / 2 / Math.tan(camFov() / 2 * Math.PI / 180) * CAM.zoom; const pr = (az, g) => { const a = az * Math.PI / 180, v = [Math.sin(a), Math.cos(a), g], z = v[0] * V.f[0] + v[1] * V.f[1] + v[2] * V.f[2]; if (z < .15) return null; return [W / 2 + Fo * (v[0] * V.r[0] + v[1] * V.r[1] + v[2] * V.r[2]) / z + dx, H / 2 - Fo * (v[0] * V.u[0] + v[1] * V.u[1] + v[2] * V.u[2]) / z + dy]; }; pr.Fo = Fo; return pr; }
 /* OpenStreetMap a sobre del que es veu: es dibuixa el mapa de camins de l'app (també sense connexió) a cinc escales al voltant d'on ets,
    i el fil del terreny en va agafant el color de cada lloc. Primer l'escala mitjana, que ja ho cobreix gairebé tot, i es veu de seguida; després la resta.
    Sense lletres ni corbes: posades al terreny no es llegeixen i són el que més triga */
@@ -5044,8 +5089,8 @@ function pnDibuixa(V, W, H, Fo, dy, viu) {
 }
 function camDibuixa(foto) {
   const c = $('#camC'), W = c.clientWidth, H = c.clientHeight; if (!W) return; let x; if (foto) x = foto; else { const k = Math.min(2, devicePixelRatio || 1); if (c.width !== Math.round(W * k) || c.height !== Math.round(H * k)) { c.width = Math.round(W * k); c.height = Math.round(H * k); } x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, W, H); }
-  const V = camVista(); if (!foto) camGira(V); const viu = $('#cam').classList.contains('viu'), {WF, HF, F: aF} = camMarc(), ap = WF > HF, pr = camPr(V, W, H, CAM.sens ? CAM.dp : 0), Fo = pr.Fo;
-  const ma = pnDibuixa(V, W, H, Fo, CAM.sens ? CAM.dp : 0, viu); $('#cam').classList.toggle('mapa', ma && !viu);
+  const V = camVista(); if (!foto) camGira(V); const viu = $('#cam').classList.contains('viu'), {WF, HF, F: aF} = camMarc(), ap = WF > HF, pr = camPr(V, W, H, CAM.sens ? CAM.dp * CAM.zoom : 0), Fo = pr.Fo;
+  const ma = pnDibuixa(V, W, H, Fo, CAM.sens ? CAM.dp * CAM.zoom : 0, viu); $('#cam').classList.toggle('mapa', ma && !viu);
   if (foto && !$('#camG').hidden) { if (!viu) { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5f8fb4'); g.addColorStop(.6, '#c3d6e0'); x.fillStyle = g; x.fillRect(0, 0, W, H); } x.drawImage($('#camG'), 0, 0, W, H); }
   if (!viu && !ma) { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2b4a63'); g.addColorStop(.55, '#9db9c9'); g.addColorStop(1, '#d9dfdc'); x.fillStyle = g; x.fillRect(0, 0, W, H); }
   $('#camAz').textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(V.az / 45) % 8]} ${Math.round(V.az)}°`;
@@ -5072,21 +5117,23 @@ function camDibuixa(foto) {
   x.restore();
 }
 { // arrossegar corregeix la brúixola (o gira el panorama); amb dos dits, el zoom de la càmera
-  const c = $('#camC'), T = new Map(); let mou = 0, d0 = 0, f0 = 0;
-  c.addEventListener('pointerdown', e => { T.set(e.pointerId, [e.clientX, e.clientY]); mou = 0; if (T.size === 2) { const [a, b] = [...T.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); f0 = camFov(); } c.setPointerCapture(e.pointerId); });
+  const c = $('#camC'), T = new Map(); let mou = 0, d0 = 0, f0 = 0, z0 = 1;
+  c.addEventListener('pointerdown', e => { T.set(e.pointerId, [e.clientX, e.clientY]); mou = 0; if (T.size === 2) { const [a, b] = [...T.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); f0 = camFov(); z0 = CAM.zoom; } c.setPointerCapture(e.pointerId); });
   c.addEventListener('pointermove', e => { const p = T.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; T.set(e.pointerId, [e.clientX, e.clientY]); mou += Math.abs(dx) + Math.abs(dy);
-    if (T.size === 2) { const [a, b] = [...T.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); const v = Math.max(15, Math.min(90, f0 * d0 / Math.max(20, d))); if (CAM.pan) CAM.fovP = v; else { CAM.fov = v; ls.set('camFov', v); ls.set('camFovMa', true); } return; }
-    const g = camFov() / Math.max(c.clientWidth, c.clientHeight); if (CAM.sens) { const {co, si} = camMarc(); CAM.auto = false; pintaCamB(); CAM.mog = performance.now(); CAM.daz -= (dx * co + dy * si) * g; CAM.dp += dy * co - dx * si; CAM.ma = true; } else { CAM.mog = performance.now(); CAM.gir = true; CAM.az = (CAM.az - dx * g + 360) % 360; CAM.el = Math.max(-.6, Math.min(.8, CAM.el + dy * g * Math.PI / 180)); } });
+    if (T.size === 2) { const [a, b] = [...T.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (CAM.pan) CAM.fovP = Math.max(15, Math.min(90, f0 * d0 / Math.max(20, d))); else camZoom(z0 * d / Math.max(20, d0)); return; }
+    const g = 57.2958 * tg(camFov()) * 2 / Math.max(c.clientWidth, c.clientHeight) / CAM.zoom; if (CAM.sens) { const {co, si} = camMarc(); CAM.auto = false; pintaCamB(); CAM.mog = performance.now(); CAM.daz -= (dx * co + dy * si) * g / Math.max(.4, Math.hypot(CAM.q.f[0], CAM.q.f[1])); CAM.dp += (dy * co - dx * si) / CAM.zoom; CAM.ma = true; } else { CAM.mog = performance.now(); CAM.gir = true; CAM.az = (CAM.az - dx * g + 360) % 360; CAM.el = Math.max(-.6, Math.min(.8, CAM.el + dy * g * Math.PI / 180)); } });
   const fi = e => { T.delete(e.pointerId); if (CAM.ma) { CAM.ma = false; camFixa(); } if (mou < 9 && e.type === 'pointerup') { const r = c.getBoundingClientRect(), [x, y] = camMarc().F(e.clientX - r.left, e.clientY - r.top), h = CAM.hit.find(q => x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3]); if (!h && CAM.d && !CAM.pend) { tic(); camNet(!CAM.net); } if (h) { const q = h[4]; tancaCam(); if (st.pts.has(q.id)) openPeak(q.id, true); else { if (!ample()) setSheet('peek'); map.setView([q.la, q.lo], Math.max(14, map.getZoom())); toast(`${q.n} · ${fmtN(q.e)} m, a ${fmtN(q.d, 1)} km`, 5000); } } } }; c.addEventListener('pointerup', fi); c.addEventListener('pointercancel', fi);
 }
 $('#camX').onclick = tancaCam;
+document.addEventListener('visibilitychange', () => { CAM.fix = false; CAM.hist = []; MD.K = []; });   // en tornar, el giroscopi comença de nou
 
 /* Quadrar-ho sol: es redueix la imatge i es prova l'horitzó calculat desplaçat fins a 25° a cada banda i 7° amunt i avall. Guanya la posició
    on la línia cau sobre el canvi de cel a muntanya. Només es fa cas del resultat si destaca clarament i surt igual dues vegades.
    El canvi es mira pel color, no només per la claror: amb neu, la muntanya és més clara que el cel. I la part de sobre ha de ser llisa, com el cel.
    L'angle de la càmera de debò varia (el vídeo retalla): mentre no quadra, cada vegada se'n prova un de diferent. */
-const ESCALES = [1, .94, 1.06, .88, 1.12, .82, 1.2];
-function camAjusta(vista) {
+const ESCALES = [1, .95, 1.05, .9];
+function camAjusta(vista) { const z = CAM.zoom; CAM.zoom = 1; try { return camAjusta_(vista); } finally { CAM.zoom = z; } }
+function camAjusta_(vista) {
   const v = $('#camV'), d = CAM.d, {W, H, WF, HF, F} = camMarc(); if (!W || !d || !v.videoWidth || !CAM.sens || (CAM.mou || 0) > .02) return null;
   const w = WF > HF ? 360 : 216, h = Math.round(w * HF / WF), k = w / WF, cv = CAM.cv = CAM.cv || document.createElement('canvas'); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const x = cv.getContext('2d', {willReadFrequently: true}); x.setTransform(k, 0, 0, k, 0, 0); camAlDret(x); camVideoA(x, W, H); const I = x.getImageData(0, 0, w, h).data, n0 = w * h;
@@ -5103,12 +5150,12 @@ function camAjusta(vista) {
   const prova = (o, e, dc) => { const C = linia(o, e); if (C.length < w * .35) return [o, 0, 0, C]; let m = 0, md = 0; const de = dc == null ? -dpM : Math.round(dc) - 4, fi = dc == null ? dpM : Math.round(dc) + 4; for (let z = de; z <= fi; z++) { let s = 0, c = 0; for (const [a, y] of C) { const b = Math.round(y + z); if (b < q || b >= h - q) continue; s += G[b * w + a]; c++; } if (c < C.length * .6) continue; s /= C.length; if (s > m) { m = s; md = z; } } return [o, m, md, C]; };
   // columna a columna, on és de veritat el canvi més fort a prop de la línia? Si quadra, la distància és gairebé zero a tot arreu
   const fi = p => { const D = []; for (const [a, y] of p[3]) { const c0 = Math.round(y + p[2]); let g = 0, dy = 0; for (let e = -11; e <= 11; e++) { const b = c0 + e; if (b < q || b >= h - q) continue; const v = G[b * w + a] - Math.abs(e) * .15; if (v > g) { g = v; dy = b - y - p[2]; } } D.push(g > 8 ? dy : 11); } const S_ = [...D].sort((a, b) => a - b), med = S_[S_.length >> 1], A = D.map(v => Math.min(11, Math.abs(v - med))).sort((a, b) => a - b), t = Math.ceil(A.length * .85); return [A.slice(0, t).reduce((s, v) => s + v, 0) / t, med]; };
-  const quadrat = CAM.ok >= 2 && !vista, amp = quadrat ? 4 : 25, e0 = quadrat || vista ? 1 : ESCALES[CAM.nE = ((CAM.nE ?? -1) + 1) % ESCALES.length], R = [];   // un cop quadrat, només es vigila que no se'n vagi
+  const quadrat = CAM.ok >= 2 && !vista, amp = quadrat ? 4 : CAM.prec > 0 ? Math.max(12, Math.min(25, CAM.prec * 2)) : 25, e0 = quadrat || vista || CAM.mesurat ? 1 : ESCALES[CAM.nE = ((CAM.nE ?? -1) + 1) % ESCALES.length], R = [];   // un cop quadrat, només es vigila que no se'n vagi
   let res = null; try {
     for (let o = -amp; o <= amp; o += .5) R.push(prova(o, e0)); const top = Math.max(0, ...R.map(p => p[1])); if (!top) return null;
     const Q_ = R.filter(p => p[1] > top * .72).map(p => { const [e, med] = fi(p); return [p[0], p[1], p[2] + med, e]; }).sort((a, b) => a[3] - b[3]), b0 = Q_[0], altre = Math.min(12, ...Q_.filter(p => Math.abs(p[0] - b0[0]) > 2.5).map(p => p[3]));
     // s'afina al voltant: gir, i angle de la càmera
-    let B = [b0[0], b0[1], b0[2], b0[3], e0]; if (b0[3] < 4 && !vista) for (const [po, pe] of [[.5, .03], [.25, .015]]) { const c = [...B]; for (const o of [-po, 0, po]) for (const e of quadrat ? [0] : [-pe, 0, pe]) { if (!o && !e) continue; const p = prova(c[0] + o, c[4] + e, c[2]); if (!p[1]) continue; const [m, med] = fi(p); if (m < B[3] - .02 && p[1] > top * .7) B = [c[0] + o, p[1], p[2] + med, m, c[4] + e]; } }
+    let B = [b0[0], b0[1], b0[2], b0[3], e0]; if (b0[3] < 4 && !vista) for (const [po, pe] of [[.5, .03], [.25, .015]]) { const c = [...B]; for (const o of [-po, 0, po]) for (const e of quadrat || CAM.mesurat ? [0] : [-pe, 0, pe]) { if (!o && !e) continue; const p = prova(c[0] + o, c[4] + e, c[2]); if (!p[1]) continue; const [m, med] = fi(p); if (m < B[3] - .02 && p[1] > top * .7) B = [c[0] + o, p[1], p[2] + med, m, c[4] + e]; } }
     const fw = [...linia(B[0], B[4])].map(c => c[1]), pla = fw.length ? Math.max(...fw) - Math.min(...fw) : 0;   // un horitzó pla no diu cap on mires
     res = {o: B[0], dp: B[2] / k, s: B[1], lluny: altre, mit: B[3], esc: B[4], pla, clar: B[1] > 7 && B[3] < 2 && Math.abs(B[0]) < 25 && (quadrat || (pla > h * .025 && altre > B[3] * 1.5 + .1 && altre > 1))};
   } finally { CAM.daz = daz0; CAM.fov = fov0; }
@@ -5116,7 +5163,7 @@ function camAjusta(vista) {
   if (!res.clar) { const a = CAM.ok; CAM.ok = Math.max(0, CAM.ok - .25); if (CAM.nE === ESCALES.length - 1) CAM.ult2 = null; if (!CAM.ok && (a || performance.now() - CAM.des > 6000)) pintaCamB(); return res; }
   const abs = daz0 + res.o, u = CAM.ult2; CAM.ult2 = [abs, res.dp, res.esc]; if (!quadrat) CAM.nE--;   // el mateix angle, un altre cop, per confirmar-ho
   if (!u || Math.abs(u[0] - abs) > 1.2 || Math.abs(u[1] - res.dp) > Math.max(W, H) * .02 || Math.abs(u[2] - res.esc) > .05) return res;
-  const f = CAM.ok ? .5 : 1; CAM.daz += f * (abs - CAM.daz); CAM.dp += f * (res.dp - CAM.dp); if (Math.abs(res.esc - 1) > .01) { CAM.fov = 2 * Math.atan(tan / res.esc) * 180 / Math.PI; ls.set('camFov', CAM.fov); ls.set('camFovMa', true); CAM.nE = -1; CAM.ult2 = null; }
+  const f = CAM.ok ? .5 : 1; CAM.daz += f * (abs - CAM.daz); CAM.dp += f * (res.dp - CAM.dp); if (Math.abs(res.esc - 1) > .01) { CAM.fov = 2 * Math.atan(tan / res.esc) * 180 / Math.PI; CAM.nE = -1; CAM.ult2 = null; }
   CAM.ok = Math.min(3, CAM.ok + 1); camFixa(); pintaCamB(); return res;
 }
 // un cop quadrat (sol o a mà), es deixa de fer cas de la brúixola: el gir el porta el giroscopi, que no es desvia amb el metall
@@ -5134,23 +5181,24 @@ function camMarc() {
 // posa el llapis perquè el que es dibuixi amb coordenades de pantalla quedi dret
 function camAlDret(x) { const {W, H, WF, HF} = camMarc(); x.translate(WF / 2, HF / 2); x.rotate(-(CAM.phi || 0) * Math.PI / 180); x.translate(-W / 2, -H / 2); }
 // la part del vídeo que es veu (la imatge omple la pantalla i en sobra pels costats)
-function camVideoA(x, w, h) { const v = $('#camV'), e = Math.max(w / v.videoWidth, h / v.videoHeight), a = w / e, b = h / e; x.drawImage(v, (v.videoWidth - a) / 2, (v.videoHeight - b) / 2, a, b, 0, 0, w, h); }
+function camVideoA(x, w, h) { const v = $('#camV'), e = Math.max(w / v.videoWidth, h / v.videoHeight) * CAM.zoom, a = w / e, b = h / e; x.drawImage(v, (v.videoWidth - a) / 2, (v.videoHeight - b) / 2, a, b, 0, 0, w, h); }
 function pintaCamB() {
   if (CAM.d) { const M = CAM.max || 80, n = CAM.d.vis.filter(v => v[3] <= M).length; $('#camTxt').textContent = CAM.d.vis.length ? `${fmtN(n)} ${n === 1 ? 'cim' : 'cims'} a la vista · ets a ${fmtN(CAM.d.ull)} m` : 'Des d\'aquí no es veu cap cim'; }
-  const viu = !CAM.pan; $('#camMa').innerHTML = PN.cua ? '<i class="rod"></i>' + PNN[camMapa()] : PNN[camMapa()]; $('#camMa').classList.toggle('on', !!camMapa()); $('#camKm').textContent = `${CAM.max || 80} km`; $('#camMa').setAttribute('aria-expanded', CAM.op === 'ma'); $('#camKm').setAttribute('aria-expanded', CAM.op === 'km'); $$('#camOp [data-cm]').forEach(b => b.classList.toggle('on', b.dataset.cm === camMapa())); { const b = $('#camOp b'); if (b) b.textContent = `${CAM.max || 80} km`; } $('#camKm').setAttribute('aria-label', `Cims fins a ${CAM.max || 80} km`); $('#camAuto').hidden = !viu; $('#camAuto').classList.toggle('on', !!CAM.auto); $('#camAuto').textContent = CAM.auto ? (CAM.ok ? 'Quadrat ✓' : 'Quadrant…') : 'Quadra';
-  $('#camAj').textContent = CAM.prec > 25 && !CAM.ok ? 'La brúixola va molt desviada: mou el mòbil fent un 8' : CAM.auto && !CAM.ok && performance.now() - CAM.des < 6000 ? 'Aguanta el mòbil quiet, apuntant a les muntanyes' : CAM.auto && CAM.ok ? 'L\'horitzó quadra amb la imatge' : CAM.auto ? 'No ho puc quadrar sol des d\'aquí: arrossega la línia fins a les muntanyes' : 'Si la línia no quadra, arrossega-la fins a les muntanyes';
+  const viu = !CAM.pan; $('#camMa').innerHTML = PN.cua ? '<i class="rod"></i>' + PNN[camMapa()] : PNN[camMapa()]; $('#camMa').classList.toggle('on', !!camMapa()); $('#camKm').textContent = `${CAM.max || 80} km`; $('#camMa').setAttribute('aria-expanded', CAM.op === 'ma'); $('#camKm').setAttribute('aria-expanded', CAM.op === 'km'); $('#camMi').setAttribute('aria-expanded', CAM.op === 'mi'); $('#camMi').hidden = CAM.pan || !!(CAM.auto && CAM.ok) && CAM.op !== 'mi'; $$('#camOp [data-cm]').forEach(b => b.classList.toggle('on', b.dataset.cm === camMapa())); { const b = $('#camOp b'); if (b && CAM.op === 'km') b.textContent = `${CAM.max || 80} km`; } $('#camKm').setAttribute('aria-label', `Cims fins a ${CAM.max || 80} km`); $('#camAuto').hidden = !viu; $('#camAuto').classList.toggle('on', !!CAM.auto); $('#camAuto').textContent = CAM.auto ? (CAM.ok ? 'Quadrat ✓' : 'Quadrant…') : 'Quadra';
+  $('#camAj').textContent = CAM.prec > 25 && !CAM.ok ? 'La brúixola va molt desviada: mou el mòbil fent un 8' : CAM.auto && !CAM.ok && performance.now() - CAM.des < 6000 ? 'Aguanta el mòbil quiet, apuntant a les muntanyes' : !CAM.mesurat && !CAM.ok && viu ? 'Gira\'t a poc a poc i para: l\'app mesura la càmera' : CAM.auto && CAM.ok ? 'L\'horitzó quadra amb la imatge' : CAM.auto ? 'No ho puc quadrar sol des d\'aquí: arrossega la línia fins a les muntanyes' : 'Si no quadra, arrossega la línia';
 }
 // el mapa a sobre i fins on es busquen cims: cada botó obre les seves opcions, i l'altre cop les tanca
 const KMS = [2, 5, 10, 15, 20, 30, 40, 60, 80, 100, 130, 160, 200];
 function camOpcio(k) { CAM.op = CAM.op === k ? '' : k; tic(); const e = $('#camOp'); e.hidden = !CAM.op;
-  e.innerHTML = CAM.op === 'ma' ? `<div class="seg2">${[['', 'Sense'], ['sat', 'Satèl·lit'], ['osm', 'OSM'], ['topo', 'Relleu']].map(([v, n]) => `<button type="button" data-cm="${v}">${n}</button>`).join('')}</div>` : CAM.op ? `<input type="range" min="0" max="${KMS.length - 1}" step="1" value="${Math.max(0, KMS.indexOf(CAM.max || 80))}" aria-label="Fins a quina distància"><b></b>` : ''; pintaCamB(); }
+  e.innerHTML = CAM.op === 'ma' ? `<div class="seg2">${[['', 'Sense'], ['sat', 'Satèl·lit'], ['osm', 'OSM'], ['topo', 'Relleu']].map(([v, n]) => `<button type="button" data-cm="${v}">${n}</button>`).join('')}</div>` : CAM.op === 'mi' ? `<input type="range" data-mi min="-35" max="35" step="1" value="${Math.round(((tg(CAM.lent || 66) / tg(CAM.fov)) - 1) * 100)}" aria-label="Mida de la línia"><button type="button" data-miau>Automàtica</button>` : CAM.op ? `<input type="range" min="0" max="${KMS.length - 1}" step="1" value="${Math.max(0, KMS.indexOf(CAM.max || 80))}" aria-label="Fins a quina distància"><b></b>` : ''; pintaCamB(); }
 // sense panell: només les muntanyes i els noms. Es recorda per a la propera vegada, però fins que no està tot a punt es veu què fa
 function camNet(on) { CAM.net = on; ls.set('camNet', on); camPosaNet(); }
 function camPosaNet() { const on = !!CAM.net && !!CAM.d && !CAM.pend; $('#cam').classList.toggle('net', on); $('#camObre').hidden = !on; if (on && CAM.op) camOpcio(CAM.op); }
 $('#camNet').onclick = () => { tic(); camNet(true); }; $('#camObre').onclick = () => { tic(); camNet(false); };
 $('#camMa').onclick = () => camOpcio('ma'); $('#camKm').onclick = () => camOpcio('km');
-$('#camOp').onclick = e => { const b = e.target.closest('[data-cm]'); if (!b) return; ls.set(CAM.pan ? 'camMaP' : 'camMaC', b.dataset.cm); PN.noSat = false; tic(); pintaCamB(); };
-$('#camOp').oninput = e => { CAM.max = KMS[+e.target.value]; ls.set('camKm', CAM.max); tic(); pintaCamB(); clearTimeout(CAM.tK); if (CAM.max > (CAM.D || 80)) CAM.tK = setTimeout(() => camLluny(), 350); };
+$('#camMi').onclick = () => camOpcio('mi');
+$('#camOp').onclick = e => { if (e.target.closest('[data-miau]')) { camDesa(null); MD.K = []; MD.E = []; camOptica(); tic(); camOpcio('mi'); return toast('Gira\'t a poc a poc i para: l\'app mesura la càmera', 4500); } const b = e.target.closest('[data-cm]'); if (!b) return; ls.set(CAM.pan ? 'camMaP' : 'camMaC', b.dataset.cm); PN.noSat = false; tic(); pintaCamB(); };
+$('#camOp').oninput = e => { if (e.target.dataset.mi != null) { const f = atg(tg(CAM.lent || 66) / (1 + e.target.value / 100)); posaFov(f); camDesa({fov: f, ma: 1}); CAM.auto = false; CAM.mesurat = true; return pintaCamB(); } CAM.max = KMS[+e.target.value]; ls.set('camKm', CAM.max); tic(); pintaCamB(); clearTimeout(CAM.tK); if (CAM.max > (CAM.D || 80)) CAM.tK = setTimeout(() => camLluny(), 350); };
 // més enllà de 80 km cal més relleu i més cims: només es calcula si ho demanes
 async function camLluny() { const pos = CAM.pos; if (!CAM.on || !pos || CAM.D === 200) return; CAM.D = 200; $('#camTxt').textContent = 'Mirant més lluny…'; try { await camTot(pos); } catch (e) { CAM.D = 80; pintaCamB(); toast('No s\'ha pogut mirar més lluny', 3000); } }
 $('#camAuto').onclick = () => { CAM.auto = !CAM.auto; CAM.ok = 0; CAM.ult2 = null; CAM.nE = -1; CAM.des = performance.now(); pintaCamB(); };

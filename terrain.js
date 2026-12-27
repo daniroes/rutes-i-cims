@@ -453,6 +453,7 @@ self.onmessage = async e => {
     switch (type) {
       case 'slope': r = e.data.kind === 'risk' ? await riskTile(e.data.z, e.data.x, e.data.y) : await slopeTile(e.data.z, e.data.x, e.data.y, e.data.kind); tr = [r]; break;
       case 'avdata': setAv(e.data.d); r = true; break;
+      case 'dific': r = await dificultat(e.data.lat, e.data.lon, e.data.brk); break;
       case 'cami': r = await camiLocal(e.data.a, e.data.b, e.data.prof); break;
       case 'voltes': r = await voltes(e.data.a, e.data.km, e.data.prof, e.data.cc); break;
       case 'tros': r = await PK.tros(e.data.k, e.data.z, e.data.x, e.data.y); if (r) tr = [r]; break;
