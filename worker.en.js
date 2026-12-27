@@ -27,7 +27,7 @@ let grid = null;              // graella de segments
 let auto = new Map();         // id del punt -> {b: bits (1 bici, 2 peu), date, tid}
 let near = null, ready = null, initDone;
 const initP = new Promise(r => initDone = r);   // els missatges que arriben abans de l'init esperen que les dades estiguin carregades
-const META = ['id', 'name', 'date', 'time', 'mode', 'modeSet', 'src', 'lowres', 'dist', 'gain', 'maxEle', 'strava', 'kind', 'mt', 'et', 'app', 'unides'];
+const META = ['id', 'name', 'date', 'time', 'mode', 'modeSet', 'src', 'lowres', 'dist', 'gain', 'maxEle', 'strava', 'kind', 'mt', 'et', 'app', 'unides', 'corr'];
 const BIT = {bici: 1, peu: 2, esqui: 4};
 const meta = d => { const o = {}; for (const k of META) if (d[k] !== undefined) o[k] = d[k]; return o; };
 
@@ -546,7 +546,8 @@ async function parsePlans(files) {
       }
       const txt = d.name + ' ' + (d.kind || '');
       const mode = /cycl|bik|ride|bici|v[ée]lo|gravel|mtb|btt|ciclis/i.test(txt) ? 'bici' : RIC.modeOf(txt) === 'esqui' ? 'esqui' : 'peu';
-      out.push({name: d.name, poly: d.poly, dist: d.dist, gain: d.gain, hasEle: !!d.ele, mode, wpts});
+      const sub = mode === 'peu' && (/run|trail|corr/i.test(d.kind || '') || /\btrail\b|\bcursa\b/i.test(d.name || '')) ? 'corre' : mode === 'peu' && RIC.modeOf(txt) === 'pistes' ? 'pistes' : '';
+      out.push({name: d.name, poly: d.poly, dist: d.dist, gain: d.gain, hasEle: !!d.ele, mode: sub === 'pistes' ? 'esqui' : mode, sub, wpts});
     } catch (err) { out.push({bad: f.name}); }
   }
   return out;
@@ -707,7 +708,7 @@ self.onmessage = async e => {
       case 'parsePlan': r = await parsePlans(e.data.files); break;
       case 'setmode': {
         const d = await tx('tracks', 'readonly', s => s.get(e.data.tid)); if (!d) { r = false; break; }
-        d.mode = e.data.mode; d.modeSet = true; await dbPut([d]); await bump();
+        d.mode = e.data.mode === 'corre' ? 'peu' : e.data.mode; if (d.mode === 'peu') d.corr = e.data.mode === 'corre' ? 1 : 0; else delete d.corr; d.modeSet = true; await dbPut([d]); await bump();
         prepare(d); post('tracks', {meta: [meta(d)], add: []}); detectFull(); await sendAuto(); r = true; break;
       }
       case 'gpxact': { const d = await tx('tracks', 'readonly', s => s.get(e.data.tid)), t = T.get(e.data.tid); if (!t) throw new Error('can\'t find the activity'); r = gpxDe(t, d ? d.name : 'Activity', '', []); break; }

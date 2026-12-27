@@ -92,7 +92,7 @@ const FOOT = /hik|walk|run|trek|senderis|camin|correr|cursa|excursi|alpin|mounta
 // esquí de muntanya va a part; l'esquí de pistes es guarda però no compta per als cims
 const SKIMO = /backcountry|ski ?tour|skimo|splitboard|telemark|randonn[ée]e? ?(?:à|a)? ?ski|esqu[ií] de (?:muntanya|monta[ñn]a|trav[eé]s[ií]a|trave?ssa)|ski de rando|ski alpinis|esqu[ií] alpinism/i;
 const SWIM = /swim|nata(?:ci[óo]|ción)|nedar|nage|piscina|aguas abiertas|open ?water/i;
-const PISTES = /alpine ?ski|ski alpin|esqu[ií] alpin|esqu[ií] de pist|snowboard|downhill ski|resort/i;
+const PISTES = /alpine[ _]?ski|ski alpin|esqu[ií] alpin|esqu[ií] de pist|snowboard|downhill ski|resort/i;
 /* Molts rellotges no tenen «esquí de muntanya» i es grava com a esquí de fons. En 20 sortides reals gravades així la pujada anava
    de 32 a 179 m per km; en una pista de fons és molt menys. A partir de 28 m per km es compta com a esquí de muntanya. */
 const FONS = /nordic ?ski|cross.?country.?ski|xc ?ski|esqu[ií] de fons|esqu[ií] n[oò]rdi/i;

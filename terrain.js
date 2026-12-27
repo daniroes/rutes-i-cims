@@ -86,7 +86,7 @@ function demTile(P, x, y) {
   })();
   ent.p.catch(() => { if (dem.get(k) === ent) dem.delete(k); });
   dem.set(k, ent);
-  while (dem.size > 26) dem.delete(dem.keys().next().value);
+  while (dem.size > ((self.navigator?.deviceMemory || 0) >= 6 ? 40 : 26)) dem.delete(dem.keys().next().value);
   return ent.p;
 }
 // valor interpolat d'un dels tres camps en un punt
