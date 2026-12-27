@@ -71,22 +71,22 @@ function demTile(P, x, y) {
   ent.p = (async () => {
     const {el, fi} = await heights(P, x, y); if (!fi) ent.vell = Date.now();
     // pendent (graus) i orientació (cap on mira el vessant, 0 = nord) amb diferències centrades
-    const n = T5, sl = new Float32Array(n * n), as = new Float32Array(n * n);
+    const n = T5, sl = new Float32Array(n * n), G = 1 / rad;
     for (let j = 0; j < n; j++) {
       const m = 40075016.686 * Math.cos(tileLat(y + (j + .5) / n, P - 1) * rad) / (256 * 2 ** P);
       const j0 = j ? j - 1 : 0, j1 = j < n - 1 ? j + 1 : n - 1;
       for (let i = 0; i < n; i++) {
         const i0 = i ? i - 1 : 0, i1 = i < n - 1 ? i + 1 : n - 1;
         const gx = (el[j * n + i1] - el[j * n + i0]) / ((i1 - i0) * m), gy = (el[j1 * n + i] - el[j0 * n + i]) / ((j1 - j0) * m);
-        sl[j * n + i] = Math.atan(Math.hypot(gx, gy)) / rad;
-        as[j * n + i] = (Math.atan2(-gx, gy) / rad + 360) % 360;
+        sl[j * n + i] = Math.atan(Math.sqrt(gx * gx + gy * gy)) * G;
       }
     }
-    return {el, sl, as, fi};
+    // l'orientació només es calcula si algú la demana: per al pendent no cal
+    let as = null; return {el, sl, fi, get as() { if (as) return as; as = new Float32Array(n * n); for (let j = 0; j < n; j++) { const j0 = j ? j - 1 : 0, j1 = j < n - 1 ? j + 1 : n - 1; for (let i = 0; i < n; i++) { const i0 = i ? i - 1 : 0, i1 = i < n - 1 ? i + 1 : n - 1; as[j * n + i] = (Math.atan2(-(el[j * n + i1] - el[j * n + i0]) / (i1 - i0), (el[j1 * n + i] - el[j0 * n + i]) / (j1 - j0)) * G + 360) % 360; } } return as; }};
   })();
   ent.p.catch(() => { if (dem.get(k) === ent) dem.delete(k); });
   dem.set(k, ent);
-  while (dem.size > 20) dem.delete(dem.keys().next().value);
+  while (dem.size > 26) dem.delete(dem.keys().next().value);
   return ent.p;
 }
 // valor interpolat d'un dels tres camps en un punt
@@ -121,7 +121,7 @@ async function elevations(pts) {
 
 /* ---------- capes de pendent i d'orientació ---------- */
 // colors habituals de les capes de pendent per a esquí de muntanya
-const SLOPE = [[27, [245, 225, 74, 200]], [30, [255, 160, 30, 215]], [35, [255, 59, 48, 225]], [40, [192, 58, 217, 230]], [45, [74, 74, 232, 235]]];
+const SLOPE = [[27, [245, 225, 74, 200]], [30, [255, 160, 30, 215]], [35, [255, 59, 48, 225]], [40, [192, 58, 217, 230]], [45, [74, 74, 232, 235]], [50, [31, 31, 143, 240]]];
 const ASPECT = [[76, 110, 245], [21, 170, 191], [64, 192, 87], [250, 176, 5], [253, 126, 20], [250, 82, 82], [190, 75, 219], [121, 80, 242]];
 async function slopeTile(z, x, y, kind) {
   const img = new ImageData(256, 256), px = img.data, U = await under(z, x, y), s = U.s;
