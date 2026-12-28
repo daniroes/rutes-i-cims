@@ -1137,3 +1137,5 @@ body.following:not(.fpoc) #fProx{height:calc(34px*(1 - var(--k,0)));margin-top:c
 .fco .btn[data-nvmapa]{display:flex;align-items:center;justify-content:center;gap:8px}.fco .btn[data-nvmapa] svg{width:20px;height:20px;flex:none}
 #mLleg .l_neu span:last-child{color:var(--ink)!important}
 .nvl span.rat{margin:0}
+
+.cxl{white-space:nowrap}.cxl svg{width:15px;height:15px;vertical-align:-2.5px;margin-right:3px}
