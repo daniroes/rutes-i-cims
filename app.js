@@ -2286,7 +2286,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 95;
+const VERSIO = 96;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -2487,15 +2487,33 @@ function renderCarp(l) {
 const ORD = {meu: 'El meu ordre', prop: 'Més a prop', curta: 'Menys hores', up: 'Menys desnivell', perill: 'Menys perill', vent: 'Menys vent'};
 const RX = {m: null, on: false, mal: false}, rxDia = () => { const k = st.wxK ?? (AV.date === avDia(1) || new Date().getHours() >= 18 ? 1 : 0); return k; };
 const cimR = p => { let b = p.polys && CP.LL.get(p.polys), c = b && b.cim; if (!c) { cpLin(p); for (const s of p.polys || []) for (const q of RIC.decode3(s)) if (!c || (q[2] || 0) > (c[2] || 0)) c = q; if (p.polys) CP.LL.get(p.polys).cim = c; } return c; };
+const rxOn = p => { const c = cimR(p); return c ? c[0].toFixed(3) + ',' + c[1].toFixed(3) : ''; };   // si edites la ruta i canvia el punt més alt, es torna a demanar
 const rxDe = p => { const x = RX.m && RX.m[p.id]; return x && x.L.find(q => q.d === avDia(rxDia())); };
 async function rxBaixa(R) {
-  if (!RX.m) RX.m = await DB.get('wxr').catch(() => null) || {}; const F = R.filter(p => !(RX.m[p.id] && Date.now() - RX.m[p.id].t < 3 * 36e5) && cimR(p)).slice(0, 40); if (!F.length || RX.on || !navigator.onLine) return; RX.on = true; RX.mal = false;
+  if (!RX.m) RX.m = await DB.get('wxr').catch(() => null) || {}; const F = R.filter(p => { const x = RX.m[p.id]; return cimR(p) && !(x && Date.now() - x.t < 3 * 36e5 && x.k === rxOn(p)); }).slice(0, 40); if (!F.length || RX.on || !navigator.onLine) return; RX.on = true; RX.mal = false;
   try {
     const C = F.map(cimR), r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${C.map(c => c[0].toFixed(4))}&longitude=${C.map(c => c[1].toFixed(4))}&elevation=${C.map(c => c[2] ? Math.round(c[2]) : 'nan')}&hourly=temperature_2m,precipitation,precipitation_probability,wind_speed_10m${NIV.map(n => `,wind_speed_${n[0]}hPa`).join('')}&forecast_days=4&timezone=auto`); if (!r.ok) throw new Error(r.status);
-    let j = await r.json(); if (!Array.isArray(j)) j = [j]; j.forEach((x, i) => { const L = tempsDies(x.hourly || {}, C[i][2]); if (L.length) RX.m[F[i].id] = {t: Date.now(), L}; }); for (const k of Object.keys(RX.m)) if (Date.now() - RX.m[k].t > 2 * 864e5) delete RX.m[k]; DB.set('wxr', RX.m).catch(() => {});
-  } catch (e) { RX.mal = true; } finally { RX.on = false; } invalidate('perfer');
+    let j = await r.json(); if (!Array.isArray(j)) j = [j]; j.forEach((x, i) => { const L = tempsDies(x.hourly || {}, C[i][2], true); if (L.length) RX.m[F[i].id] = {t: Date.now(), L, k: rxOn(F[i])}; }); for (const k of Object.keys(RX.m)) if (Date.now() - RX.m[k].t > 2 * 864e5) delete RX.m[k]; DB.set('wxr', RX.m).catch(() => {});
+  } catch (e) { RX.mal = true; } finally { RX.on = false; } const pl = st.plan && planById(st.plan), b = pl && $('#terrBox'); if (!b) return invalidate('perfer'); st.dirty.perfer = true; b.innerHTML = terrainHtml(pl); if (!RX.mal && !(RX.m[pl.id] && RX.m[pl.id].k === rxOn(pl))) rxBaixa([pl]);
 }
 const rxTxt = p => { const x = rxDe(p); if (!x) return ''; const n = v => fmtN(Math.round(v)).replace('-', '−'), g = (ic, t, c = '') => `<span class="${c}">${ic}${t}</span>`, a = Math.round(x.a), b = Math.round(x.b), plou = x.mm >= .1; return `<div class="rx">${g(UI.termo, a === b ? n(a) + '°' : `${n(a)} a ${n(b)}°`)}${x.v == null ? '' : g(UI.vent, fmtN(x.v) + ' km/h', x.v >= 60 ? 'fort' : '')}${x.p > 0 || plou ? g(plou && x.neu > x.mm / 2 ? UI.neu : UI.gota, [x.p != null ? fmtN(x.p) + ' %' : '', plou ? quantCau(x).replace('<', '&lt;') : ''].filter(Boolean).join(' · ')) : ''}</div>`; };   // la probabilitat, sempre que n'hi hagi; els mm, si n'han de caure
+/* El temps dins de la fitxa: a la fila, el resum del dia (el mateix que a la llista); en obrir-la, tres dies i, del que toquis, cada dues hores. */
+const rxNom = d => d === avDia(0) ? 'Avui' : d === avDia(1) ? 'Demà' : DW.format(new Date(d + 'T12:00')).replace(/^./, c => c.toUpperCase()), rxN = v => fmtN(Math.round(v)).replace('-', '−'), rxT = x => Math.round(x.a) === Math.round(x.b) ? rxN(x.a) + '°' : `${rxN(x.a)} a ${rxN(x.b)}°`;
+const rxTres = p => { const x = RX.m && RX.m[p.id], des = avDia(new Date().getHours() >= 18 ? 1 : 0); return x && x.k === rxOn(p) ? x.L.filter(q => q.d >= des).slice(0, 3) : []; };
+const rxTria = L => L.find(x => x.d === st.plD) || L.find(x => x.d === avDia(rxDia())) || L[0];
+const rxNo = () => !navigator.onLine ? 'Sense connexió: no tinc el temps d\'aquí' : RX.mal ? 'Ara no es pot consultar el temps' : 'Mirant el temps…';
+function rxResum(p) { const L = rxTres(p); if (!L.length) return rxNo(); const x = rxTria(L); return `${rxNom(x.d)}: ${[rxT(x), x.v == null ? '' : `<span class="${x.v >= 60 ? 'falta' : ''}">${fmtN(x.v)} km/h</span>`, x.p > 0 ? fmtN(x.p) + ' %' : '', x.mm >= .1 ? quantCau(x).replace('<', '&lt;') : ''].filter(Boolean).join(' · ')}`; }
+function rxDetall(p) {
+  const L = rxTres(p), c = cimR(p); if (!L.length) return `<p class="hint">${rxNo()}</p>`; const s = rxTria(L), h = (Date.now() - RX.m[p.id].t) / 36e5;
+  const f = (ic, g) => `<span class="twi">${ic}</span>${L.map(x => `<span>${g(x)}</span>`).join('')}`;
+  let H = ''; if (s.h) {
+    // trams de dues hores: temperatura en començar, vent i probabilitat més alts, i el que cau
+    const T = [6, 8, 10, 12, 14, 16, 18].map(a => { const q = s.h.filter(x => x[0] >= a && x[0] <= a + 2), i = q.find(x => x[0] === a); if (!i) return null; const mx = k => q.reduce((m, x) => x[k] == null ? m : Math.max(m ?? 0, x[k]), null), cau = q.filter(x => x[0] > a), neu = i[1] != null && i[1] <= 1, mm = cau.reduce((m, x) => m + x[4], 0); return {a, t: i[1], v: mx(2), p: cau.reduce((m, x) => x[3] == null ? m : Math.max(m ?? 0, x[3]), null), pl: neu ? 0 : mm, ne: neu ? mm * .7 : 0}; }).filter(Boolean);
+    const g = (ic, k, tx, cl) => `<span class="twi">${ic}</span>${T.map(x => `<span${cl && cl(x) ? ' class="fort"' : ''}>${x[k] == null ? '–' : tx(x[k])}</span>`).join('')}`, cu = v => v < .1 ? '·' : v < .95 ? fmtN(v, 1) : fmtN(Math.round(v));
+    H = `<div class="twh" style="--n:${T.length}"><i></i>${T.map(x => `<b>${x.a} h</b>`).join('')}${g(UI.termo, 't', v => rxN(v) + '°')}${g(UI.vent, 'v', v => fmtN(v), x => x.v >= 60)}${g(UI.gota, 'p', v => fmtN(v))}${T.some(x => x.pl >= .1) ? g(UI.mm, 'pl', cu) : ''}${T.some(x => x.ne >= .1) ? g(UI.neu, 'ne', cu) : ''}</div><p class="hint">Vent en km/h, probabilitat en %${T.some(x => x.pl >= .1) ? ', pluja en mm' : ''}${T.some(x => x.ne >= .1) ? ', neu en cm' : ''}.</p>`;
+  }
+  return `<p><b>Punt més alt${c[2] ? ` · ${fmtN(Math.round(c[2]))} m` : ''}</b></p><div class="twg twd" style="--n:${L.length}"><i></i>${L.map(x => `<button type="button" data-rxh="${x.d}" class="${x === s ? 'on' : ''}" aria-pressed="${x === s}">${rxNom(x.d)}</button>`).join('')}${f(UI.termo, rxT)}${f(UI.vent, x => x.v == null ? '–' : `<em class="${x.v >= 60 ? 'fort' : ''}">${fmtN(x.v)}</em> km/h`)}${f(UI.gota, x => x.p == null ? '–' : fmtN(x.p) + ' %')}${L.some(x => x.mm >= .1) ? f(UI.mm, x => x.mm >= .1 ? `${quantCau(x).replace('<', '&lt;')}${x.neu > x.mm / 2 ? UI.neu : ''}` : '–') : ''}</div>${H}${h > 6 ? `<small class="twv">Previsió de fa ${fmtN(h)} h</small>` : ''}`;
+}
 const onSocA = () => LLOC.p || (ls.get('ultLloc', null) || []).slice(0, 2);
 function ordenaI(I, o) {
   if (o === 'meu') return I; const J = onSocA(), v = x => { if (x.t !== 'pl') return 1e9; const p = x.o, a = planAval(p), w = rxDe(p), i = cpLin(p)[0]; return o === 'prop' ? J.length === 2 && i ? hav(J[0], J[1], i[0][0], i[0][1]) : 1e8 : o === 'curta' ? hoursFor(p.km, p.up || 0, menaDe(p)) : o === 'up' ? p.up || 0 : o === 'perill' ? a && a.v > 0 && rxDia() < 2 ? a.v : 9 : w && w.v != null ? w.v : 1e6; };
@@ -2678,7 +2696,7 @@ function renderPlan(pl) {
     ${pc ? `<div class="prgr"><div class="tr"><i style="width:${pc}%"></i></div><span>${pc} % fet</span></div>` : ''}
     <div class="segar"><button class="btn block gros${fol ? '' : ' primary'}" type="button" data-follow>${UI.nav}${fol ? 'Acaba' : '<em>Segueix<span> la ruta</span></em>'}</button><button class="arr act" type="button" data-mact aria-haspopup="listbox" aria-label="Activitat: ${MENA[menaDe(pl)].n}">${ICON[menaDe(pl)]}<b>${MENA[menaDe(pl)].c || MENA[menaDe(pl)].n}${UI.avall}</b></button>${pl.polys && pl.polys.length ? `<button class="arr" type="button" aria-label="Com arribar-hi" data-parriba>${UI.cotxe}<b>Arribar-hi</b></button>` : ''}</div>
     <div class="acc">${B('data-pprof', UI.perfil, 'Perfil', prof.trek === 'plan:' + pl.id && !$('#prof').hidden)}${B('data-ptria', UI.carpeta, nL.length ? esc(nL[0].nom) : 'Carpeta', nL.length)}${B('data-penvia', UI.gpx, 'Envia')}${B('data-pedit', UI.llapis, 'Edita')}</div>
-    <div class="grp"><div class="fob${obert('mapa') ? ' ob' : ''}">${offTop(pl)}<div class="fco" id="offBox"${obert('mapa') ? '' : ' hidden'}>${offlineHtml(pl)}</div></div><div id="terrBox"></div></div>
+    <div class="grp gpl"><div class="fob${obert('mapa') ? ' ob' : ''}">${offTop(pl)}<div class="fco" id="offBox"${obert('mapa') ? '' : ' hidden'}>${offlineHtml(pl)}</div></div><div id="terrBox"></div></div>
     <div class="row2 fi2">${pl.fet ? `<button type="button" class="btn" data-pnofeta="${esc(pl.id)}">Torna-la a «Per fer»</button>` : `<button class="btn" type="button" data-pfeta="${esc(pl.id)}">✓ Ja l'he feta</button>`}<button class="btn perill" type="button" data-pdel>Esborra</button></div>
     <p class="hint">${[pl.fet ? 'Feta: la vas treure de «Per fer» el ' + fmtDate(pl.fet) : 'Afegida el ' + fmtDate(pl.at), esc(pl.src || ''), pc && st.tracks.length ? 'La part verda del mapa és la que ja has fet' : ''].filter(Boolean).join(' · ')}</p>`;
   fillTerrain(pl);
@@ -2769,6 +2787,7 @@ $('#p-perfer').addEventListener('click', async e => {
   if (q('[data-ptria]')) return triaCarpeta({ara: (carps().find(l => l.carp && ulHas(l, 'pl', pl.id)) || {}).id, fet: l => { posaCarpeta([pl.id], l); renderPlans(); }});
   const cx = q('[data-crux]'); if (cx) { const [la, lo] = cx.dataset.crux.split(',').map(Number); map.setView([la, lo], 15); if (!OV.slope) { OV.slope = true; OV.aspect = false; saveOV(); applyOV(); } if (!ample()) setSheet('peek'); return; }
   if (q('a[href^="http"]')) return;
+  const rd = q('[data-rxh]'); if (rd) { st.plD = rd.dataset.rxh; const pl = planById(st.plan); if (pl) $('#terrBox').innerHTML = terrainHtml(pl); return; }
   const po = q('[data-pob]'); if (po) {
     const k = po.dataset.pob, on = !obert(k); if (on) st.plOb.add(k); else st.plOb.delete(k);
     const f = q('.fob'); if (!f) { renderPlan(pl); if (on && k === 'nom') $('#plName')?.scrollIntoView({block: 'center'}); return; }
@@ -4288,9 +4307,9 @@ const ventA = (h, i, ele) => {
   return Math.max(v, v10 ?? 0);
 };
 const quantCau = (x, cm = x.neu * .7) => x.neu > x.mm / 2 ? cm < .5 ? '<1 cm' : `${fmtN(Math.round(cm))} cm` : `${fmtN(x.mm, x.mm < 2 ? 1 : 0)} mm`;
-function tempsDies(h, ele) {
+function tempsDies(h, ele, hores) {
   const D = new Map(); (h.time || []).forEach((t, i) => { const H = +t.slice(11, 13); if (H < 6 || H > 20) return; const d = t.slice(0, 10); let x = D.get(d); if (!x) D.set(d, x = {d, a: 99, b: -99, v: null, p: null, mm: 0, neu: 0});
-    const T = h.temperature_2m?.[i]; if (T != null) { x.a = Math.min(x.a, T); x.b = Math.max(x.b, T); } const w = ventA(h, i, ele); if (w != null) x.v = Math.max(x.v ?? 0, w); const p = h.precipitation_probability?.[i]; if (p != null) x.p = Math.max(x.p ?? 0, p); if (H > 6) { const r = h.precipitation?.[i] || 0; x.mm += r; if (T != null && T <= 1) x.neu += r; } });
+    const T = h.temperature_2m?.[i]; if (T != null) { x.a = Math.min(x.a, T); x.b = Math.max(x.b, T); } const w = ventA(h, i, ele); if (w != null) x.v = Math.max(x.v ?? 0, w); const p = h.precipitation_probability?.[i]; if (p != null) x.p = Math.max(x.p ?? 0, p); if (H > 6) { const r = h.precipitation?.[i] || 0; x.mm += r; if (T != null && T <= 1) x.neu += r; } if (hores) (x.h = x.h || []).push([H, T ?? null, w == null ? null : Math.round(w), p ?? null, h.precipitation?.[i] || 0]); });
   return [...D.values()].filter(x => x.b > -99);
 }
 function tempsHtml(p) {
@@ -4456,14 +4475,14 @@ function terrainHtml(pl) {
   if (st.trek && st.trek.id === 'plan:' + pl.id) {
     const t = st.trek.t; let hi = 0; if (t.hasEle) for (let i = 1; i < t.ele.length; i++) if (t.ele[i] > t.ele[hi]) hi = i;
     const dos = (n, k) => `<p><b>${n}</b></p><div class="lnk dos">${enll(mbUrl(t.lat[k], t.lon[k], t.hasEle ? t.ele[k] : 0), '7 dies')}${enll(mbUrl(t.lat[k], t.lon[k], t.hasEle ? t.ele[k] : 0, 'multi'), 'Multimodel')}</div>`;
-    wx = dos('Inici' + (t.hasEle ? ` · ${fmtN(t.ele[0])} m` : ''), 0) + (t.hasEle && hi ? dos(`Punt més alt · ${fmtN(t.ele[hi])} m`, hi) : '');
+    wx = (t.hasEle && hi ? dos(`Meteoblue, punt més alt · ${fmtN(t.ele[hi])} m`, hi) : '') + dos('Meteoblue, inici' + (t.hasEle ? ` · ${fmtN(t.ele[0])} m` : ''), 0);
   }
   const F = [];
   if (!bici) {
     const a = planAval(pl);
     if (bpaHiHa() && (!AV.rings || regs.length)) F.push(filaOb('allaus', UI.allau, `Perill d'allaus ${AV.date ? avNom(AV.date) : 'avui'}`, !AV.rings ? 'Carregant els butlletins…' : a && a.v > 0 ? esc([AVN[a.v].split(' · ')[1], a.b.probs.length ? ambI(a.b.probs.slice(0, 2).map(x => x[0].toLowerCase())) : ''].filter(Boolean).join(' · ')) + (a.falta.length ? ' <span class="falta">· falta una part</span>' : '') : a && a.v === 0 ? 'Sense neu' : regs.length ? '<span class="falta">Sense butlletí vàlid</span>' : 'La ruta no passa per cap zona amb butlletí', a && a.v > 0 ? nivQ(a.v) : '', (regs.length ? avTabs() : '') + (a ? `<div class="avx">${avDet(a)}</div>` : '') + (regs.length > 1 || !a ? av : '')));
   }
-  if (wx) F.push(filaOb('temps', UI.temps, 'Temps', st.trek.t.hasEle ? 'A l\'inici i al punt més alt' : 'A l\'inici', '', wx));
+  if (cimR(pl)) F.push(filaOb('temps', UI.temps, 'El temps', rxResum(pl), '', rxDetall(pl) + wx));
   if (!bici) F.push(filaOb('pendent', UI.pend, 'Pendent del terreny', T ? `${T.cls[2] + T.cls[3] >= .05 ? `${fmtN(T.cls[2] + T.cls[3], 1)} km a més de 35° · ` : 'Res a més de 35° · '}màxim ${fmtN(T.max)}°` : pl._terrMal ? 'No s\'ha pogut calcular' : 'Calculant…', '', T || !pl._terrMal ? sl : `<p class="hint">No s'ha pogut calcular el pendent${navigator.onLine ? '' : ' sense connexió (baixa el mapa de la ruta per tenir-lo)'}.</p>`));
   if (steep) F.push(filaOb('trams', UI.trams, 'Pujades i baixades', steepS, '', steep + escala(pl.mode === 'bici') + '<p class="hint">Els colors són iguals a totes les rutes.</p>'));
   if (df) { const mx = Math.max(...Object.keys(dk).filter(k => +k >= 1 && +k <= 6 && dk[k] >= .05).map(Number)); F.push(filaOb('camins', UI.grau, 'Dificultat dels camins', mx > 0 ? `Fins a T${mx}` : 'Sense dades de dificultat', '', df)); }
@@ -4471,7 +4490,7 @@ function terrainHtml(pl) {
 }
 async function fillTerrain(pl) {
   const pinta = () => { const el = st.plan === pl.id && $('#terrBox'); if (el) el.innerHTML = terrainHtml(pl); return !!el; };
-  pinta(); if (pl.mode === 'bici') return;
+  pinta(); rxBaixa([pl]); if (pl.mode === 'bici') return;
   try { await loadAllaus(); } catch (e) {}
   if (!pinta()) return;
   try { await analyseTerrain(pl); pl._terrMal = false; } catch (e) { pl._terrMal = true; }
