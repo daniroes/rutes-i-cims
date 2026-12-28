@@ -338,7 +338,7 @@ async function horitzo(lat, lon, alt, P, km = 80) {
   const Z = [[4, 12], [16, 10], [80, 9], ...(km > 80 ? [[km, 7]] : [])], F = []; for (const [km, z] of Z) { const [s, w, n, e] = caixa(km + .5); F.push(await taca(z, s, w, n, e)); }
   if (!F[0].te && !F[1].te) throw new Error('no relief');
   const el = (d, sx, cy) => { const q = d < 4 ? 0 : d < 16 ? 1 : d < 80 ? 2 : 3, la = lat + d * cy / KY, lo = lon + d * sx / (111.32 * Math.cos((lat + d * cy / KY / 2) * rad)); let e = F[q](mx(lo) * F[q].N, my(la) * F[q].N); if (e !== e && q) e = F[q - 1](mx(lo) * F[q - 1].N, my(la) * F[q - 1].N); return e; };
-  let terra = el(0, 0, 0); if (terra !== terra) terra = alt || 0; const ull = Math.max(terra + 2, alt != null && Math.abs(alt - terra) < 60 ? alt : 0);
+  let terra = el(0, 0, 0); if (terra !== terra) terra = alt || 0; for (const [x, y] of [[.012, 0], [-.012, 0], [0, .012], [0, -.012]]) { const e = F[0](mx(lon + x / KX) * F[0].N, my(lat + y / KY) * F[0].N); if (e > terra) terra = e; } const ull = Math.max(terra, alt || 0) + 2;
   const ang = (e, d) => (e - ull - d * d * 1e6 * .87 / 12742000) / (d * 1000), D = []; for (let d = .04; d < km; d += Math.max(.02, d * .009)) D.push(d);
   const NA = 1440, B = [2.5, 8, 22, km], H = B.map(() => new Float32Array(NA).fill(-9));
   for (let a = 0; a < NA; a++) { const z = a * .25 * rad, sx = Math.sin(z), cy = Math.cos(z); for (const d of D) { const e = el(d, sx, cy); if (e !== e) continue; const g = ang(e, d), q = d < B[0] ? 0 : d < B[1] ? 1 : d < B[2] ? 2 : 3; if (g > H[q][a]) H[q][a] = g; } }
@@ -360,6 +360,105 @@ async function relleu([s, w, n, e], W, Hh) {
   return {O, E, lo, hi};
 }
 
+/* Les carenes que es veuen des d'un punt, totes i no només la de dalt: a cada quart de grau, on el terreny tapa el que hi ha darrere.
+   S = [azimut (quarts de grau), pendent de la visual, distància en km, quantes vegades més lluny és el que hi ha darrere (99 = cel)] */
+async function siluetes(lat, lon, alt, km = 80) {
+  const KY = 110.54, KX = 111.32 * Math.cos(lat * rad), caixa = km => [lat - km / KY, lon - km / KX, lat + km / KY, lon + km / KX];
+  const Z = [[4, 12], [16, 10], [80, 9], ...(km > 80 ? [[km, 7]] : [])], F = []; for (const [k, z] of Z) { const [s, w, n, e] = caixa(k + .5); F.push(await taca(z, s, w, n, e)); }
+  if (!F[0].te && !F[1].te) throw new Error('no relief');
+  const el = (d, sx, cy) => { const q = d < 4 ? 0 : d < 16 ? 1 : d < 80 ? 2 : 3, la = lat + d * cy / KY, lo = lon + d * sx / (111.32 * Math.cos((lat + d * cy / KY / 2) * rad)); let e = F[q](mx(lo) * F[q].N, my(la) * F[q].N); if (e !== e && q) e = F[q - 1](mx(lo) * F[q - 1].N, my(la) * F[q - 1].N); return e; };
+  let terra = el(0, 0, 0); if (terra !== terra) terra = alt || 0; for (const [x, y] of [[.012, 0], [-.012, 0], [0, .012], [0, -.012]]) { const e = F[0](mx(lon + x / KX) * F[0].N, my(lat + y / KY) * F[0].N); if (e > terra) terra = e; } const ull = Math.max(terra, alt || 0) + 2;
+  const D = []; for (let d = .04; d < km; d += Math.max(.015, d * .006)) D.push(d); const S = [];
+  for (let a = 0; a < 1440; a++) { const z = a * .25 * rad, sx = Math.sin(z), cy = Math.cos(z); let m = -9, dm = 0, tapat = false;
+    for (const d of D) { const e = el(d, sx, cy); if (e !== e) continue; const g = (e - ull - d * d * 1e6 * .87 / 12742000) / (d * 1000); if (g > m) { if (tapat && d / dm > 1.12) S.push(a, m, dm, d / dm); m = g; dm = d; tapat = false; } else tapat = true; }
+    if (m > -9) S.push(a, m, dm, 99); }
+  return {ull, terra, S: new Float32Array(S)};
+}
+/* ---------- quadrar la càmera amb el terreny ----------
+   Per a cada direcció possible es posen totes les carenes a sobre de la imatge i es mira quant s'assemblen a les ratlles que hi ha, en la mateixa inclinació.
+   Amb unes quantes imatges fetes mirant cap a llocs diferents, només hi ha una direcció que lliga amb totes. Si n'hi ha dues de semblants, no es diu res. */
+const QD = {
+  // imatge -> contrast en cada sentit, comparat amb el que hi ha al voltant (la boira fluixa i la neu forta compten igual)
+  vores(I, w, h) {
+    const n = w * h, X = new Float32Array(n), Y = new Float32Array(n), E = new Float32Array(n), T = new Float32Array(n), B = new Float32Array(n);
+    for (let c = 0; c < 3; c++) {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, a = x ? i - 1 : i, b = x < w - 1 ? i + 1 : i; T[i] = I[a * 4 + c] + 2 * I[i * 4 + c] + I[b * 4 + c]; }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, a = y ? i - w : i, b = y < h - 1 ? i + w : i; B[i] = (T[a] + 2 * T[i] + T[b]) / 16; }
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x, gx = (2 * (B[i + 1] - B[i - 1]) + B[i + 1 - w] - B[i - 1 - w] + B[i + 1 + w] - B[i - 1 + w]) / 4, gy = (2 * (B[i + w] - B[i - w]) + B[i + w - 1] - B[i - w - 1] + B[i + w + 1] - B[i - w + 1]) / 4, e = gx * gx + gy * gy; if (e > E[i]) { E[i] = e; X[i] = gx; Y[i] = gy; } }
+    }
+    const S = new Float64Array((w + 1) * (h + 1)), R = Math.round(Math.max(w, h) / 20);
+    for (let y = 0; y < h; y++) { let s = 0; for (let x = 0; x < w; x++) { s += E[y * w + x]; S[(y + 1) * (w + 1) + x + 1] = S[y * (w + 1) + x + 1] + s; } }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = Math.max(0, x - R), b = Math.min(w, x + R + 1), c = Math.max(0, y - R), d = Math.min(h, y + R + 1), m = (S[d * (w + 1) + b] - S[c * (w + 1) + b] - S[d * (w + 1) + a] + S[c * (w + 1) + a]) / ((b - a) * (d - c)), i = y * w + x, k = 1 / Math.sqrt(E[i] + 1.2 * m + QD.SOROLL); X[i] *= k; Y[i] *= k; }
+    return {w, h, X, Y};
+  },
+  SOROLL: 5, CEL: 1.6, KDEV: 1, NET: .7,
+  // carenes seguides: cada punt amb la inclinació que té (cap al veí de la mateixa carena, a la dreta)
+  linies(S) {
+    const C = Array.from({length: 1440}, () => []), P = []; for (let i = 0; i < S.length; i += 4) C[S[i]].push([S[i + 1], S[i + 2], S[i + 3]]);
+    for (let a = 0; a < 1440; a++) for (const [g, d, q] of C[a]) { let m = null, e = 9; for (const [g2, d2] of C[(a + 1) % 1440]) { const k = Math.abs(Math.log(d2 / d)) * .25 + Math.abs(g2 - g) * 4; if (k < e) { e = k; m = g2; } } if (m == null || e > .16) continue;
+      const W = (q > 98 ? QD.CEL : Math.min(1, .35 + .5 * Math.log(q))) * (d < .25 ? .25 : d < .8 ? .6 : 1); P.push(a, g, m, q > 98 ? -W : W); }
+    const O = new Float32Array(P.length / 4 * 7), R = Math.PI / 720; for (let i = 0, o = 0; i < P.length; i += 4, o += 7) { const a = (P[i]) * R, b = (P[i] + 1) * R; O.set([Math.sin(a), Math.cos(a), P[i + 1], Math.sin(b), Math.cos(b), P[i + 2], P[i + 3]], o); }
+    return O;
+  },
+  // eixos de la càmera corregits: a = gir (graus), d = quant s'apugen les carenes (graus), t = tombat (radiants)
+  eixos({r, u, f}, a, d, t) {
+    const A = a * Math.PI / 180, c = Math.cos(A), s = Math.sin(A), G = v => [v[0] * c + v[1] * s, v[1] * c - v[0] * s, v[2]]; r = G(r); u = G(u); f = G(f);
+    if (d) { const l = Math.hypot(f[0], f[1]) || 1, x = f[1] / l, y = -f[0] / l, k = -d * Math.PI / 180, C = Math.cos(k), S = Math.sin(k), T = v => { const p = (v[0] * x + v[1] * y) * (1 - C); return [v[0] * C + y * v[2] * S + x * p, v[1] * C - x * v[2] * S + y * p, v[2] * C + (x * v[1] - y * v[0]) * S]; }; r = T(r); u = T(u); f = T(f); }
+    if (t) { const C = Math.cos(t), S = Math.sin(t), r2 = r.map((q, i) => q * C + u[i] * S); u = u.map((q, i) => q * C - r[i] * S); r = r2; } return {r, u, f};
+  },
+  // nota de cada gir (o, en graus) i cada pujada (dy, en graus): quant s'assemblen carenes i ratlles, comparat amb l'atzar
+  // Fr = [{v: vores, r, u, f, F}], L = linies, G = girs a provar, dM = marge de pujada en graus. Torna la millor pujada de cada gir
+  nota(Fr, L, G, dM, dP, esc = 1, rot = 0, dc = 0) {
+    const nd = Math.round(dM / dP), N = 2 * nd + 1, num = new Float32Array(N), den = new Float32Array(N), Z = new Float32Array(G.length), DY = new Float32Array(G.length);
+    G.forEach((o, gi) => {
+      num.fill(0); den.fill(0);
+      for (const fr of Fr) { const {w, h, X, Y} = fr.v, F = fr.F * esc, {r, u, f} = QD.eixos(fr, o, dc, rot), px = F * Math.PI / 180, mu = fr.mu, A = fr.A, K = Math.cos(Math.atan(Math.hypot(w, h) / 2 / F) + .02), fh = Math.hypot(f[0], f[1]);
+        // la pujada va cap amunt de debò, no de la imatge
+        const ux = -r[2] / Math.hypot(r[2], u[2]), uy = -u[2] / Math.hypot(r[2], u[2]), ax = w / 2, ay = h / 2;
+        for (let i = 0; i < L.length; i += 7) {
+          const x = L[i], y = L[i + 1], z = L[i + 2]; if (x * f[0] + y * f[1] < (K - .25) * fh) continue; const q = x * f[0] + y * f[1] + z * f[2]; if (q < K * Math.sqrt(1 + z * z)) continue;
+          const x2 = L[i + 3], y2 = L[i + 4], z2 = L[i + 5], q2 = x2 * f[0] + y2 * f[1] + z2 * f[2], x0 = ax + F * (x * r[0] + y * r[1] + z * r[2]) / q, y0 = ay - F * (x * u[0] + y * u[1] + z * u[2]) / q, x1 = ax + F * (x2 * r[0] + y2 * r[1] + z2 * r[2]) / q2, y1 = ay - F * (x2 * u[0] + y2 * u[1] + z2 * u[2]) / q2;
+          const cel = L[i + 6] < 0, tx = x1 - x0, ty = y1 - y0, l = Math.hypot(tx, ty) || 1, nx = -ty / l, ny = tx / l, W = Math.abs(L[i + 6]) * Math.min(2, Math.sqrt(l / (px * .25))), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+          for (let k = 0; k < N; k++) { const d = (k - nd) * dP * px, X_ = Math.round(mx - ux * d), Y_ = Math.round(my + uy * d); if (X_ < 1 || Y_ < 1 || X_ >= w - 1 || Y_ >= h - 1) continue; const j = Y_ * w + X_; num[k] += W * (Math.abs(X[j] * nx + Y[j] * ny) - mu - (cel ? QD.NET * (A[j] - mu * 1.571) : 0)); den[k] += W * W; }
+        }
+      }
+      let m = -9, b = 0; for (let k = 0; k < N; k++) { const z = den[k] ? num[k] / Math.sqrt(den[k] + 12) : -9; if (z > m) { m = z; b = k; } } Z[gi] = m; DY[gi] = dc + (b - nd) * dP;
+    });
+    return {Z, DY};
+  },
+  // a sobre de l'horitzó hi ha cel: quanta ratlla hi ha just amunt de cada píxel (en el sentit de dalt de debò)
+  amunt(v, r, u) { const {w, h, X, Y} = v, l = Math.hypot(r[2], u[2]) || 1, dx = r[2] / l, dy = -u[2] / l, A = new Float32Array(w * h), k = Math.max(w, h) / 570, P = [7, 11, 15, 20, 26].map(d => [Math.round(dx * d * k), Math.round(dy * d * k)]); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (const [a, b] of P) { const X_ = x + a, Y_ = y + b; if (X_ < 0 || Y_ < 0 || X_ >= w || Y_ >= h) continue; const j = Y_ * w + X_; s += Math.hypot(X[j], Y[j]); n++; } A[y * w + x] = n ? s / n : 0; } return A; },
+  mitjana(v) { let s = 0; const n = v.w * v.h; for (let i = 0; i < n; i++) s += Math.hypot(v.X[i], v.Y[i]); return s / n * .6366; },
+  // l'horitzó, columna a columna: on és de debò la ratlla forta amb cel net a sobre? Si quadra, cau a sobre de la línia gairebé a tot arreu (0 = clavat, 11 = res a veure)
+  desviat(Fr, L, {a, d, e, t}) {
+    const D = []; let vist = 0; for (const fr of Fr) { const {w, h, X, Y} = fr.v, A = fr.A, F = fr.F * e, {r, u, f} = QD.eixos(fr, a, d, t), l = Math.hypot(r[2], u[2]) || 1, sx = r[2] / l, sy = -u[2] / l, K = Math.cos(Math.atan(Math.hypot(w, h) / 2 / F) + .02), k = Math.max(w, h) / 570;
+      for (let i = 0; i < L.length; i += 7) { if (L[i + 6] > 0) continue; const x = L[i], y = L[i + 1], z = L[i + 2], q = x * f[0] + y * f[1] + z * f[2]; if (q < K * Math.sqrt(1 + z * z)) continue; const X0 = w / 2 + F * (x * r[0] + y * r[1] + z * r[2]) / q, Y0 = h / 2 - F * (x * u[0] + y * u[1] + z * u[2]) / q; if (X0 < 2 || Y0 < 2 || X0 > w - 3 || Y0 > h - 3) continue;
+        const x2 = L[i + 3], y2 = L[i + 4], z2 = L[i + 5], q2 = x2 * f[0] + y2 * f[1] + z2 * f[2]; let tx = w / 2 + F * (x2 * r[0] + y2 * r[1] + z2 * r[2]) / q2 - X0, ty = h / 2 - F * (x2 * u[0] + y2 * u[1] + z2 * u[2]) / q2 - Y0; const m = Math.hypot(tx, ty) || 1; tx /= m; ty /= m;
+        let g = -9, b = 11; for (let o = -22; o <= 22; o++) { const px = Math.round(X0 + sx * o * k / 1.5), py = Math.round(Y0 + sy * o * k / 1.5); if (px < 1 || py < 1 || px >= w - 1 || py >= h - 1) continue; const j = py * w + px, n = Math.abs(-X[j] * ty + Y[j] * tx) - .9 * A[j] - Math.abs(o) * .006; if (n > g) { g = n; b = o / 2; } } D.push(g > .12 ? Math.abs(b) : 11); vist++; } }
+    if (vist < 25) return 5; D.sort((a, b) => a - b); const n = Math.ceil(D.length * .85); let s = 0; for (let i = 0; i < n; i++) s += D[i]; return s / n;
+  },
+  // redueix a la meitat
+  meitat(I, w, h) { const a = w >> 1, b = h >> 1, O = new Uint8ClampedArray(a * b * 4); for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) for (let c = 0; c < 3; c++) O[(y * a + x) * 4 + c] = (I[(2 * y * w + 2 * x) * 4 + c] + I[(2 * y * w + 2 * x + 1) * 4 + c] + I[((2 * y + 1) * w + 2 * x) * 4 + c] + I[((2 * y + 1) * w + 2 * x + 1) * 4 + c]) / 4; return {I: O, w: a, h: b}; },
+  // prepara una imatge: vores a mida petita i a mida gran
+  prepara({I, w, h, r, u, f, F}) { const g = QD.vores(I, w, h), m = QD.meitat(I, w, h), p = QD.vores(m.I, m.w, m.h); return {gran: {v: g, A: QD.amunt(g, r, u), r, u, f, F, mu: QD.mitjana(g)}, petit: {v: p, A: QD.amunt(p, r, u), r, u, f, F: F / 2, mu: QD.mitjana(p)}}; },
+  /* Fr: imatges preparades. o.amp: quant pot anar errada la brúixola. o.esc: escales a provar (1 si l'angle de la càmera ja s'ha mesurat) */
+  quadra(Fr, L, o = {}) {
+    const P = Fr.map(f => f.petit), G_ = Fr.map(f => f.gran), amp = o.amp || 45, tot = amp >= 180, n = tot ? 720 : Math.round(amp * 2) * 2 + 1, a0 = o.a0 || 0, G = Array.from({length: n}, (_, i) => a0 + (tot ? i / 2 - 180 : (i - (n - 1) / 2) / 2)), prior = a => -.5 * ((a - a0) / (o.sigma || 30)) ** 2, me = o.me || .2;
+    let C = []; for (const e of o.esc || [1]) { const {Z, DY} = QD.nota(P, L, G, 3.5, .25, e); for (let i = 0; i < n; i++) C.push([Z[i] + prior(G[i]), G[i], DY[i], e]); }
+    C.sort((a, b) => b[0] - a[0]); const K = []; for (const c of C) { if (K.length >= 8) break; if (K.every(k => Math.abs((k[1] - c[1] + 540) % 360 - 180) > 2.5)) K.push(c); }
+    const R = K.map(([, a, d, e]) => { let B = {z: -9, a, d, e, t: 0};
+      const va = (a, d, e, t, M) => { const {Z, DY} = QD.nota(G_, L, [a], M, .08, e, t, d); if (Z[0] + prior(a) > B.z) B = {z: Z[0] + prior(a), a, d: DY[0], e, t}; };
+      for (const x of [-.4, -.2, 0, .2, .4]) for (const t of [-.02, 0, .02]) va(a + x, d, e, t, .5);
+      for (const [pa, pt, pe] of [[.2, .01, .02], [.1, .006, .012], [.05, .003, .006]]) for (let k = 0; k < 2; k++) { const b = B; for (const x of [-pa, 0, pa]) for (const t of [-pt, 0, pt]) for (const q of [-pe, 0, pe]) if (x || t || q) if (Math.abs(b.t + t) < .06 && Math.abs(b.e + q - e) <= me) va(b.a + x, b.d, b.e + q, b.t + t, .24); if (B === b) break; }
+      B.dev = QD.desviat(G_, L, B); B.z0 = B.z; B.z += QD.KDEV * (4 - Math.min(8, B.dev)) * .25; return B; }).sort((a, b) => b.z - a.z);
+    const b = R[0], s = R.find(q => Math.abs((q.a - b.a + 540) % 360 - 180) > 2.5) || {z: 0};
+    // com n'està de segur: 3 vol dir unes 20 vegades més probable que sí que no. Ajustat amb 405 fotos reals de muntanya (GeoPose3K) i amb les mateixes fotos posades en un altre lloc
+    return {...b, z2: s.z, a2: s.a, segur: -6.405 + .853 * b.z0 + 2.436 * Math.min(3, b.z - s.z) - .36 * Math.min(4, b.dev)};
+  },
+};
+const QF = new Map(); let QL = null;
+// una imatge nova i les que ja hi havia: es torna la direcció bona i la segona millor
+function quadraFil({q, ids, Fs, o}) { if (q) QF.set(q.id, QD.prepara(q)); for (const k of QF.keys()) if (!ids.includes(k)) QF.delete(k); const Fr = ids.map((i, k) => { const f = QF.get(i); if (f) { f.gran.F = Fs[k]; f.petit.F = Fs[k] / 2; } return f; }).filter(Boolean); return QL && Fr.length ? {...QD.quadra(Fr, QL, o), n: Fr.length} : null; }
 /* Els cims que té el mapa vectorial (OpenStreetMap), de tot el món: l'app només en porta els del Pirineu, Catalunya i els 4.000.
    De prop, tots; com més lluny, només els importants. Surten del paquet baixat i, si no n'hi ha, de la xarxa. */
 async function cimsPaquet(key) {
@@ -460,6 +559,8 @@ self.onmessage = async e => {
       case 'cimspaq': r = await cimsPaquet(e.data.key); break;
       case 'cims': r = await cimsMapa(e.data.lat, e.data.lon, e.data.tpl, e.data.km); break;
       case 'cimsmon': r = await cimsMon(e.data.K, e.data.tpl); break;
+      case 'silu': r = await siluetes(e.data.lat, e.data.lon, e.data.alt, e.data.km); QF.clear(); QL = QD.linies(r.S); r = {n: r.S.length / 4}; break;
+      case 'quadra': r = quadraFil(e.data); break;
       case 'horitzo': r = await horitzo(e.data.lat, e.data.lon, e.data.alt, e.data.P, e.data.km); break;
       case 'osmtex': if (!e.data.i) PANO.osm = {k: e.data.k, L: []}; if (e.data.L && PANO.osm.k === e.data.k) PANO.osm.L.push({...e.data.L, A: new Uint8ClampedArray(e.data.L.b)}); r = true; break;
       case 'panorama': r = await panorama(e.data); tr = [r.b]; break;
