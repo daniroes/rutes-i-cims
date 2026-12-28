@@ -2,7 +2,7 @@
    Altituds, pendent i orientació (models d'elevació oberts), anàlisi de pendent d'una ruta
    i dificultat dels camins d'OpenStreetMap (sac_scale), desada al mòbil per fer-la servir sense connexió. */
 'use strict';
-importScripts('trossos.js', 'vendor/pmtiles.js', 'paquets.en.js', 'vendor/maplibre-contour.js', 'camins.js');
+importScripts('trossos.js', 'vendor/pmtiles.js', 'paquets.en.js', 'vendor/maplibre-contour.js', 'camins.js', 'neu.js');
 PK.carrega = PK.obre();
 const rad = Math.PI / 180;
 /* Dues graelles: 12 (~26 m per punt, per mirar el mapa de lluny) i 13 (~13 m, de prop i per a les rutes).
@@ -558,6 +558,8 @@ self.onmessage = async e => {
     switch (type) {
       case 'slope': r = e.data.kind === 'risk' ? await riskTile(e.data.z, e.data.x, e.data.y) : await slopeTile(e.data.z, e.data.x, e.data.y, e.data.kind); tr = [r]; break;
       case 'avdata': setAv(e.data.d); r = true; break;
+      case 'neu': r = await NEU.ruta(e.data.lat, e.data.lon); break;
+      case 'neucapa': r = await NEU.capa(e.data.z, e.data.x, e.data.y); tr = [r.b]; break;
       case 'dific': r = await dificultat(e.data.lat, e.data.lon, e.data.brk); break;
       case 'cami': r = await camiLocal(e.data.a, e.data.b, e.data.prof); break;
       case 'voltes': r = await voltes(e.data.a, e.data.km, e.data.prof, e.data.cc); break;
