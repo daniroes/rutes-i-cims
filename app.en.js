@@ -1510,7 +1510,6 @@ const CAP5 = [['Paths', [
   ['neu', 'Snow now', UI.neu, 'Where there is snow in the latest clear satellite image. It can\'t see under trees.'],
   ['slope', 'Slope angle', UI.pend, 'How steep the ground is, from 27°.'],
   ['risk', 'Dangerous slopes', UI.perill, 'The slope compared with the recommended maximum for today\'s danger.', 'offline'],
-  ['allaus', 'Avalanche zones', UI.zona, 'The danger level of each zone from the official bulletin. Tap a zone to read it.'],
   ['aspect', 'Slope aspect', UI.brux, 'Which way each slope faces: north, south, east, west…'],
   ['ski', 'Ski runs', ICON.pistes, 'Ski runs and routes, from OpenSnowMap.']]]];
 const mini = k => k.startsWith('c_') ? `<i>${UI.mapa}</i>` : `<i style="background-image:url(data/mini/${k}.webp)"></i>`;
@@ -2289,7 +2288,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 97;
+const VERSIO = 98;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);

@@ -1509,7 +1509,6 @@ const CAP5 = [['Camins', [
   ['neu', 'Neu ara', UI.neu, 'On hi ha neu a l\'última imatge clara del satèl·lit. Sota els arbres no s\'hi veu.'],
   ['slope', 'Pendent del terreny', UI.pend, 'La inclinació del terreny, a partir de 27°.'],
   ['risk', 'Pendents perillosos', UI.perill, 'El pendent comparat amb el màxim recomanable amb el perill d\'avui.', 'sense connexió'],
-  ['allaus', 'Zones del BPA', UI.zona, 'El nivell de perill de cada zona segons el butlletí oficial. Toca una zona per llegir-lo.'],
   ['aspect', 'Orientació vessants', UI.brux, 'Cap on mira cada vessant: nord, sud, est, oest…'],
   ['ski', 'Pistes d\'esquí', ICON.pistes, 'Pistes i itineraris d\'esquí, d\'OpenSnowMap.']]]];
 const mini = k => k.startsWith('c_') ? `<i>${UI.mapa}</i>` : `<i style="background-image:url(data/mini/${k}.webp)"></i>`;
@@ -2288,7 +2287,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 97;
+const VERSIO = 98;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
