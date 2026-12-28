@@ -2287,7 +2287,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 94;
+const VERSIO = 95;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -4975,7 +4975,7 @@ $('#camZ').onclick = () => { tic(); camZoom(1); };
 const decl = lo => 1.2 + .27 * lo;   // declinació magnètica aproximada (2026) entre el Pirineu i els Alps, en graus
 async function obreCam(ll) {
   PN.noSat = false; CAM.op = ''; $('#camOp').hidden = true; CAM.net = ls.get('camNet', false); CAM.pend = true; $('#cam').classList.remove('net'); $('#camObre').hidden = true; CAM.max = ls.get('camKm', 80); CAM.on = true; CAM.d = null; CAM.B = null; CAM.sens = false; CAM.daz = CAM.dp = 0; CAM.err = ''; CAM.pan = !!ll; CAM.gir = false; CAM.el = ll ? .055 : .03; CAM.fovP = 38; $('#cam').hidden = false; $('#camTxt').textContent = 'Finding where you are…'; document.body.classList.add('incomp');
-  camZoom(1); CAM.opt = null; CAM.lab = ''; CAM.canvi = false; CAM.hist = []; CAM.mesurat = false; MD.K = []; MD.E = []; camOptica(); CAM.auto = !ll; CAM.inc = CAM.tom = 0; CAM.tret = false; quadraNet(); CAM.fix = false; CAM.phi = 0; CAM.uiW = 0; CAM.des = performance.now(); CAM.prec = null; $('#camAj').hidden = !!ll; $('#cam').classList.toggle('pano', !!ll); pintaCamB();
+  camZoom(1); CAM.opt = null; CAM.lab = ''; CAM.canvi = false; CAM.hist = []; CAM.mesurat = false; MD.K = []; MD.E = []; camOptica(); CAM.auto = !ll; CAM.inc = CAM.tom = 0; CAM.tret = false; QK.pres = false; { const b = QK.bru; if (!ll) CAM.daz = b && Date.now() - b.t < 1500000 && Math.abs(b.daz) < 60 ? b.daz : 0; const m = !ll && quadraMob(); if (m) { CAM.inc = m.d; CAM.tom = m.t; } } quadraNet(); CAM.fix = false; CAM.phi = 0; CAM.uiW = 0; CAM.des = performance.now(); CAM.prec = null; $('#camAj').hidden = !!ll; $('#cam').classList.toggle('pano', !!ll); pintaCamB();
   if (!ll) { camSensor(); camVideo(); } cancelAnimationFrame(CAM.raf); camLoop();   // ll: el panorama des d'un lloc triat, sense càmera
   const pos = ll ? {la: ll.lat, lo: ll.lng, al: null, acc: 0} : await new Promise(r => { const F = st.follow && st.follow.fix; if (F) return r({la: F.la, lo: F.lo, al: null, acc: F.acc}); navigator.geolocation.getCurrentPosition(p => r({la: p.coords.latitude, lo: p.coords.longitude, al: p.coords.altitude, acc: p.coords.accuracy}), () => r(null), {enableHighAccuracy: true, timeout: 15000, maximumAge: 4000}); });
   if (!CAM.on) return; if (!pos) { $('#camTxt').textContent = 'I can\'t find you. Turn on location and try again'; return; }
@@ -5147,9 +5147,16 @@ document.addEventListener('visibilitychange', () => { CAM.fix = false; CAM.hist 
    Es van guardant imatges mentre mires, cadascuna amb el que deia el giroscopi, i el fil del terreny (quadra.js) busca l'única direcció que lliga amb totes.
    Només es dona per bo si n'hi ha una de clarament millor que la resta; si no, es demana girar-se una mica per tenir-ne més. */
 const QK = {F: [], n: 0, busy: false, t: 0, S: null};
-function quadraNet() { QK.F = []; QK.t = 0; QK.v = 0; QK.mal = 0; QK.u = null; CAM.ok = 0; CAM.des = performance.now(); }
+function quadraNet() { QK.F = []; QK.t = 0; QK.v = 0; QK.mal = 0; QK.u = null; QK.crec = 0; QK.daz = CAM.daz; CAM.ok = 0; CAM.des = performance.now(); }
 // el gir que ara mateix hi ha entre el giroscopi sol i el que es dibuixa
-const quadraBase = h => CAM.daz + (CAM.dec ?? decl(CAM.pos.lo)) - (h.g || 0) * 180 / Math.PI;
+const quadraBase = h => (CAM.ok ? CAM.daz : QK.daz) + (CAM.dec ?? decl(CAM.pos.lo)) - (h.g || 0) * 180 / Math.PI;
+/* Cada mòbil té el sensor una mica tort respecte de la càmera, i sempre igual: un cop s'ha quadrat bé, es recorda i la pròxima vegada costa menys (amb boira, molt menys).
+   La brúixola també s'equivoca de manera semblant durant una estona. */
+const quadraMob = () => (ls.get('camSen', {})[CAM.lab || ''] || {})[CAM.phi || 0] || null;
+function quadraApren(R) {
+  QK.bru = {daz: CAM.daz, t: Date.now(), la: CAM.pos.la, lo: CAM.pos.lo}; if (R.segur < 3 || R.n < 2 || QK.pres) return; QK.pres = true;
+  const T = ls.get('camSen', {}), L = T[CAM.lab || ''] = T[CAM.lab || ''] || {}, v = L[CAM.phi || 0], d = CAM.inc, t = CAM.tom; L[CAM.phi || 0] = v && Math.abs(v.d - d) < 1.2 ? {d: +(v.d * .6 + d * .4).toFixed(2), t: +(v.t * .6 + t * .4).toFixed(4), n: v.n + 1} : {d: +d.toFixed(2), t: +t.toFixed(4), n: 1}; ls.set('camSen', T);
+}
 function camQuadra() {
   const v = $('#camV'), t = performance.now(), H = CAM.hist || [], h = H[H.length - 1], c = $('#camC'), W = c.clientWidth, A = c.clientHeight; if (!W || !v.videoWidth || !CAM.d || !h || t - h.t > 200 || QK.S !== CAM.pos) return;
   const dif = (a, b) => Math.acos(Math.max(-1, Math.min(1, a.f[0] * b.f[0] + a.f[1] * b.f[1] + a.f[2] * b.f[2]))) * 57.2958, prou = CAM.ok ? 2500 : 0;
@@ -5159,18 +5166,20 @@ function camQuadra() {
   const F = 440, k = F * 2 * tg(CAM.fov) / Math.max(W, A), w = Math.round(W * k / 2) * 2, b = Math.round(A * k / 2) * 2, cv = QK.cv = QK.cv || document.createElement('canvas'); if (cv.width !== w || cv.height !== b) { cv.width = w; cv.height = b; }
   const x = cv.getContext('2d', {willReadFrequently: true}), z = CAM.zoom; CAM.zoom = 1; x.setTransform(w / W, 0, 0, b / A, 0, 0); try { camVideoA(x, W, A); } finally { CAM.zoom = z; } const I = x.getImageData(0, 0, w, b).data;
   const N = {id: ++QK.n, t, r: h.r, u: h.u, f: h.f, fov: CAM.fov}; QK.F = QK.F.filter(q => q !== a && t - q.t < 25000); QK.F.push(N); if (QK.F.length > 6) QK.F.shift();
-  QK.busy = true; QK.t = t; const pos = CAM.pos, a0 = quadraBase(h), mes = CAM.mesurat, fov = CAM.fov, amp = CAM.ok ? 20 : QK.v > 3 && QK.v % 2 && QK.F.length > 2 ? 180 : CAM.tret ? 25 : CAM.prec > 15 || QK.v > 2 ? 75 : 45, q0 = tg(CAM.fov) / tg(CAM.lent || CAM.fov);
-  ask2('quadra', {q: {id: N.id, I, w, h: b, r: N.r, u: N.u, f: N.f, F}, ids: QK.F.map(q => q.id), Fs: QK.F.map(q => F * tg(q.fov) / tg(CAM.fov)), o: {a0, amp, sigma: amp >= 180 ? 900 : CAM.ok ? 30 : 30, me: mes ? .025 : .035, esc: mes || CAM.ok ? [1] : CAM.lent ? [.98, 1.02, 1.06, 1.1, 1.14, 1.18].map(e => e * q0) : [.84, .9, .96, 1.02, 1.08, 1.14, 1.2]}}).then(R => {
+  QK.busy = true; QK.t = t; const pos = CAM.pos, a0 = quadraBase(h), mb = quadraMob(), mob = mb && !CAM.ok && QK.v % 3 !== 2 ? mb : null, mes = CAM.mesurat, fov = CAM.fov, amp = CAM.ok ? 20 : QK.v > 3 && QK.v % 2 && QK.F.length > 2 ? 180 : CAM.tret ? 25 : CAM.prec > 15 || QK.v > 2 ? 75 : 45, q0 = tg(CAM.fov) / tg(CAM.lent || CAM.fov);
+  ask2('quadra', {q: {id: N.id, I, w, h: b, r: N.r, u: N.u, f: N.f, F}, ids: QK.F.map(q => q.id), Fs: QK.F.map(q => F * tg(q.fov) / tg(CAM.fov)), o: {a0, amp, sigma: amp >= 180 ? 900 : CAM.ok ? 30 : 30, ...(mob ? {d0: mob.d, t0: mob.t, dM: 1.2} : {}), vistes: !CAM.ok && QK.v > 0, me: mes ? .025 : .035, esc: mes || CAM.ok ? [1] : CAM.lent ? [.98, 1.02, 1.06, 1.1, 1.14, 1.18].map(e => e * q0) : [.84, .9, .96, 1.02, 1.08, 1.14, 1.2]}}).then(R => {
     QK.busy = false; QK.R = R; if (!CAM.on || CAM.pos !== pos || !CAM.auto || !R || CAM.fov !== fov) return; R.amp = amp; quadraPosa(R, h, performance.now() - t);
   }).catch(() => { QK.busy = false; });
 }
-// si amb dues mirades no ha quedat clar, o si es busca a tot el cercle, és més fàcil trobar una casualitat: s'exigeix més
-function quadraSegur(R) { const u = QK.u; QK.u = R; const igual = u && Math.abs((u.a - R.a + 540) % 360 - 180) < 1.5 && Math.abs(u.d - R.d) < 1; return R.amp >= 180 ? igual && R.segur > 5.5 && u.segur > 4 : R.segur > (R.n > 2 ? 5.5 : igual ? 2.6 : 3.2); }
+// segur: es dona per bo. Si amb dues mirades no ha quedat clar, o si es busca a tot el cercle, és més fàcil trobar una casualitat: s'exigeix més
+function quadraSegur(R) { const u = QK.u; QK.u = R; const igual = R.igual = !!u && Math.abs((u.a - R.a + 540) % 360 - 180) < 1.5 && Math.abs(u.d - R.d) < 1; return R.amp >= 180 ? igual && R.segur > 3.2 && u.segur > 2 : R.segur > (R.n > 2 ? 2.4 : R.n > 1 ? igual ? 1.3 : 1.8 : 2.8); }
 function quadraPosa(R, h, ms) {
-  QK.v++; QK.ms = ms; if (!quadraSegur(R)) { QK.mal++; pintaCamB(); return; } QK.mal = 0;
+  QK.v++; QK.ms = ms; const bo = quadraSegur(R);
+  // no n'està segur, però ha sortit el mateix dues vegades i és més que probable: es posa, i es diu que s'ha de comprovar
+  const crec = !bo && !CAM.ok && R.n > 1 && R.amp < 180 && R.igual && R.segur > .2 && QK.v > 2 && R.segur > QK.crec; if (!bo) QK.mal++; else QK.mal = 0; if (!bo && !crec) return pintaCamB();
   const H = CAM.hist, l = H[H.length - 1] || h, daz = R.a - (CAM.dec ?? decl(CAM.pos.lo)) + (l.g || 0) * 180 / Math.PI, dif = (daz - CAM.daz + 540) % 360 - 180, prim = !CAM.ok, k = prim || Math.abs(dif) > 3 ? 1 : .5;
   CAM.daz += k * dif; CAM.inc += k * (R.d - CAM.inc); CAM.tom += k * (R.t - CAM.tom); CAM.dp = 0; if (!CAM.mesurat && Math.abs(R.e - 1) > .004) { const L = tg(CAM.lent || 66), m = CAM.lent ? [.8, 1.03] : [.75, 1.3]; CAM.fov = atg(Math.max(L * m[0], Math.min(L * m[1], tg(CAM.fov) / R.e))); }
-  CAM.ok = Math.min(3, CAM.ok + 1); camFixa(); if (prim) tic(); pintaCamB();
+  if (crec) QK.crec = R.segur; else { CAM.ok = Math.min(3, CAM.ok + 1); quadraApren(R); } camFixa(); if (prim) tic(); pintaCamB();
 }
 // un cop quadrat (sol o a mà), es deixa de fer cas de la brúixola: el gir el porta el giroscopi, que no es desvia amb el metall
 function camFixa() { if (CAM.natiu && !CAM.fix && RASTRE()) { CAM.fix = true; RASTRE().girs({on: true, fixa: true}).catch(() => {}); } }
@@ -5191,7 +5200,7 @@ function camVideoA(x, w, h) { const v = $('#camV'), e = Math.max(w / v.videoWidt
 function pintaCamB() {
   if (CAM.d) { const M = CAM.max || 80, n = CAM.d.vis.filter(v => v[3] <= M).length; $('#camTxt').textContent = CAM.d.vis.length ? `${fmtN(n)} ${n === 1 ? 'summit' : 'summits'} in view · you're at ${fmtN(CAM.d.ull)} m` : 'No summit is visible from here'; }
   const viu = !CAM.pan; $('#camMa').innerHTML = PN.cua ? '<i class="rod"></i>' + PNN[camMapa()] : PNN[camMapa()]; $('#camMa').classList.toggle('on', !!camMapa()); $('#camKm').textContent = `${CAM.max || 80} km`; $('#camMa').setAttribute('aria-expanded', CAM.op === 'ma'); $('#camKm').setAttribute('aria-expanded', CAM.op === 'km'); $('#camMi').setAttribute('aria-expanded', CAM.op === 'mi'); $('#camMi').hidden = CAM.pan || !!CAM.auto && CAM.op !== 'mi'; $$('#camOp [data-cm]').forEach(b => b.classList.toggle('on', b.dataset.cm === camMapa())); { const b = $('#camOp b'); if (b && CAM.op === 'km') b.textContent = `${CAM.max || 80} km`; } $('#camKm').setAttribute('aria-label', `Summits up to ${CAM.max || 80} km`); $('#camAuto').hidden = !viu; $('#camAuto').classList.toggle('on', !!CAM.auto); $('#camAuto').textContent = CAM.auto ? (CAM.ok ? 'Aligned ✓' : 'Aligning…') : 'Align';
-  $('#camAj').textContent = CAM.auto && CAM.ok ? 'The skyline matches the image' : CAM.auto && !CAM.d ? '' : CAM.auto && performance.now() - CAM.des < 2200 ? 'Point at the mountains' : CAM.auto && performance.now() - CAM.des < 9000 ? 'Turn a little, slowly' : CAM.auto ? 'Not sure yet: keep turning or drag the line' : 'If it doesn\'t line up, drag the line';
+  $('#camAj').textContent = CAM.auto && CAM.ok ? 'The skyline matches the image' : CAM.auto && !CAM.d ? '' : CAM.auto && QK.crec ? 'It may line up: check it' : CAM.auto && performance.now() - CAM.des < 2200 ? 'Point at the mountains' : CAM.auto && performance.now() - CAM.des < 9000 ? 'Turn a little, slowly' : CAM.auto ? 'Not sure yet: keep turning or drag the line' : 'If it doesn\'t line up, drag the line';
 }
 // el mapa a sobre i fins on es busquen cims: cada botó obre les seves opcions, i l'altre cop les tanca
 const KMS = [2, 5, 10, 15, 20, 30, 40, 60, 80, 100, 130, 160, 200];

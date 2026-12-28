@@ -392,6 +392,11 @@ const QD = {
     return {w, h, X, Y};
   },
   SOROLL: 5, CEL: 1.6, KDEV: 1, NET: .7,
+  /* Amb boira o núvols no es veu fins al final: la carena que retalla el cel és una de més propera, i les de darrere no hi són.
+     fins = km que es veuen; sostre = alçada d'on comencen els núvols (ull = alçada de qui mira) */
+  talla(S, fins, sostre, ull) { const O = []; let n = 0; const tanca = () => { if (n && O.length && fins < 900) O[O.length - 1] = 99; n = 0; }; let a = -1; for (let i = 0; i < S.length; i += 4) { if (S[i] !== a) { tanca(); a = S[i]; } const d = S[i + 2]; if (d > fins || ull + d * 1000 * S[i + 1] + d * d * .0683 > sostre) continue; O.push(S[i], S[i + 1], d, S[i + 3] > 98 ? 99 : S[i + 3]); n++; } tanca(); return new Float32Array(O); },
+  // el que es podria veure avui: tot; fins a 12, 5 o 2 km; o amb els cims més alts tapats
+  vistes(S, ull) { const C = []; for (let i = 0; i < S.length; i += 4) if (S[i + 3] > 98) C.push(ull + S[i + 2] * 1000 * S[i + 1] + S[i + 2] ** 2 * .0683); C.sort((a, b) => a - b); const q = p => C[Math.floor(C.length * p)]; const V = [[999, 1e9], [12, 1e9], [5, 1e9], [2, 1e9], [999, q(.65)], [999, q(.35)]].map(([d, z]) => ({fins: d, sostre: z, L: QD.linies(QD.talla(S, d, z, ull))})); return V.filter((v, i) => v.L.length > 700 && V.slice(0, i).every(w => Math.abs(w.L.length - v.L.length) > v.L.length * .02 || i < 1)); },
   // carenes seguides: cada punt amb la inclinació que té (cap al veí de la mateixa carena, a la dreta)
   linies(S) {
     const C = Array.from({length: 1440}, () => []), P = []; for (let i = 0; i < S.length; i += 4) C[S[i]].push([S[i + 1], S[i + 2], S[i + 3]]);
@@ -442,23 +447,24 @@ const QD = {
   // prepara una imatge: vores a mida petita i a mida gran
   prepara({I, w, h, r, u, f, F}) { const g = QD.vores(I, w, h), m = QD.meitat(I, w, h), p = QD.vores(m.I, m.w, m.h); return {gran: {v: g, A: QD.amunt(g, r, u), r, u, f, F, mu: QD.mitjana(g)}, petit: {v: p, A: QD.amunt(p, r, u), r, u, f, F: F / 2, mu: QD.mitjana(p)}}; },
   /* Fr: imatges preparades. o.amp: quant pot anar errada la brúixola. o.esc: escales a provar (1 si l'angle de la càmera ja s'ha mesurat) */
-  quadra(Fr, L, o = {}) {
+  quadra(Fr, Ls, o = {}) {
+    if (!Array.isArray(Ls)) Ls = [{L: Ls}];
     const P = Fr.map(f => f.petit), G_ = Fr.map(f => f.gran), amp = o.amp || 45, tot = amp >= 180, n = tot ? 720 : Math.round(amp * 2) * 2 + 1, a0 = o.a0 || 0, G = Array.from({length: n}, (_, i) => a0 + (tot ? i / 2 - 180 : (i - (n - 1) / 2) / 2)), prior = a => -.5 * ((a - a0) / (o.sigma || 30)) ** 2, me = o.me || .2;
-    let C = []; for (const e of o.esc || [1]) { const {Z, DY} = QD.nota(P, L, G, 3.5, .25, e); for (let i = 0; i < n; i++) C.push([Z[i] + prior(G[i]), G[i], DY[i], e]); }
+    let C = []; for (const v of Ls) for (const e of o.esc || [1]) { const {Z, DY} = QD.nota(P, v.L, G, o.dM || 3.5, .25, e, o.t0 || 0, o.d0 || 0); for (let i = 0; i < n; i++) C.push([Z[i] + prior(G[i]), G[i], DY[i], e, v]); }
     C.sort((a, b) => b[0] - a[0]); const K = []; for (const c of C) { if (K.length >= 8) break; if (K.every(k => Math.abs((k[1] - c[1] + 540) % 360 - 180) > 2.5)) K.push(c); }
-    const R = K.map(([, a, d, e]) => { let B = {z: -9, a, d, e, t: 0};
+    const R = K.map(([, a, d, e, v]) => { const L = v.L; const T0 = o.t0 || 0, dl = o.dM || 9, d0 = o.d0 || 0; let B = {z: -9, a, d, e, t: T0};
       const va = (a, d, e, t, M) => { const {Z, DY} = QD.nota(G_, L, [a], M, .08, e, t, d); if (Z[0] + prior(a) > B.z) B = {z: Z[0] + prior(a), a, d: DY[0], e, t}; };
-      for (const x of [-.4, -.2, 0, .2, .4]) for (const t of [-.02, 0, .02]) va(a + x, d, e, t, .5);
-      for (const [pa, pt, pe] of [[.2, .01, .02], [.1, .006, .012], [.05, .003, .006]]) for (let k = 0; k < 2; k++) { const b = B; for (const x of [-pa, 0, pa]) for (const t of [-pt, 0, pt]) for (const q of [-pe, 0, pe]) if (x || t || q) if (Math.abs(b.t + t) < .06 && Math.abs(b.e + q - e) <= me) va(b.a + x, b.d, b.e + q, b.t + t, .24); if (B === b) break; }
-      B.dev = QD.desviat(G_, L, B); B.z0 = B.z; B.z += QD.KDEV * (4 - Math.min(8, B.dev)) * .25; return B; }).sort((a, b) => b.z - a.z);
+      for (const x of [-.4, -.2, 0, .2, .4]) for (const t of o.dM ? [T0 - .008, T0, T0 + .008] : [-.02, 0, .02]) va(a + x, d, e, t, .5);
+      for (const [pa, pt, pe] of [[.2, .01, .02], [.1, .006, .012], [.05, .003, .006]]) for (let k = 0; k < 2; k++) { const b = B; for (const x of [-pa, 0, pa]) for (const t of [-pt, 0, pt]) for (const q of [-pe, 0, pe]) if (x || t || q) if (Math.abs(b.t + t - T0) < (o.dM ? .02 : .06) && Math.abs(b.e + q - e) <= me) va(b.a + x, b.d, b.e + q, b.t + t, .24); if (B === b) break; }
+      B.dev = QD.desviat(G_, L, B); B.z0 = B.z; B.fins = v.fins; B.sostre = v.sostre; B.z += QD.KDEV * (4 - Math.min(8, B.dev)) * .25; return B; }).sort((a, b) => b.z - a.z);
     const b = R[0], s = R.find(q => Math.abs((q.a - b.a + 540) % 360 - 180) > 2.5) || {z: 0};
-    // com n'està de segur: 3 vol dir unes 20 vegades més probable que sí que no. Ajustat amb 405 fotos reals de muntanya (GeoPose3K) i amb les mateixes fotos posades en un altre lloc
-    return {...b, z2: s.z, a2: s.a, segur: -6.405 + .853 * b.z0 + 2.436 * Math.min(3, b.z - s.z) - .36 * Math.min(4, b.dev)};
+    // com n'està de segur (0 = tant com no). Ajustat amb fotos reals de muntanya (GeoPose3K) amb boira i núvols pintats, i amb les mateixes fotos posades en un altre lloc
+    const W = o.dM ? [-5.554, .513, 2.191, .1] : [-5.137, .323, 2.784, .023]; return {...b, z2: s.z, a2: s.a, segur: W[0] + W[1] * b.z0 + W[2] * Math.min(3, b.z - s.z) + W[3] * Math.min(4, b.dev)};
   },
 };
-const QF = new Map(); let QL = null;
+const QF = new Map(); let QL = null, QV = null, QS = null;
 // una imatge nova i les que ja hi havia: es torna la direcció bona i la segona millor
-function quadraFil({q, ids, Fs, o}) { if (q) QF.set(q.id, QD.prepara(q)); for (const k of QF.keys()) if (!ids.includes(k)) QF.delete(k); const Fr = ids.map((i, k) => { const f = QF.get(i); if (f) { f.gran.F = Fs[k]; f.petit.F = Fs[k] / 2; } return f; }).filter(Boolean); return QL && Fr.length ? {...QD.quadra(Fr, QL, o), n: Fr.length} : null; }
+function quadraFil({q, ids, Fs, o}) { if (q) QF.set(q.id, QD.prepara(q)); for (const k of QF.keys()) if (!ids.includes(k)) QF.delete(k); const Fr = ids.map((i, k) => { const f = QF.get(i); if (f) { f.gran.F = Fs[k]; f.petit.F = Fs[k] / 2; } return f; }).filter(Boolean); return QL && Fr.length ? {...QD.quadra(Fr, o.vistes ? QV = QV || QD.vistes(QS.S, QS.ull) : QL, o), n: Fr.length} : null; }
 /* Els cims que té el mapa vectorial (OpenStreetMap), de tot el món: l'app només en porta els del Pirineu, Catalunya i els 4.000.
    De prop, tots; com més lluny, només els importants. Surten del paquet baixat i, si no n'hi ha, de la xarxa. */
 async function cimsPaquet(key) {
@@ -559,7 +565,7 @@ self.onmessage = async e => {
       case 'cimspaq': r = await cimsPaquet(e.data.key); break;
       case 'cims': r = await cimsMapa(e.data.lat, e.data.lon, e.data.tpl, e.data.km); break;
       case 'cimsmon': r = await cimsMon(e.data.K, e.data.tpl); break;
-      case 'silu': r = await siluetes(e.data.lat, e.data.lon, e.data.alt, e.data.km); QF.clear(); QL = QD.linies(r.S); r = {n: r.S.length / 4}; break;
+      case 'silu': r = await siluetes(e.data.lat, e.data.lon, e.data.alt, e.data.km); QF.clear(); QL = QD.linies(r.S); QS = r; QV = null; r = {n: r.S.length / 4}; break;
       case 'quadra': r = quadraFil(e.data); break;
       case 'horitzo': r = await horitzo(e.data.lat, e.data.lon, e.data.alt, e.data.P, e.data.km); break;
       case 'osmtex': if (!e.data.i) PANO.osm = {k: e.data.k, L: []}; if (e.data.L && PANO.osm.k === e.data.k) PANO.osm.L.push({...e.data.L, A: new Uint8ClampedArray(e.data.L.b)}); r = true; break;
