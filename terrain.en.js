@@ -2,7 +2,7 @@
    Altituds, pendent i orientació (models d'elevació oberts), anàlisi de pendent d'una ruta
    i dificultat dels camins d'OpenStreetMap (sac_scale), desada al mòbil per fer-la servir sense connexió. */
 'use strict';
-importScripts('trossos.js', 'vendor/pmtiles.js', 'paquets.en.js', 'vendor/maplibre-contour.js', 'camins.js', 'neu.js');
+importScripts('trossos.js', 'vendor/pmtiles.js', 'paquets.en.js', 'vendor/maplibre-contour.js', 'camins.js', 'neu.js', 'gruix.js');
 PK.carrega = PK.obre();
 const rad = Math.PI / 180;
 /* Dues graelles: 12 (~26 m per punt, per mirar el mapa de lluny) i 13 (~13 m, de prop i per a les rutes).
@@ -112,6 +112,11 @@ async function under(z, x, y) {
     const X = (x * 256 + i + .5) * s - .5, Y = (y * 256 + j + .5) * s - .5, tx = Math.floor((X + .5) / T5), ty = Math.floor((Y + .5) / T5);
     return [T.get(tx * 1e6 + ty), X - tx * T5, Y - ty * T5];
   }};
+}
+// alçada de cada píxel d'un tros de mapa (sense relleu: null)
+async function alcades(z, x, y) {
+  const U = await under(z, x, y); if (U.cap) return null; const E = new Float32Array(65536);
+  for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const [t, lx, ly] = U.get(i, j); E[j * 256 + i] = t ? bil(t.el, lx, ly) : NaN; } return E;
 }
 async function elevations(pts) {
   const out = new Float32Array(pts.length);
@@ -588,6 +593,8 @@ self.onmessage = async e => {
       case 'slope': r = e.data.kind === 'risk' ? await riskTile(e.data.z, e.data.x, e.data.y) : await slopeTile(e.data.z, e.data.x, e.data.y, e.data.kind); tr = [r]; break;
       case 'avdata': setAv(e.data.d); r = true; break;
       case 'neu': r = await NEU.ruta(e.data.lat, e.data.lon); break;
+      case 'gruix': { const P = e.data.pts; if (!P.some(q => q[2] > 0)) { const E = await elevations(P); P.forEach((q, i) => { q[2] = E[i] || 0; }); } r = await GX.ruta(P); break; }
+      case 'gruixcapa': r = await GX.capa(e.data.z, e.data.x, e.data.y, e.data.z >= 11 ? alcades : null); tr = [r.b]; break;
       case 'neucapa': r = await NEU.capa(e.data.z, e.data.x, e.data.y); tr = [r.b]; break;
       case 'dific': r = await dificultat(e.data.lat, e.data.lon, e.data.brk); break;
       case 'cami': r = await camiLocal(e.data.a, e.data.b, e.data.prof); break;

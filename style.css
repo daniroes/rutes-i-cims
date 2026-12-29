@@ -1146,3 +1146,6 @@ body.following:not(.fpoc) #fProx{height:calc(34px*(1 - var(--k,0)));margin-top:c
 .fco .dial{list-style:none;margin:0 0 8px;padding:0}.dial li{display:grid;grid-template-columns:112px 1fr;gap:12px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);font-size:15px}.dial li:first-child{border:0}.dial b{font-weight:600;white-space:nowrap}.dial small{color:var(--mute);margin-left:8px;font-size:13.5px}.dial .falta b{color:inherit}
 
 .cpu:not(.on)[data-solull]{opacity:.55}.pfl.sol .rt{gap:0;margin-right:-8px}
+
+.gxt{display:grid;grid-template-columns:auto 1fr auto;gap:7px 10px;align-items:center;margin:14px 0 8px;font-size:14px}.gxt.dm{grid-template-columns:auto 1fr auto auto}.gxt small{color:var(--mute);font-size:12.5px;text-align:right}.gxt small:first-child{text-align:left}.gxt span{color:var(--mute);white-space:nowrap}.gxt i{height:10px;border-radius:5px;background:color-mix(in srgb,var(--line) 45%,transparent);overflow:hidden}.gxt u{display:block;height:100%;border-radius:5px}.gxt b{text-align:right;font-weight:600;white-space:nowrap}
+.gxb{margin-top:12px}.gxb .btn{margin:0}
