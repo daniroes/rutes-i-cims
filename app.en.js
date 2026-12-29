@@ -1502,19 +1502,19 @@ const nomCurt = k => k === 'orto' ? 'Satellite' : k === 'topo' ? 'OpenTopoMap' :
 // les deu capes, amb la icona i el nom curt: primer els camins, després la neu i les allaus
 // [clau, nom (hi cap en dues línies), icona, què fa]
 UI.gruix = ic('<path d="M3 20h18M5 20v-4M5 16h14v4M8 16v-4h8v4M12 3v6m0 0l-2-2m2 2l2-2"/>');
-const CAP5 = [['Paths', [
+const capOn = k => !!(OV[k] || (k === 'trails' && OV.pop));
+const CAP5 = [['Paths and ski runs', [
   ['mine', 'My heatmap', UI.heat, ''],
-  ['trails', 'Difficulty T1⁠–⁠T6', UI.grau, 'From easy walk (T1) to difficult alpine (T6).'],
-  ['pop', 'Clear or faint path', UI.ull, ''],
+  ['trails', 'Difficulty T1⁠–⁠T6', UI.grau, 'From easy walk (T1) to difficult alpine (T6). It can also show whether the path is clear or fades out.'],
   ['wmt', 'GR and PR trails', UI.senyal, ''],
-  ['strava', 'Global heatmap ↗', UI.strava, 'Where most people go: the Strava heatmap, opened at this same place. Needs a connection and a Strava login.']]],
+  ['strava', 'Global heatmap ↗', UI.strava, 'Where most people go: the Strava heatmap, opened at this same place. Needs a connection and a Strava login.'],
+  ['ski', 'Ski runs', ICON.pistes, 'Ski runs and routes, from OpenSnowMap.']]],
  ['Snow and avalanches', [
   ['neu', 'Snow now', UI.neu, 'Where there is snow in the latest clear satellite image. It can\'t see under trees.'],
   ['gruix', 'Snow depth', UI.gruix, 'How much there is, from a weather model. Can be off by about 30 cm.'],
   ['slope', 'Slope angle', UI.pend, 'How steep the ground is, from 27°.'],
   ['risk', 'Dangerous slopes', UI.perill, 'The slope compared with the recommended maximum for today\'s danger.', 'offline'],
-  ['aspect', 'Slope aspect', UI.brux, 'Which way each slope faces: north, south, east, west…'],
-  ['ski', 'Ski runs', ICON.pistes, 'Ski runs and routes, from OpenSnowMap.']]]];
+  ['aspect', 'Slope aspect', UI.brux, 'Which way each slope faces: north, south, east, west…']]]];
 const mini = k => k.startsWith('c_') ? `<i>${UI.mapa}</i>` : `<i style="background-image:url(data/mini/${k}.webp)"></i>`;
 function renderLayers() {
   const el = $('#layers'), y = el.scrollTop, T = CAPES().flatMap(g => g[1]), M = st.mesO = st.mesO || {};
@@ -1528,7 +1528,7 @@ function renderLayers() {
   el.innerHTML = `<div class="lhead"><b>Layers</b><button type="button" class="lq${st.capAj ? ' on' : ''}" data-capaj aria-expanded="${!!st.capAj}">${st.capAj ? 'Done' : 'What do layers do?'}</button><button type="button" class="lx" data-tanca aria-label="Close layers">✕</button></div>
     ${st.capAj ? '' : `<h4>Base map${fora ? `<small>${esc(nomBase(st.base))}</small>` : ''}</h4><div class="mp4">${rec.map(b4).join('')}${rec.length < 4 ? `<button type="button" class="buit" data-triamap><i>+</i><span>Pick one</span></button>` : ''}</div>${mm}`}
     ${st.capAj ? `<div class="caj">${CAP5.map(([t, L]) => `<h5>${t}</h5>${L.filter(c => c[3]).map(([, nom, ico, que]) => `<p>${ico}<span><b>${nom}</b>${que}</span></p>`).join('')}`).join('')}<h5>Map icons</h5><p class="lg"><span class="ico pk">${svgFor({k: 'p'})}</span> summit <span class="ico pk">${svgFor({k: 'c'})}</span> mountain pass <span class="ico pk">${svgFor({k: 'c', sub: 'road'})}</span> road pass <span class="ico pk">${svgFor({k: 'r', id: 'x', ri: {t: 'guardat'}})}</span> staffed hut <span class="ico pk">${svgFor({k: 'r', id: 'x', ri: {t: 'lliure'}})}</span> open shelter · in yellow, done. Dashed grey path with difficulty on: nobody has rated it, that doesn't mean it's easy. VF: via ferrata</p></div>`
-      : CAP5.map(([t, L]) => ambBpa() ? [t, L, ''] : [t === 'Snow and avalanches' ? 'Terrain and snow' : t, L.filter(c => c[0] !== 'risk' && c[0] !== 'allaus'), t === 'Snow and avalanches' ? `<p class="hint nob">${bpaNo()}</p>` : '']).map(([t, L, peu]) => `<h5 class="c5t">${t}</h5><div class="cap5">${L.map(([k, nom, ico, que]) => `<button type="button" data-cap="${k}" class="${OV[k] ? 'on' : ''}" aria-pressed="${!!OV[k]}" title="${esc(que)}">${ico}<span>${nom}</span></button>`).join('')}</div>${L.filter(c => OV[c[0]] && (c[0] === st.capU && c[3] || llegs.has(c[0]))).map(c => `<div class="lgn"><small><b>${c[1]}</b>${c[4] ? ` <em>${c[4]}</em>` : ''}${c[0] === st.capU && c[3] ? ' · ' + c[3] : ''}</small>${llegs.get(c[0]) || ''}</div>`).join('')}${peu}`).join('')}
+      : CAP5.map(([t, L]) => ambBpa() ? [t, L, ''] : [t === 'Snow and avalanches' ? 'Terrain and snow' : t, L.filter(c => c[0] !== 'risk' && c[0] !== 'allaus'), t === 'Snow and avalanches' ? `<p class="hint nob">${bpaNo()}</p>` : '']).map(([t, L, peu]) => `<h5 class="c5t">${t}</h5><div class="cap5">${L.map(([k, nom, ico, que]) => `<button type="button" data-cap="${k}" class="${capOn(k) ? 'on' : ''}" aria-pressed="${capOn(k)}" title="${esc(que)}">${ico}<span>${nom}</span></button>`).join('')}</div>${L.filter(c => capOn(c[0]) && (c[0] === st.capU && c[3] || llegs.has(c[0]) || c[0] === 'trails')).map(c => c[0] === 'trails' ? `<div class="lgn"><div class="seg ctr" role="group" aria-label="How paths are coloured"><button type="button" data-ctr="trails" class="${OV.pop ? '' : 'on'}" aria-pressed="${!OV.pop}">Difficulty</button><button type="button" data-ctr="pop" class="${OV.pop ? 'on' : ''}" aria-pressed="${!!OV.pop}">Clear or faint</button></div>${llegs.get(OV.pop ? 'pop' : 'trails') || ''}</div>` : `<div class="lgn"><small><b>${c[1]}</b>${c[4] ? ` <em>${c[4]}</em>` : ''}${c[0] === st.capU && c[3] ? ' · ' + c[3] : ''}</small>${llegs.get(c[0]) || ''}</div>`).join('')}${peu}`).join('')}
     <h5 class="c5t">Points on the map</h5>
     <div class="cap5 pts">${[['peaks', 'Summits', {k: 'p'}], ['cols', 'Passes', {k: 'c'}], ['colsb', 'By road', {k: 'c', sub: 'road'}], ['huts', 'Huts', {k: 'r', id: 'x', ri: {t: 'guardat'}}]].map(([k, nom, p]) => `<button type="button" data-cap="${k}" class="${OV[k] ? 'on' : ''}" aria-pressed="${!!OV[k]}"><i class="ico pk">${svgFor(p)}</i><span>${nom}</span></button>`).join('')}</div>
     <div class="mfs">${mes('maps', UI.mapa, 'All maps', Object.keys(BASES).length, `<p class="estr">${UI.estrella} Star the 4 on top. Drag them there to reorder <b>${rec.length} of 4</b></p>${baseGroups()}
@@ -1563,7 +1563,8 @@ $('#layers').addEventListener('click', e => {
   if (cd) { const i = CUST.findIndex(c => c.id === cd.dataset.custdel); if (i >= 0) { CUST.splice(i, 1); ls.set('custBases', CUST); if (st.base === 'c_' + cd.dataset.custdel) setBase('topo'); addCustBases(); renderLayers(); } return; }
   if (e.target.closest('[data-tanca]')) { $('#layers').hidden = true; return; }
   if (e.target.closest('[data-pkadd],[data-pkstop],[data-pkbaixa],[data-pkveu]')) { pkClic(e); return; }
-  const cp = e.target.closest('[data-cap]'); if (cp && cp.dataset.cap === 'strava') { obreWeb(stravaHeatUrl()); return; } if (cp) { st.capU = cp.dataset.cap; return posaCapa(st.capU, !OV[st.capU]); }
+  const ct = e.target.closest('[data-ctr]'); if (ct) { if (!OV[ct.dataset.ctr]) posaCapa(ct.dataset.ctr, true); return; }
+  const cp = e.target.closest('[data-cap]'); if (cp && cp.dataset.cap === 'strava') { obreWeb(stravaHeatUrl()); return; } if (cp) { st.capU = cp.dataset.cap; if (cp.dataset.cap === 'trails' && OV.pop) return posaCapa('pop', false); return posaCapa(st.capU, !OV[st.capU]); }
   if (e.target.closest('[data-capaj]')) { st.capAj = !st.capAj; $('#layers').scrollTop = 0; renderLayers(); return; }
   const es = e.target.closest('[data-estrella]'); if (es) {
     const k = es.dataset.estrella, D = destacats();
@@ -2291,7 +2292,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 105;
+const VERSIO = 106;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -2590,7 +2591,7 @@ function gxRes(P, S, g, dia) {
   // per franges d'alçada, a tot el recorregut
   let a = 1e9, b = -1e9; for (const q of P) { a = Math.min(a, q[2]); b = Math.max(b, q[2]); } const B = []; if (b - a > 60) { const k = Math.max(2, Math.min(4, Math.round((b - a) / 200))), pas = (b - a) / k; for (let j = 0; j < k; j++) { const lo = a + pas * j, hi = lo + pas, I = []; for (let i = 0; i < n; i++) if (P[i][2] >= lo && (P[i][2] < hi || j === k - 1)) I.push(i); if (I.length) B.push([Math.round(lo / 10) * 10, Math.round(hi / 10) * 10, gxQ(I.map(i => G[i]), .5), g.d ? gxQ(I.map(i => g.d[i]), .5) : -1]); } }
   else B.push([Math.round(a / 10) * 10, Math.round(b / 10) * 10, gxQ(G, .5), g.d ? gxQ(g.d, .5) : -1]);
-  const D = c > 0 ? U.slice(c) : U; return {k: g.k, lo: gxQ(D, .2), hi: gxQ(D, .9), c, h: c >= 0 ? Math.round(P[c][2]) : 0, m: c >= 0 ? Math.round(P[c][3]) : 0, top: Math.round(P[top][3]), B: B.reverse()};
+  const D = c > 0 ? U.slice(c) : U; return {k: g.k, lo: gxQ(D, .2), hi: gxQ(D, .9), c, h: c >= 0 ? Math.round(P[c][2]) : 0, m: c >= 0 ? Math.round(P[c][3]) : 0, top: Math.round(P[top][3]), B: B.reverse(), est: g.est || [], aj: !!g.aj};
 }
 const gxT = g => { const a = gxA(g.lo), b = gxA(g.hi); return a === b ? (b ? `about ${b} cm` : '0 cm') : `${a}–${b} cm`; };
 // el que diu el satèl·lit i el gruix, en una sola frase
@@ -2602,7 +2603,7 @@ function nvTot(x) {
 }
 function gxTaula(x) {
   const g = x.g; if (!g) return ''; const M = Math.max(50, ...g.B.map(b => b[2])), dm = g.B.some(b => b[3] >= 0 && Math.abs(gxA(b[3]) - gxA(b[2])) >= 5), col = v => { let c = 'transparent'; for (const [l, q] of LLEG.gruix[1]) if (v >= +l) c = q; return c; };
-  return `<div class="gxt${dm ? ' dm' : ''}"><small>Estimated depth</small><small></small><small>now</small>${dm ? '<small>tomorrow</small>' : ''}${g.B.map(([a, b, v, d]) => `<span>${fmtN(a)}–${fmtN(b)} m</span><i><u style="width:${Math.max(0, v) / M * 100}%;background:${col(v)}"></u></i><b>${gxA(v)} cm</b>${dm ? `<b>${d < 0 ? '–' : gxA(d) + ' cm'}</b>` : ''}`).join('')}</div>`;
+  return `<div class="gxt${dm ? ' dm' : ''}"><small>Estimated depth</small><small></small><small>now</small>${dm ? '<small>tomorrow</small>' : ''}${g.B.map(([a, b, v, d]) => `<span>${fmtN(a)}–${fmtN(b)} m</span><i><u style="width:${Math.max(0, v) / M * 100}%;background:${col(v)}"></u></i><b>${gxA(v)} cm</b>${dm ? `<b>${d < 0 ? '–' : gxA(d) + ' cm'}</b>` : ''}`).join('')}</div>${(g.est || []).length ? `<div class="gxe"><small>Measured nearby</small><small></small>${g.est.map(s => `<span>${esc(s.n)} · ${fmtN(s.e)} m<em>${s.km < 1 ? 'right here' : `${fmtN(s.km)} km`}</em></span><b>${fmtN(s.h)} cm</b>`).join('')}</div>` : ''}`;
 }
 // en una frase: [text, color]
 function nvFrase(x) {
@@ -2614,12 +2615,12 @@ function nvFrase(x) {
 }
 async function nvBaixa(R, force) {
   if (!NV.m) NV.m = await DB.get('neur').catch(() => null) || {}; if (!navigator.onLine) return;
-  for (const p of R) { const x = NV.m[p.id]; if (NV.on.has(p.id) || !nvOn(p) || (!force && Date.now() - (NV.mal[p.id] || 0) < 6e4) || (x && x.k === nvOn(p) && Date.now() - x.t < 6 * 36e5 && x.v === 2 && x.g)) continue; NV.on.add(p.id); NV.cua.push(p); } nvCua();
+  for (const p of R) { const x = NV.m[p.id]; if (NV.on.has(p.id) || !nvOn(p) || (!force && Date.now() - (NV.mal[p.id] || 0) < 6e4) || (x && x.k === nvOn(p) && Date.now() - x.t < 6 * 36e5 && x.v === 3 && x.g)) continue; NV.on.add(p.id); NV.cua.push(p); } nvCua();
 }
 async function nvCua() {
   while (NV.n < 2 && NV.cua.length) { const p = NV.cua.shift(); NV.n++; (async () => {
     try { const P = nvPunts(p); if (P.length < 3) return; const pts = P.map(q => [q[0], q[1], q[2]]), [s, g] = await Promise.all([ask2('neu', {lat: P.map(q => q[0]), lon: P.map(q => q[1])}).catch(() => null), ask2('gruix', {pts}).catch(() => null)]); if (!s && !g) throw new Error('neu');
-      const r = s || {S: P.map(() => 0), H: {}, arbres: 0}, x = nvRes(P, r); NV.m[p.id] = {t: Date.now(), v: 2, k: nvOn(p), ...x, g: g ? gxRes(P, r.S, g, x.dia) : null}; delete NV.mal[p.id]; for (const k of Object.keys(NV.m)) if (Date.now() - NV.m[k].t > 20 * 864e5) delete NV.m[k]; DB.set('neur', NV.m).catch(() => {}); }
+      const r = s || {S: P.map(() => 0), H: {}, arbres: 0}, x = nvRes(P, r); NV.m[p.id] = {t: Date.now(), v: 3, k: nvOn(p), ...x, g: g ? gxRes(P, r.S, g, x.dia) : null}; delete NV.mal[p.id]; for (const k of Object.keys(NV.m)) if (Date.now() - NV.m[k].t > 20 * 864e5) delete NV.m[k]; DB.set('neur', NV.m).catch(() => {}); }
     catch (e) { NV.mal[p.id] = Date.now(); } finally { NV.n--; NV.on.delete(p.id); nvPinta(p); nvCua(); }
   })(); }
 }
@@ -2641,7 +2642,7 @@ function nvPerfil(p, x) {
 function nvDetall(p) {
   const x = nvDe(p); if (!x) { if (!NV.on.has(p.id) && obert('neu')) setTimeout(() => nvBaixa([p]), 0); return `<p class="hint">${nvNo(p)}</p>`; } const te = v => x.q.includes(v), bosc = te('3') || te('4');
   const g = [te('2') || te('4') ? ['2', 'Snow'] : 0, te('1') || te('3') ? ['1', 'No snow'] : 0, te('0') ? ['0', 'Not visible'] : 0].filter(Boolean).map(([v, t]) => `<span style="--c:${NVC[v]}">${t}</span>`).join('') + (bosc ? '<span class="rat">Under trees: estimated</span>' : '');
-  return `${nvPerfil(p, x)}<div class="leg nvl">${g}</div><p>${x.pc == null ? '' : `<b>${Math.round(x.pc * 100)} %</b> of the route has snow. `}Seen on ${nvDia(x.dia || avDia(0))}${x.vella && x.vella !== x.dia ? ` and, where it was cloudy, on ${nvDia(x.vella)}` : ''}.</p>${x.g ? `${gxTaula(x)}<p class="hint">From a model ${x.g.k === 'ch' ? '(1 km, MeteoSwiss): off by about 30 cm' : '(5 km, KNMI): only a guide'}. It can't tell where wind has stripped it.</p>` : '<p class="hint">No diu quanta n\'hi ha, ni si ha nevat o s\'ha fos després.</p>'}<div class="cbt gxb"><button type="button" class="btn" data-nvmapa="neu">${UI.neu}Snow on map</button><button type="button" class="btn" data-nvmapa="gruix">${UI.gruix}Depth on map</button></div>`;
+  return `${nvPerfil(p, x)}<div class="leg nvl">${g}</div><p>${x.pc == null ? '' : `<b>${Math.round(x.pc * 100)} %</b> of the route has snow. `}Seen on ${nvDia(x.dia || avDia(0))}${x.vella && x.vella !== x.dia ? ` and, where it was cloudy, on ${nvDia(x.vella)}` : ''}.</p>${x.g ? `${gxTaula(x)}<p class="hint">From a model ${x.g.k === 'ch' ? `(1 km, MeteoSwiss)${x.g.aj ? ', corrected with stations: off by about 25 cm' : ': off by about 30 cm'}` : `(5 km, KNMI)${x.g.aj ? ', corrected with stations: only a guide' : ': only a guide'}`}. It can't tell where wind has stripped it.</p>` : '<p class="hint">No diu quanta n\'hi ha, ni si ha nevat o s\'ha fos després.</p>'}<div class="cbt gxb"><button type="button" class="btn" data-nvmapa="neu">${UI.neu}Snow on map</button><button type="button" class="btn" data-nvmapa="gruix">${UI.gruix}Depth on map</button></div>`;
 }
 // per ordenar: primer les que tenen neu des de l'inici, després segons quant s'hi camina; al final, les que no se saben
 const nvPes = p => { const x = nvDe(p); return !x || x.pc == null || x.vist < .3 ? 1e8 : x.pc < .05 ? 1e7 : x.c < 0 ? 1e6 - x.pc * 1e5 : (x.g && x.g.c < 0 ? 5e5 : 0) + Math.max(x.sense + x.nse < 150 ? 0 : x.sense + x.nse * .7, x.g && x.g.c >= 0 ? x.g.m : 0) + (1 - x.pc) * 100; };
@@ -3703,7 +3704,7 @@ const ovLayers = {
   ski: L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png', {updateWhenZooming: false, pane: 'trails', maxZoom: 18, attribution: 'Ski runs © <a href="https://www.opensnowmap.org">OpenSnowMap</a> (CC-BY-SA)'}),
   camins: new SuauLayer({pane: 'trails', estil: 'sobre', falla: () => { st.camMal = true; applyOV(); }, attribution: 'Paths © <a href="https://openstreetmap.us/our-work/tileservice/">OpenStreetMap US</a> · © OpenStreetMap'}),
   neu: new SlopeLayer({updateWhenZooming: false, updateInterval: 200, keepBuffer: 0, pane: 'terrain', kind: 'neu', minZoom: 9, maxZoom: 18, opacity: .8, attribution: 'Snow: contains Copernicus Sentinel data · forests © ESA WorldCover'}),
-  gruix: new SlopeLayer({updateWhenZooming: false, updateInterval: 200, keepBuffer: 0, pane: 'terrain', kind: 'gruix', minZoom: 7, maxZoom: 18, opacity: .85, attribution: 'Snow depth: MeteoSwiss and KNMI, via Open-Meteo'}),
+  gruix: new SlopeLayer({updateWhenZooming: false, updateInterval: 200, keepBuffer: 0, pane: 'terrain', kind: 'gruix', minZoom: 7, maxZoom: 18, opacity: .85, attribution: 'Snow depth: MeteoSwiss and KNMI, via Open-Meteo · Meteocat · LWD Tirol'}),
   risk: new SlopeLayer({updateWhenZooming: false, updateInterval: 150, keepBuffer: 3, pane: 'terrain', kind: 'risk', minZoom: 11, maxZoom: 18, opacity: .7, attribution: 'Risk: EAWS bulletins and graphic reduction method (guide only)'}),
   gps: L.tileLayer('https://gps.tile.openstreetmap.org/lines/{z}/{x}/{y}.png', {updateWhenZooming: false, pane: 'trails', className: 'gpsl', maxZoom: 18, maxNativeZoom: 18, opacity: 1, attribution: 'Public GPS tracks © contributors of<a href="https://www.openstreetmap.org/traces">OpenStreetMap</a>'}),
 };
@@ -6083,7 +6084,7 @@ async function renderAjustos() {
       <div class="sec"><p>It also reads single GPX, FIT and TCX files.</p></div>`],
     copia: ['Backup', () => `<div class="sec"><p>The data is only on this phone: back it up from time to time. Maps aren't included.</p>${ls.get('copiaAt') ? `<p>Last backup made here: <b>${fmtDate(ls.get('copiaAt'))}</b></p>` : ''}
       <button class="btn primary block" id="bk" type="button">Export a backup</button><button class="btn block" type="button" data-pick style="margin-top:8px">Restore a backup</button></div>`],
-    sobre: ['About the app', () => `<div class="sec"><div class="gran"><b>Rutes i cims</b><span>version ${VERSIO}</span></div></div><div class="sec"><h3>Where the data comes from</h3><ul class="fonts"><li><b>Summits and passes</b> © OpenStreetMap contributors (ODbL)</li><li><b>100 Cims, 3000ers and county high points</b> according to <a href="https://mirador.cat" target="_blank" rel="noopener">mirador.cat</a></li><li><b>Trek huts</b> from each trek's website</li><li><b>Trek tracks</b> OpenStreetMap relations or, if none, calculated with <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a>; elevations from the EU-DEM model via OpenTopoData</li><li><b>Driving time</b> <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">OSRM · FOSSGIS</a>, amb carreteres d'OpenStreetMap (<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">fix the map</a>)</li><li><b>Snow depth</b> MeteoSwiss ICON-CH1 and KNMI HARMONIE, via Open-Meteo (CC BY 4.0). Read with om-file-format (GPL-2.0)</li><li><b>Snow</b> contains Copernicus Sentinel-2 data (via Element 84 and AWS); forests © <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0)</li><li><b>Hut opening and places</b> checked when you open the card: hut-reservation.org, entrepyr.eu, refuges.info, camptocamp.org and OpenStreetMap</li><li><b>Hut photos</b> links to refuges.info, camptocamp.org, escursionismo.it, capanneti.ch, Pyrénées Refuges and Refugis Lliures; the app stores none</li><li><b>Huts and shelters</b> <a href="https://www.refuges.info" target="_blank" rel="noopener">refuges.info</a> (CC BY-SA 2.0)</li><li><b>Bike passes</b> list from<a href="https://www.altimetrias.net" target="_blank" rel="noopener">APM · Altimetrías</a> (names and figures of each climb, with a link to its page; we don't use their images or tracks)</li><li><b>Towns</b> <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0)</li><li><b>Whole areas</b> OpenStreetMap map; relief from <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a></li></ul></div>`]};
+    sobre: ['About the app', () => `<div class="sec"><div class="gran"><b>Rutes i cims</b><span>version ${VERSIO}</span></div></div><div class="sec"><h3>Where the data comes from</h3><ul class="fonts"><li><b>Summits and passes</b> © OpenStreetMap contributors (ODbL)</li><li><b>100 Cims, 3000ers and county high points</b> according to <a href="https://mirador.cat" target="_blank" rel="noopener">mirador.cat</a></li><li><b>Trek huts</b> from each trek's website</li><li><b>Trek tracks</b> OpenStreetMap relations or, if none, calculated with <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a>; elevations from the EU-DEM model via OpenTopoData</li><li><b>Driving time</b> <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">OSRM · FOSSGIS</a>, amb carreteres d'OpenStreetMap (<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">fix the map</a>)</li><li><b>Snow depth</b> MeteoSwiss ICON-CH1 and KNMI HARMONIE, via Open-Meteo (CC BY 4.0), corrected with Meteocat and LWD Tirol stations. Read with om-file-format (GPL-2.0)</li><li><b>Snow</b> contains Copernicus Sentinel-2 data (via Element 84 and AWS); forests © <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0)</li><li><b>Hut opening and places</b> checked when you open the card: hut-reservation.org, entrepyr.eu, refuges.info, camptocamp.org and OpenStreetMap</li><li><b>Hut photos</b> links to refuges.info, camptocamp.org, escursionismo.it, capanneti.ch, Pyrénées Refuges and Refugis Lliures; the app stores none</li><li><b>Huts and shelters</b> <a href="https://www.refuges.info" target="_blank" rel="noopener">refuges.info</a> (CC BY-SA 2.0)</li><li><b>Bike passes</b> list from<a href="https://www.altimetrias.net" target="_blank" rel="noopener">APM · Altimetrías</a> (names and figures of each climb, with a link to its page; we don't use their images or tracks)</li><li><b>Towns</b> <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0)</li><li><b>Whole areas</b> OpenStreetMap map; relief from <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a></li></ul></div>`]};
   const con = !!c.refresh_token, el = $('#p-ajustos');
   if (st.aj && PAG[st.aj]) { const [nom, f] = PAG[st.aj]; el.innerHTML = `<button class="back" type="button" data-ajhome>‹ Settings</button><h2>${nom}</h2>${f()}`; return; }
   const nz = zones(), nr = regsOff().length, z = nz + nr, dia = c.last_sync ? new Date(c.last_sync * 1000) : null, avui = dia && dia.toDateString() === new Date().toDateString();

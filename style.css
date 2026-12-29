@@ -1149,3 +1149,6 @@ body.following:not(.fpoc) #fProx{height:calc(34px*(1 - var(--k,0)));margin-top:c
 
 .gxt{display:grid;grid-template-columns:auto 1fr auto;gap:7px 10px;align-items:center;margin:14px 0 8px;font-size:14px}.gxt.dm{grid-template-columns:auto 1fr auto auto}.gxt small{color:var(--mute);font-size:12.5px;text-align:right}.gxt small:first-child{text-align:left}.gxt span{color:var(--mute);white-space:nowrap}.gxt i{height:10px;border-radius:5px;background:color-mix(in srgb,var(--line) 45%,transparent);overflow:hidden}.gxt u{display:block;height:100%;border-radius:5px}.gxt b{text-align:right;font-weight:600;white-space:nowrap}
 .gxb{margin-top:12px}.gxb .btn{margin:0}
+
+.gxe{display:grid;grid-template-columns:1fr auto;gap:6px 10px;margin:14px 0 8px;font-size:14px}.gxe small{color:var(--mute);font-size:12.5px}.gxe em{font-style:normal;color:var(--mute);margin-left:6px;white-space:nowrap}.gxe b{font-weight:600;white-space:nowrap;text-align:right}
+.lgn .ctr{margin:2px 0 7px}

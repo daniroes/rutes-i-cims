@@ -2,7 +2,7 @@
 /* Gruix de neu, segons els models del temps (fil del terreny).
    El satèl·lit diu on n'hi ha; això, quanta. Als Alps, ICON-CH1 de MeteoSwiss (1 km, cada 3 hores); a la resta d'Europa, HARMONIE del KNMI (5,5 km).
    Els fitxers són els oberts d'Open-Meteo: només se'n demanen els trossos de la zona, sense clau ni servidor.
-   Contrastat el 29/12/2026 amb estacions que mesuren la neu: 146 al Tirol, error mitjà de 29 cm; 19 a Catalunya, 9 cm (14 a la muntanya). */
+   Contrastat el 29/12/2026 amb estacions que mesuren la neu: 146 al Tirol, error mitjà de 29 cm; 18 a Catalunya, 10 cm (12 per sobre de 1.500 m). */
 const GX = (() => {
   const U = 'https://openmeteo.s3.amazonaws.com/', rad = Math.PI / 180;
   const MOD = {
@@ -44,11 +44,31 @@ const GX = (() => {
       const d = Math.hypot(y - i, x - j) * m.km; if (d > m.R) continue; const k = (y - F.i0) * F.w + x - F.j0, g = F.g[k], h = F.h[k]; if (!(g >= 0) || !(h > -500)) continue; const e = h - ele, q = Math.exp(-((d / m.sd) ** 2) - (e / m.se) ** 2) + 1e-9 * Math.exp(-Math.abs(e) / 50); w += q; s += q * Math.min(g, 6); }
     return w ? s / w : NaN;
   }
+  /* estacions que mesuren la neu ara mateix, per corregir el model: Meteocat (Catalunya) i el servei d'allaus del Tirol.
+     Traient cada estació i estimant-la amb les altres, l'error baixa de 29 a 23 cm al Tirol i de 12 a 11 al Pirineu. Un model de 2 km (DMI) hi fallava 33 cm */
+  const XE = {'CG':['Molló - Fabert',42.3772,2.4145,1405],'DG':['Núria',42.3985,2.1552,1971],'DP':['Das - Aeròdrom',42.386,1.8664,1096],'VS':['Lac Redon',42.6384,0.7789,2245],'XH':['Sort',42.4054,1.13,677],'XK':['Puig Sesolles',41.7736,2.4377,1666],'XR':['Prades',41.3148,0.9816,927],'YN':['Vielha - Elipòrt',42.6974,0.802,1029],'YT':['Bonabé',42.7509,1.0753,1691],'Z1':['Bonaigua',42.6469,0.9849,2262],'Z2':['Boí',42.466,0.884,2537],'Z3':['Malniu',42.4661,1.7785,2229],'Z5':['Certascan',42.7003,1.272,2398],'Z6':['Sasseuva',42.7701,0.732,2226],'Z7':['Espot',42.5341,1.0547,2519],'Z9':['Cadí Nord',42.2927,1.715,2145],'ZB':['Salòria',42.5194,1.366,2451],'ZC':['Ulldeter',42.421,2.2459,2413],'ZE':['Port del Comte',42.1908,1.5321,2288]};
+  const ES = {cat: {on: (a, b) => a > 41.4 && a < 43.1 && b > .2 && b < 3, u: () => 'https://analisi.transparenciacatalunya.cat/resource/nzvn-apee.json?codi_variable=38&$order=data_lectura%20DESC&$limit=120', l: j => { const S = {}; for (const x of j) if (XE[x.codi_estacio] && !S[x.codi_estacio]) { const e = XE[x.codi_estacio]; S[x.codi_estacio] = {n: e[0], la: e[1], lo: e[2], e: e[3], h: +x.valor_lectura / 100, t: Date.parse(x.data_lectura + 'Z')}; } return Object.values(S); }},
+    tir: {on: (a, b) => a > 46.5 && a < 47.8 && b > 9.9 && b < 13.1, u: () => 'https://static.avalanche.report/weather_stations/stations.geojson', l: j => j.features.filter(f => f.properties.HS != null).map(f => ({n: f.properties.name, la: f.geometry.coordinates[1], lo: f.geometry.coordinates[0], e: f.geometry.coordinates[2], h: f.properties.HS / 100, t: Date.parse(f.properties.date)}))}};
+  const EM = new Map(); async function estacions(la, lo) {
+    const k = Object.keys(ES).find(k => ES[k].on(la, lo)); if (!k) return []; let h = EM.get(k); if (!h || Date.now() - h.t > 18e5) { h = {t: Date.now(), p: fetch(ES[k].u(), {signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined}).then(r => { if (!r.ok) throw new Error('estacions'); return r.json(); }).then(ES[k].l)}; EM.set(k, h); h.p.catch(() => EM.delete(k)); }
+    try { return (await h.p).filter(s => Date.now() - s.t < 12 * 36e5 && s.h >= 0 && s.h < 6 && s.e > 500); } catch (e) { return []; }
+  }
+  const dKm = (a, b, c, d) => Math.hypot((a - c) * 111.2, (b - d) * 111.2 * Math.cos(a * rad));
+  // quant s'equivoca el model a cada estació, i què toca corregir a un altre lloc: menys com més lluny i com més diferent l'alçada
+  async function falla(m, a, b, c, d, R) {   // les de la zona i les de fins a R km
+    const g = R / 111, S = (await estacions((a + c) / 2, (b + d) / 2)).filter(s => s.la > a - g && s.la < c + g && s.lo > b - g * 1.5 && s.lo < d + g * 1.5); if (!S.length) return [];
+    const v = Math.ceil(m.R / m.km) + 1, I = S.map(s => ij(m, s.la, s.lo)), A = I.map(q => q[0]), B = I.map(q => q[1]), F = await finestra(m, Math.floor(Math.min(...A)) - v, Math.ceil(Math.max(...A)) + v + 1, Math.floor(Math.min(...B)) - v, Math.ceil(Math.max(...B)) + v + 1, Date.now()); if (!F) return [];
+    return S.map((s, i) => ({...s, f: s.h - punt(m, F, I[i][0], I[i][1], s.e)})).filter(s => s.f === s.f);
+  }
+  const corr = (m, S, la, lo, e) => { let w = 0, q = 0; const r = m === MOD.ch ? 15 : 25, h = m === MOD.ch ? 300 : 400; for (const s of S) { const d = dKm(la, lo, s.la, s.lo); if (d > r * 2) continue; const k = Math.exp(-((d / r) ** 2) - ((s.e - e) / h) ** 2); w += k; q += k * s.f; } return w ? q / (w + (m === MOD.ch ? .6 : .3)) : 0; };
   /* al llarg d'una ruta, en cm: ara i demà al matí */
   async function ruta(P) {
     const k = tria(P); if (!k) return null; const m = MOD[k], I = P.map(p => ij(m, p[0], p[1])), v = Math.ceil(m.R / m.km) + 1; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [i, j] of I) { a = Math.min(a, i); b = Math.max(b, i); c = Math.min(c, j); d = Math.max(d, j); }
-    const dm = new Date(); dm.setDate(dm.getDate() + 1); dm.setHours(8, 0, 0, 0); const W = t => finestra(m, Math.floor(a) - v, Math.ceil(b) + v + 1, Math.floor(c) - v, Math.ceil(d) + v + 1, t), [A, D] = await Promise.all([W(Date.now()), W(+dm).catch(() => null)]); if (!A) return null;
-    const G = F => F && I.map(([i, j], n) => { const g = punt(m, F, i, j, P[n][2]); return isNaN(g) ? -1 : Math.round(g * 100); }); return {k, r: A.r, g: G(A), d: G(D)};
+    const dm = new Date(); dm.setDate(dm.getDate() + 1); dm.setHours(8, 0, 0, 0); const W = t => finestra(m, Math.floor(a) - v, Math.ceil(b) + v + 1, Math.floor(c) - v, Math.ceil(d) + v + 1, t), la = P.map(p => p[0]), lo = P.map(p => p[1]), min = q => q.reduce((x, y) => Math.min(x, y)), max = q => q.reduce((x, y) => Math.max(x, y)), [A, D, E] = await Promise.all([W(Date.now()), W(+dm).catch(() => null), falla(m, min(la), min(lo), max(la), max(lo), m === MOD.ch ? 30 : 50).catch(() => [])]); if (!A) return null; const C = P.map(p => E.length ? corr(m, E, p[0], p[1], p[2]) : 0);
+    const G = F => F && I.map(([i, j], n) => { const g = punt(m, F, i, j, P[n][2]); return isNaN(g) ? -1 : Math.round(Math.max(0, g + C[n]) * 100); });
+    // les tres estacions més útils: a prop i d'una alçada que la ruta toca
+    const e0 = min(P.map(p => p[2])), e1 = max(P.map(p => p[2])), pas = Math.max(1, Math.floor(P.length / 40)), T = E.map(s => { let k = 1e9; for (let i = 0; i < P.length; i += pas) k = Math.min(k, dKm(P[i][0], P[i][1], s.la, s.lo)); return {n: s.n, e: Math.round(s.e), h: Math.round(s.h * 100), km: Math.round(k), p: k + Math.max(0, e0 - s.e, s.e - e1) / 20}; }).filter(s => s.km <= 30 && s.p < 45).sort((x, y) => x.p - y.p).slice(0, 3).map(({p, ...s}) => s);
+    return {k, r: A.r, g: G(A), d: G(D), est: T, aj: E.length > 0};
   }
   /* capa del mapa. [des de cm, color] */
   const COL = [[1, [236, 214, 150, 150]], [10, [176, 224, 240, 165]], [25, [104, 178, 232, 175]], [50, [48, 118, 214, 180]], [100, [74, 58, 176, 185]], [200, [120, 30, 130, 190]]];
@@ -56,11 +76,11 @@ const GX = (() => {
     const N = 32, n = 2 ** z, la = q => Math.atan(Math.sinh(Math.PI * (1 - 2 * q / n))) / rad, P = []; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) P.push([la(y + j / N), (x + i / N) / n * 360 - 180]);
     const im = new ImageData(256, 256), p = im.data, cv = new OffscreenCanvas(256, 256), fi = () => { cv.getContext('2d').putImageData(im, 0, 0); return {b: cv.transferToImageBitmap()}; }, k = tria(P); if (!k) return fi();
     const m = MOD[k], I = P.map(q => ij(m, q[0], q[1])), v = Math.ceil(m.R / m.km) + 1; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [i, j] of I) { a = Math.min(a, i); b = Math.max(b, i); c = Math.min(c, j); d = Math.max(d, j); }
-    const [F, E] = await Promise.all([finestra(m, Math.floor(a) - v, Math.ceil(b) + v + 1, Math.floor(c) - v, Math.ceil(d) + v + 1, Date.now()), alt ? alt(z, x, y) : null]); if (!F) return fi();
+    const [F, E] = await Promise.all([finestra(m, Math.floor(a) - v, Math.ceil(b) + v + 1, Math.floor(c) - v, Math.ceil(d) + v + 1, Date.now()), alt ? alt(z, x, y) : null]); if (!F) return fi(); const Z = E ? await falla(m, P[P.length - 1][0], P[0][1], P[0][0], P[P.length - 1][1], m === MOD.ch ? 30 : 50).catch(() => []) : [];
     /* amb relleu: a cada node de la reixa es calcula el gruix a sis alçades, i cada píxel agafa la seva */
     const G = (N + 1) * (N + 1), sp = q => { const u = Math.min(N - 1e-6, (q + .5) / 256 * N), i = Math.floor(u); return [i, u - i]; };
     if (E) { let lo = 1e9, hi = -1e9; for (const e of E) if (e === e) { lo = Math.min(lo, e); hi = Math.max(hi, e); } if (hi < lo) return fi(); const K = Math.max(2, Math.min(24, Math.ceil((hi - lo) / 100) + 1)), st = Math.max(1, (hi - lo) / (K - 1)), T = new Float32Array(9 * 9 * K);
-      for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) { const [u, w] = I[j * 4 * (N + 1) + i * 4]; for (let h = 0; h < K; h++) T[(j * 9 + i) * K + h] = punt(m, F, u, w, lo + h * st); }
+      for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) { const o = j * 4 * (N + 1) + i * 4, [u, w] = I[o]; for (let h = 0; h < K; h++) T[(j * 9 + i) * K + h] = Math.max(0, punt(m, F, u, w, lo + h * st) + (Z.length ? corr(m, Z, P[o][0], P[o][1], lo + h * st) : 0)); }
       for (let y1 = 0; y1 < 256; y1++) for (let x1 = 0; x1 < 256; x1++) { const e = E[y1 * 256 + x1]; if (e !== e) continue; const u = (x1 + .5) / 32, w = (y1 + .5) / 32, i = Math.min(7, Math.floor(u)), j = Math.min(7, Math.floor(w)), fu = u - i, fw = w - j, q = (e - lo) / st, h = Math.min(K - 2, Math.floor(q)), fh = q - h; let s = 0; for (let b1 = 0; b1 < 2; b1++) for (let a1 = 0; a1 < 2; a1++) { const o = ((j + b1) * 9 + i + a1) * K + h; s += (a1 ? fu : 1 - fu) * (b1 ? fw : 1 - fw) * (T[o] * (1 - fh) + T[o + 1] * fh); } pinta(y1 * 256 + x1, s * 100); }
     } else { const V = new Float32Array(G); for (let q = 0; q < G; q++) { const i = Math.floor(I[q][0]), j = Math.floor(I[q][1]), u = I[q][0] - i, w = I[q][1] - j, g = (r, s) => { const x = F.g[(r - F.i0) * F.w + s - F.j0]; return x >= 0 ? x : 0; }; V[q] = (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - w) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * w; }
       for (let y1 = 0; y1 < 256; y1++) { const [j, w] = sp(y1); for (let x1 = 0; x1 < 256; x1++) { const [i, u] = sp(x1), o = j * (N + 1) + i; pinta(y1 * 256 + x1, 100 * ((V[o] * (1 - u) + V[o + 1] * u) * (1 - w) + (V[o + N + 1] * (1 - u) + V[o + N + 2] * u) * w)); } } }
