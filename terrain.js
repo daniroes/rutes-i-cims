@@ -332,6 +332,31 @@ async function taca(z, s, w, n, e) {
     return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; };
   f.N = N; f.te = T.some(Boolean); f.falta = T.filter(t => !t).length / T.length; return f;
 }
+/* Es veu de debò? El relleu gruixut fa les carenes més baixes i els cims de darrere hi «passaven»: de cada dos noms, un era tapat.
+   Aquí es repassa cada cim amb el relleu fi, però només als llocs del camí que el podrien tapar. Torna quants radiants en sobresurten (negatiu: tapat).
+   El que tapa compta si és una altra muntanya. Una carena del mateix cim, gairebé igual d'alta, no l'amaga: és el que se'n veu */
+const FI = [[1.5, 14], [4, 13], [8, 12], [25, 11], [999, 10]];
+async function finsOn(lat, lon, ull, alt, C, el, D) {
+  const KY = 110.54, mal = new Set(), R = [], ang = (e, d) => (e - ull - d * d * 1e6 * .87 / 12742000) / (d * 1000), err = d => d < 4 ? 14 : d < 16 ? 70 : 140;
+  const q1 = (t, X, Y) => bil(t, Math.max(0, Math.min(T5 - 1.001, X * T5 - .5)), Math.max(0, Math.min(T5 - 1.001, Y * T5 - .5)));
+  // els ulls, a l'alçada de debò: arran d'una carena, cinc metres de més ja fan veure què hi ha a l'altra banda
+  for (const Z of [14, 13]) { const X = mx(lon) * 2 ** Z, Y = my(lat) * 2 ** Z, t = await grosT(Z, Math.floor(X), Math.floor(Y)); if (t) { ull = Math.max(q1(t, X - Math.floor(X), Y - Math.floor(Y)), alt || 0) + 2; break; } }
+  const un = async ([i, az, g0, d, e0_]) => {
+    const g = ang(e0_, d);
+    const z = az * rad, sx = Math.sin(z), cy = Math.cos(z), marge = Math.max(.08, Math.min(.7, d * .02)), seu = d - Math.max(marge, Math.min(1.6, d * .1)), tol = 40 / (d * 1000); let m = -9, mp = -9;
+    // els primers 50 m no compten: el GPS no afina tant
+    for (let k = 0; k < D.length && D[k] < d - marge; k++) {
+      if (D[k + 1] <= .05) continue; const a = Math.max(.05,D[k]), b = Math.min(D[k + 1] ?? d, d - marge), e = el((a + b) / 2, sx, cy), e0 = el(a, sx, cy), al = Math.max(e === e ? e : -1e9, e0 === e0 ? e0 : -1e9); if (al < -1e8 || ang(al + err(a), a) < Math.max(g - .002, a > seu ? mp : m)) continue;
+      const Z = FI.find(f => a < f[0])[1], N = 2 ** Z, pas = 40075 * Math.cos(lat * rad) / N / T5 / 1.2; let algun = false;
+      for (let s = a; s < b; s += pas) { const la = lat + s * cy / KY, lo = lon + s * sx / (111.32 * Math.cos((lat + s * cy / KY / 2) * rad)), X = mx(lo) * N, Y = my(la) * N, ct = Z + '/' + Math.floor(X) + '/' + Math.floor(Y), t = mal.has(ct) ? null : await grosT(Z, Math.floor(X), Math.floor(Y)); if (!t) { mal.add(ct); break; } algun = true; const v = ang(q1(t, X - Math.floor(X), Y - Math.floor(Y)), s); if (s > seu) { if (v > mp) mp = v; } else if (v > m) m = v; if (m > g + .001 || mp > g + tol) return [i, az, g0, d, -1]; }
+      if (!algun) { const v = ang(al, a); if (a > seu) mp = Math.max(mp, v); else m = Math.max(m, v); }   // sense el relleu fi (sense connexió), el que hi hagi
+    }
+    // tapat a mitges per la seva pròpia carena: només si és el més alt d'allà. Els altres noms del mateix massís sobren
+    if (g - mp <= .0015 && C.some(q => q[0] !== i && q[4] > e0_ && Math.hypot((q[3] * Math.cos((q[1] - az) * rad)) - d, q[3] * Math.sin((q[1] - az) * rad)) < 1.6)) return [i, az, g0, d, -1];
+    return [i, az, g0, d, g - m];
+  };
+  const L = [...C].sort((a, b) => a[1] - b[1]); let n = 0; await Promise.all(Array.from({length: 6}, async () => { while (n < L.length) { const k = n++; R[k] = await un(L[k]); } })); return R;
+}
 /* Què es veu des d'un punt: l'horitzó cada quart de grau, en quatre plans de distància, i els cims que no queden tapats */
 async function horitzo(lat, lon, alt, P, km = 80) {
   const KY = 110.54, KX = 111.32 * Math.cos(lat * rad), caixa = km => [lat - km / KY, lon - km / KX, lat + km / KY, lon + km / KX];
@@ -346,9 +371,11 @@ async function horitzo(lat, lon, alt, P, km = 80) {
   for (const [i, la, lo, e] of P) {
     const dy = (la - lat) * KY, dx = (lo - lon) * 111.32 * Math.cos((la + lat) / 2 * rad), d = Math.hypot(dx, dy); if (d < .15 || d > km || (d > 80 && e < 1500)) continue;
     const g = ang(e, d), sx = dx / d, cy = dy / d, marge = Math.max(.06, d * .02); let tapa = false; for (const q of D) { if (q > d - marge) break; if (ang(el(q, sx, cy), q) > g + .0012) { tapa = true; break; } }
-    if (!tapa) vis.push([i, (Math.atan2(dx, dy) / rad + 360) % 360, g, d]);
+    if (!tapa) vis.push([i, (Math.atan2(dx, dy) / rad + 360) % 360, g, d, e]);
   }
-  return {ull: Math.round(ull), H, vis, falta: F[2].falta};
+  // com a mínim, que en sobresurti una dècima de grau: menys no es distingeix
+  const bons = (await finsOn(lat, lon, ull, alt, vis, el, D)).filter(x => x[4] > .0015);
+  return {ull: Math.round(ull), H, vis: bons, falta: F[2].falta};
 }
 // ombres i altituds d'un requadre, de la mida que es demani
 async function relleu([s, w, n, e], W, Hh) {

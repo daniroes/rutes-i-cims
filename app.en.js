@@ -2288,7 +2288,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 101;
+const VERSIO = 102;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -2564,7 +2564,7 @@ const diaResum = p => { const d = diaDe(p); if (!d) return ''; if (d.lim == null
 function diaDetall(p) {
   const d = diaDe(p); if (!d) return ''; const a = d.s + d.c, z0 = d5(a + d.h), z1 = d5(a + d.llarg), tard = d.fo != null && z1 > d.fo, L = [];
   if (d.c) L.push([dHm(d5(a)), 'You start', cxTx(d.x.s) + ' by car']); if (d.cim) L.push(['~' + dHm(d5(a + d.cim)), 'Highest point', '']); L.push([`${dHm(z0)} – ${dHm(z1)}`, d.c ? 'Back at the car' : 'You finish', '', tard ? 'falta' : '']); if (d.c) L.push([`${dHm(d5(z0 + d.c))} – ${dHm(d5(z1 + d.c))}`, 'You\'re home', '']); if (d.fo != null) L.push([dHm(d.fo), 'It gets dark', '']);
-  return `<div class="diah"><button type="button" data-diah="-15" aria-label="15 minutes earlier">−</button><div><small>${d.c ? 'You leave' : 'You start'}${d.n ? ' tomorrow' : ''}</small><b>${dHm(d.s)}</b></div><button type="button" data-diah="15" aria-label="15 minutes later">+</button></div><ul class="dial">${L.map(([h, t, s, c]) => `<li class="${c || ''}"><b>${h}</b><span>${t}${s ? `<small>${s}</small>` : ''}</span></li>`).join('')}</ul>${tard ? '<p class="falta">You might be back after dark.</p>' : ''}<p class="hint">With short breaks. Drive without traffic.</p>`;
+  return `<div class="diah"><button type="button" data-diah="-15" aria-label="15 minutes earlier">−</button><div><small>${d.c ? 'You leave' : 'You start'}${d.n ? ' tomorrow' : ''}</small><b>${dHm(d.s)}</b></div><button type="button" data-diah="15" aria-label="15 minutes later">+</button></div><ul class="dial">${L.map(([h, t, s, c]) => `<li class="${c || ''}"><b>${h}</b><span>${t}${s ? `<small>${s}</small>` : ''}</span></li>`).join('')}</ul>${tard ? '<p class="falta">You might be back after dark.</p>' : ''}<p class="hint">With short breaks.${d.x && d.x.tt ? '' : ' Drive without traffic.'}</p>`;
 }
 // en una frase: [text, color]
 function nvFrase(x) {
@@ -2804,9 +2804,25 @@ const cxDe = pl => { const a = CX.p, b = cxInici(pl); if (!a || !b) return null;
 const cxDesa = (a, b, x) => { const m = cxMem(); m[cxClau(a, b)] = {...x, v: 3, t: Date.now()}; const K = Object.keys(m); if (K.length > 200) for (const k of K.sort((x, y) => m[x].t - m[y].t).slice(0, 60)) delete m[k]; ls.set('cotxe', m); };
 const cxTx = s => { const m = Math.round(s / 60); if (m < 60) return `${m < 10 ? Math.max(1, m) : Math.round(m / 5) * 5} min`.replace('60 min', '1 h'); const q = Math.round(m / 5) * 5; return `${Math.floor(q / 60)} h${q % 60 ? ' ' + String(q % 60).padStart(2, '0') : ''}`; };
 const cxBoto = pl => { const x = cxDe(pl); return `<button class="arr" type="button" aria-label="${x ? `How to get there: ${cxTx(x.s)} by car` : 'How to get there'}" data-parriba>${UI.cotxe}<b>${x ? cxTx(x.s) : 'Get there'}</b></button>`; };
-const cxPeu = pl => { const x = cxDe(pl); return x ? `${cxTx(x.s)} by car · ${fmtN(Math.round(x.m / 1000))} km${x.pt ? ' · toll road' : ''}<br>Not counting traffic or closed passes${x.p > 400 ? `<br>The last ${nvM(x.p)}, on a dirt track` : ''}${x.f > 300 ? `<br>The road ends ${nvM(x.f)} before the start` : ''}` : CX.no === 'lloc' ? 'Turn on location to see the driving time' : ''; };
+const cxPeu = pl => { const x = cxDe(pl); return x ? `${cxTx(x.s)} by car · ${fmtN(Math.round(x.m / 1000))} km${x.pt ? ' · toll road' : ''}<br>${x.tt ? `With traffic at ${fmtHm(new Date(x.t))}${x.d >= 120 ? ` · +${Math.round(x.d / 60)} min` : ''} · TomTom` : 'Not counting traffic or closed passes'}${x.p > 400 ? `<br>The last ${nvM(x.p)}, on a dirt track` : ''}${x.f > 300 ? `<br>The road ends ${nvM(x.f)} before the start` : ''}` : CX.no === 'lloc' ? 'Turn on location to see the driving time' : ''; };
 const cxQue = p => { const x = cxDe(p); return x ? ` · <span class="cxl">${UI.cotxe}${cxTx(x.s)}</span>` : ''; }, cxLi = p => `<span data-cxp="${esc(p.id)}">${cxQue(p)}</span>`;
-const cxCalc = (a, b) => cxOsrm(a, b).catch(() => cxValhalla(a, b));
+/* Amb trànsit de debò: TomTom, si hi has posat la teva clau (gratuïta, sense targeta). Es queda en aquest mòbil i no va a les còpies.
+   Sense clau, o si no respon, OSRM. Comparat amb 11 rutes conegudes: OSRM corregit s'equivoca un 10 % de mitjana, Valhalla un 15 */
+let ttK = null, ttM = ''; DB.get('tomtom').then(c => { if (c && c.clau) { ttK = c.clau; st.dirty.ajustos = true; } }).catch(() => {});
+async function cxTomTom(a, b, k = ttK) {
+  const r = await fetch(`https://api.tomtom.com/routing/1/calculateRoute/${a[0].toFixed(3)},${a[1].toFixed(3)}:${b[0].toFixed(5)},${b[1].toFixed(5)}/json?key=${encodeURIComponent(k)}&traffic=true&travelMode=car&routeRepresentation=summaryOnly&computeTravelTimeFor=all`, {signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined}); if (!r.ok) throw new Error('tt' + r.status);
+  const s = ((await r.json()).routes || [])[0]?.summary; if (!s || !(s.travelTimeInSeconds > 0)) throw new Error('cap'); return {s: s.travelTimeInSeconds, m: s.lengthInMeters, p: 0, f: 0, tt: 1, d: Math.max(s.trafficDelayInSeconds || 0, s.noTrafficTravelTimeInSeconds ? s.travelTimeInSeconds - s.noTrafficTravelTimeInSeconds : 0)};
+}
+const cxLliure = (a, b) => cxOsrm(a, b).catch(() => cxValhalla(a, b)), cxCalc = (a, b) => ttK ? cxTomTom(a, b).catch(() => cxLliure(a, b)) : cxLliure(a, b);
+// val encara? El trànsit canvia: al cap d'un quart es torna a mirar
+const cxBe = x => !!(x && x.m && (!ttK || (x.tt && Date.now() - x.t < 9e5)));
+const ttHtml = () => ttK ? `<div class="sec"><h3>With traffic</h3><p>From TomTom, with your key. Checked every 15 minutes.</p><button class="btn block" type="button" id="ttFora">Remove the key</button></div>`
+  : `<div class="sec"><p>Right now it ignores traffic and is off by 10 % on average. With a TomTom key, it counts live traffic.</p></div><div class="sec"><h3>Add traffic</h3><ol><li>Create a free account at <a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a>. No card needed.</li><li>Copy the API key and paste it here.</li></ol><form id="ttForm"><div class="field"><label for="ttC">TomTom key</label><input id="ttC" type="password" autocomplete="off" required></div><button class="btn primary block" type="submit">Check and save</button></form>${ttM ? `<p class="err">${esc(ttM)}</p>` : ''}<p class="hint">The key stays on this phone. Free up to 2,500 requests a day.</p></div>`;
+async function ttDesa(k) {
+  if (k.length < 10) return toast('Paste the whole key', 3000); if (!navigator.onLine) return toast('You\'re offline', 3000); toast('Checking…', 0);
+  try { await cxTomTom([46.506, 13.586], [46.389, 13.476], k); ttK = k; ttM = ''; await DB.set('tomtom', {clau: k}); st.dirty.perfer = true; toast('Done ✓ Times now include traffic', 3500); } catch (e) { $('#toast').hidden = true; ttM = /tt(401|403)/.test(e.message) ? 'TomTom doesn\'t accept this key' : /tt429/.test(e.message) ? 'Too many requests today. Try tomorrow' : 'TomTom isn\'t responding. Try again'; } renderAjustos();
+}
+
 const cxDemana = async (u, cos) => { const r = await fetch(u, {...(cos ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(cos)} : {}), signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined}); if (!r.ok) throw new Error(r.status); return r.json(); };
 const VALH = 'https://valhalla1.openstreetmap.de/';
 // punts d'una línia codificada (f: 1e5 o 1e6)
@@ -2829,7 +2845,7 @@ async function cxOsrm(a, b) {
 async function cotxe(pl) {
   const b = cxInici(pl); if (!b || CX.on === pl.id) return; CX.on = pl.id;
   try {
-    const a = await cxOn(); CX.no = a ? '' : 'lloc'; if (!a) return; CX.p = a; const pinta = () => { const e = st.plan === pl.id && $('#p-perfer [data-parriba]'); if (e) e.outerHTML = cxBoto(pl); const t = e && $('#terrBox'); if (t && t.children.length) t.innerHTML = terrainHtml(pl); }, x = cxDe(pl); if (x) pinta(); if ((x && x.m && !x.a) || !navigator.onLine || Date.now() - CX.mal < 3e4) return;
+    const a = await cxOn(); CX.no = a ? '' : 'lloc'; if (!a) return; CX.p = a; const pinta = () => { const e = st.plan === pl.id && $('#p-perfer [data-parriba]'); if (e) e.outerHTML = cxBoto(pl); const t = e && $('#terrBox'); if (t && t.children.length) t.innerHTML = terrainHtml(pl); }, x = cxDe(pl); if (x) pinta(); if (cxBe(x) || !navigator.onLine || Date.now() - CX.mal < 3e4) return;
     const d = hav(a[0], a[1], b[0], b[1]); if (d < 2500 || d > 2e6) return; cxDesa(a, b, await cxCalc(a, b)); pinta(); st.dirty.perfer = true;
   } catch (e) { CX.mal = Date.now(); } finally { if (CX.on === pl.id) CX.on = null; }
 }
@@ -2839,7 +2855,7 @@ async function cxLlista(R) {
   try {
     const a = await cxOn(); if (!a) return; CX.p = a; Pinta(); const V = new Set();
     while (navigator.onLine && fets < 40 && tab === 'perfer' && !st.plan) {
-      const p = CX.vol.find(p => { const b = cxInici(p); if (!b || cxDe(p) || V.has(cxClau(a, b))) return false; const d = hav(a[0], a[1], b[0], b[1]); return d > 2500 && d < 6e5; }); if (!p) break;
+      const p = CX.vol.find(p => { const b = cxInici(p); if (!b || cxBe(cxDe(p)) || V.has(cxClau(a, b))) return false; const d = hav(a[0], a[1], b[0], b[1]); return d > 2500 && d < 6e5; }); if (!p) break;
       const b = cxInici(p), t = Date.now(); V.add(cxClau(a, b)); try { cxDesa(a, b, await cxCalc(a, b)); fets++; Pinta(); } catch (e) { if (e.message !== 'cap' && e.message !== 'lluny') throw e; } await new Promise(f => setTimeout(f, Math.max(0, 1050 - (Date.now() - t))));
     }
   } catch (e) { CX.mll = Date.now(); } finally { CX.ll = 0; if (fets && st.ordC === 'prop' && st.carp && !st.plan && tab === 'perfer' && !$('.arrs') && !DR.on) renderPlans(); }
@@ -5182,7 +5198,7 @@ async function camTot(pos) {
 async function camCalc(pos, R) {
   { const c = R.filter(x => x[3] > 0 && hav(pos.la, pos.lo, x[4], x[5]) < 45).sort((a, b) => b[3] - a[3])[0]; pos.al = c ? c[3] : null; }
   const h = await ask2('horitzo', {lat: pos.la, lon: pos.lo, alt: pos.al, km: CAM.D, P: R.map(x => [String(x[0]), x[4], x[5], x[3]])}); if (!CAM.on || CAM.pos !== pos) return;
-  const N = new Map(R.map(x => [String(x[0]), x])); CAM.d = h; CAM.des = performance.now(); if (!CAM.pan && QK.S !== pos) ask2('silu', {lat: pos.la, lon: pos.lo, alt: pos.al, km: CAM.D > 80 ? 200 : 140}).then(() => { QK.S = pos; }).catch(() => {}); CAM.P = h.vis.map(([id, az, g, d]) => { const x = N.get(id); return {id, n: x[1], e: x[3], la: x[4], lo: x[5], az, g, d, w: g * 9 + (x[3] || 0) / 2500 - d / (CAM.D > 80 ? 110 : 45) + (st.inList.has(id) ? .8 : 0)}; });
+  const N = new Map(R.map(x => [String(x[0]), x])); CAM.d = h; CAM.des = performance.now(); if (!CAM.pan && QK.S !== pos) ask2('silu', {lat: pos.la, lon: pos.lo, alt: pos.al, km: CAM.D > 80 ? 200 : 140}).then(() => { QK.S = pos; }).catch(() => {}); CAM.P = h.vis.map(([id, az, g, d, s]) => { const x = N.get(id); return {id, n: x[1], e: x[3], la: x[4], lo: x[5], az, g, d, w: Math.min(0, (s - .008) * 90) + g * 9 + (x[3] || 0) / 2500 - d / (CAM.D > 80 ? 110 : 45) + (st.inList.has(id) ? .8 : 0)}; });
   // un cim enganxat a un altre de més alt (una avantcima) només surt si hi ha lloc
   for (const p of CAM.P) if (CAM.P.some(q => q !== p && q.e > p.e && Math.abs(q.az - p.az) < 6 && Math.abs(q.d - p.d) < 1.5 && hav(q.la, q.lo, p.la, p.lo) < 1300)) p.w -= 3;
   { const net = n => String(n || '').split(' / ')[0].normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCase(), V = new Map(); CAM.P.sort((a, b) => b.w - a.w); CAM.P = CAM.P.filter(p => { const k = net(p.n), L = V.get(k); if (!L) { V.set(k, [p]); return true; } if (L.some(q => Math.abs((q.e || 0) - (p.e || 0)) < 60 && hav(q.la, q.lo, p.la, p.lo) < 500)) return false; L.push(p); return true; }); }
@@ -5285,13 +5301,15 @@ function pnDibuixa(V, W, H, Fo, dy, viu) {
   if (!PN.cua && ple && performance.now() - (CAM.mog || 0) > 350) { const n = D.find(n => PN.S.get(n).rapid); if (n != null) pnDemana(n, m); }   // quan ja es veu tot, s'afina
   return ple;
 }
+// fins on s'hi veu, mirant cap aquí: el cim visible més llunyà
+function camFins(az) { let m = 0; for (const p of CAM.P) if (p.d > m && p.d <= (CAM.max || 80) && Math.abs((p.az - az + 540) % 360 - 180) < 25) m = p.d; return m < 1 ? 0 : Math.round(m); }
 function camDibuixa(foto) {
   const c = $('#camC'), W = c.clientWidth, H = c.clientHeight; if (!W) return; let x; if (foto) x = foto; else { const k = Math.min(2, devicePixelRatio || 1); if (c.width !== Math.round(W * k) || c.height !== Math.round(H * k)) { c.width = Math.round(W * k); c.height = Math.round(H * k); } x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, W, H); }
   const V = camVista(); if (!foto) camGira(V); const viu = $('#cam').classList.contains('viu'), {WF, HF, F: aF} = camMarc(), ap = WF > HF, pr = camPr(V, W, H, CAM.sens ? CAM.dp * CAM.zoom : 0), Fo = pr.Fo;
   const ma = pnDibuixa(V, W, H, Fo, CAM.sens ? CAM.dp * CAM.zoom : 0, viu); $('#cam').classList.toggle('mapa', ma && !viu);
   if (foto && !$('#camG').hidden) { if (!viu) { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5f8fb4'); g.addColorStop(.6, '#c3d6e0'); x.fillStyle = g; x.fillRect(0, 0, W, H); } x.drawImage($('#camG'), 0, 0, W, H); }
   if (!viu && !ma) { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2b4a63'); g.addColorStop(.55, '#9db9c9'); g.addColorStop(1, '#d9dfdc'); x.fillStyle = g; x.fillRect(0, 0, W, H); }
-  $('#camAz').textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(V.az / 45) % 8]} ${Math.round(V.az)}°`;
+  { const mx = camFins(V.az), t = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(V.az / 45) % 8]} ${Math.round(V.az)}°${mx ? ` · up to ${mx} km` : ''}`, e = $('#camAz'); if (e.textContent !== t) e.textContent = t; }
   const d = CAM.d; CAM.hit = []; if (!d) return;
   const vist = Math.ceil(Math.atan(Math.max(W, H) / 2 / Fo) * 180 / Math.PI) + 12, i0 = Math.round((V.az - vist) * 4), i1 = Math.round((V.az + vist) * 4), COL = ['#33443c', '#546a68', '#7b95a0', '#9fb6c3'];
   for (let q = 3; q >= 0; q--) {   // del pla més llunyà al més proper
@@ -5304,10 +5322,10 @@ function camDibuixa(foto) {
   x.save(); if (CAM.phi) { x.translate(W / 2, H / 2); x.rotate(CAM.phi * Math.PI / 180); x.translate(-WF / 2, -HF / 2); }   // d'aquí avall, en coordenades del dibuix dret
   const y0 = ap ? 14 : 72, m0 = ap ? 96 : 6, m1 = ap ? 66 : 6, fila = 38, files = Math.max(2, Math.floor((HF * (ap ? .5 : .42) - y0 + 2) / fila)), oc = Array.from({length: files}, () => []), T = []; let n = 0;
   for (const p of CAM.P) {
-    if (n >= 12) break; if (p.d > (CAM.max || 80)) continue; const q0 = pr(p.az, p.g), q = q0 && aF(q0[0], q0[1]); if (!q || q[0] < 6 || q[0] > WF - 6 || q[1] < y0 + 18 || q[1] > HF - 60) continue;
+    if (n >= 12) break; if (p.d > (CAM.max || 80)) continue; const q0 = pr(p.az, p.g), q = q0 && aF(q0[0], q0[1]); if (!q || q[0] < 6 || q[0] > WF - 6 || q[1] < y0 + 18 || q[1] > HF - 60 || T.some(t => Math.abs(t[5] - q[0]) < 24 && Math.abs(t[0].d - p.d) < 2)) continue;
     x.font = '600 14.5px Barlow, sans-serif'; const t2 = `${fmtN(p.e)} m · ${fmtN(p.d, p.d < 10 ? 1 : 0)} km`, w1 = x.measureText(p.n).width; x.font = '500 12px Barlow, sans-serif'; const w = Math.max(w1, x.measureText(t2).width) + 14, l = Math.max(m0, Math.min(WF - w - m1, q[0] - 14)); if (q[0] < l || q[0] > l + w) continue;
     let f = -1; for (let j = files - 1; j >= 0; j--) { const y = y0 + j * fila; if (y + fila > q[1] - 12) continue; if (!oc[j].some(o => l < o[1] + 6 && l + w > o[0] - 6)) { f = j; break; } } if (f < 0) continue; oc[f].push([l, l + w]); n++;
-    const y = y0 + f * fila; T.push([p, l, y, w, t2]); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(q[0], q[1] - 3); x.lineTo(q[0], y + 33); x.stroke(); x.fillStyle = st.auto.has(p.id) || st.marks[p.id] ? '#ffcf33' : '#fff'; x.beginPath(); x.arc(q[0], q[1], 3.2, 0, 7); x.fill();
+    const y = y0 + f * fila; T.push([p, l, y, w, t2, q[0]]); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(q[0], q[1] - 3); x.lineTo(q[0], y + 33); x.stroke(); x.fillStyle = st.auto.has(p.id) || st.marks[p.id] ? '#ffcf33' : '#fff'; x.beginPath(); x.arc(q[0], q[1], 3.2, 0, 7); x.fill();
   }
   for (const [p, l, y, w, t2] of T) {   // les etiquetes, per sobre de totes les ratlles
     x.fillStyle = 'rgba(15,19,23,.92)'; x.beginPath(); x.roundRect(l, y, w, 34, 8); x.fill(); x.fillStyle = st.auto.has(p.id) || st.marks[p.id] ? '#ffcf33' : '#fff'; x.font = '600 14.5px Barlow, sans-serif'; x.fillText(p.n, l + 7, y + 15.5); x.fillStyle = '#b9c4cd'; x.font = '500 12px Barlow, sans-serif'; x.fillText(t2, l + 7, y + 29); CAM.hit.push([l, y, l + w, y + 34, p]);
@@ -6001,6 +6019,7 @@ async function renderAjustos() {
       ${t ? `<ul class="ritme">${t}</ul>` : '<p><b>Not enough outings with time data yet.</b> You need 8 of each sport.' + (c.refresh_token ? ' Sync Strava and they\'ll come in by themselves.' : '') + '</p>'}${f.length ? `<p class="hint">${f.map(k => `${RNOM[k]}: only ${RITME['_' + k].n} of 8`).join(' · ')}. For now, an average pace is used.</p>` : ''}</div>
       <div class="grp"><div class="fila tema"><span class="fi">${UI.rellotge}</span><span class="ft"><b>Use</b><small>Swiss method: 4 km/h and 400 m/h</small></span><span class="seg"><button type="button" data-ritme="1" class="${on ? 'on' : ''}">Mine</button><button type="button" data-ritme="0" class="${on ? '' : 'on'}">Swiss</button></span></div></div>`; }],
     rellotges: ['Watches', rellHtml],
+    cotxe: ['Driving time', ttHtml],
     historial: ['Import history', () => `<div class="sec"><p>Request a zip with all your outings and choose it here, without unzipping. Repeated ones aren't duplicated.</p>
       <button class="btn primary block" type="button" data-pick>Choose the zip or files</button></div>
       <div class="sec"><h3>Where to request it</h3><ul class="fonts"><li><b>Garmin</b> <a href="https://www.garmin.com/account/datamanagement/exportdata" target="_blank" rel="noopener">garmin.com</a> › Export your data. It arrives by email.</li><li><b>Coros</b> from a computer, at <a href="https://t.coros.com" target="_blank" rel="noopener">Training Hub</a> › Activity List › Export Data, as FIT. It arrives by email.</li><li><b>Suunto</b> in its app: Settings › Account settings › Export data. It arrives by email.</li><li><b>Strava</b> on the website: Settings › My Account › Download or Delete Your Account › Request Your Archive.</li></ul></div>
@@ -6015,10 +6034,11 @@ async function renderAjustos() {
   el.innerHTML = `${IOS && !STANDALONE ? `<div class="sec">${avisDades()}</div>` : ''}
     <h2>Your outings</h2><div class="grp">${fila('data-aj="strava"', UI.sinc, 'Strava', !con ? 'Connect it and they come in by themselves' : busy ? 'Syncing…' : `Connected · ${fmtN(nS)} activities`)}${err ? `<p class="svm err">${esc(svMsg())}</p>` : ''}${fila('data-aj="rellotges"', UI.rellotge, 'Watches', gmC && gmC.clau ? 'Garmin connected' : 'Garmin, Suunto, Coros and Apple Watch')}${fila('data-aj="historial"', UI.entra, 'Import history', 'A zip with everything you\'ve done')}</div>
     <h2>On this phone</h2><div class="grp">${fila('data-aj="mapes"', UI.mapa, 'Offline maps', z ? [nz && `${nz} ${nz === 1 ? 'whole area' : 'whole areas'}`, nr && `${nr} from routes`].filter(Boolean).join(' · ') : 'Catalonia, Pyrenees and Alps', z ? fmtMB(mbZones() + mbRutes()) : '')}${fila('data-aj="copia"', UI.copia, 'Backup', ls.get('copiaAt') ? `Last: ${fmtDate(ls.get('copiaAt'))}` : 'Export or restore')}${fila('data-aj="espai"', UI.disc, 'Storage and data', 'What it uses and how to delete it', est?.usage ? fmtMB(est.usage) : '')}</div>
-    <h2>The app</h2><div class="grp">${NATIVE ? fila('id="actB"', UI.sinc, ...actTxt(), 'v' + VERSIO, ACT.nova() ? 'nova' : '') : ''}${fila('data-aj="ritme"', UI.rellotge, 'Your pace', RITME.peu ? `From ${fmtN(RITME.peu.n)} walking outings${RITME.corre ? ` and ${fmtN(RITME.corre.n)} running` : ''}` : 'Route times tailored to you')}<div class="fila tema"><span class="fi">${UI.sol}</span><span class="ft"><b>Appearance</b><small>Light is easier to read in the sun</small></span><span class="seg"><button type="button" data-tema="0" class="${ls.get('clar', false) ? '' : 'on'}">Dark</button><button type="button" data-tema="1" class="${ls.get('clar', false) ? 'on' : ''}">Light</button></span></div><div class="fila tema"><span class="fi">${UI.web}</span><span class="ft"><b>Language</b></span><span class="seg"><button type="button" data-llengua="ca" class="${LLENGUA === 'ca' ? 'on' : ''}">Català</button><button type="button" data-llengua="en" class="${LLENGUA === 'en' ? 'on' : ''}">English</button></span></div>${fila('data-aj="sobre"', UI.info, 'About the app', 'Where the data comes from', 'v' + VERSIO)}</div>`;
+    <h2>The app</h2><div class="grp">${NATIVE ? fila('id="actB"', UI.sinc, ...actTxt(), 'v' + VERSIO, ACT.nova() ? 'nova' : '') : ''}${fila('data-aj="cotxe"', UI.cotxe, 'Driving time', ttK ? 'With traffic' : 'Without traffic')}${fila('data-aj="ritme"', UI.rellotge, 'Your pace', RITME.peu ? `From ${fmtN(RITME.peu.n)} walking outings${RITME.corre ? ` and ${fmtN(RITME.corre.n)} running` : ''}` : 'Route times tailored to you')}<div class="fila tema"><span class="fi">${UI.sol}</span><span class="ft"><b>Appearance</b><small>Light is easier to read in the sun</small></span><span class="seg"><button type="button" data-tema="0" class="${ls.get('clar', false) ? '' : 'on'}">Dark</button><button type="button" data-tema="1" class="${ls.get('clar', false) ? 'on' : ''}">Light</button></span></div><div class="fila tema"><span class="fi">${UI.web}</span><span class="ft"><b>Language</b></span><span class="seg"><button type="button" data-llengua="ca" class="${LLENGUA === 'ca' ? 'on' : ''}">Català</button><button type="button" data-llengua="en" class="${LLENGUA === 'en' ? 'on' : ''}">English</button></span></div>${fila('data-aj="sobre"', UI.info, 'About the app', 'Where the data comes from', 'v' + VERSIO)}</div>`;
 }
 $('#p-ajustos').addEventListener('submit', async e => {
   e.preventDefault();
+  if (e.target.id === 'ttForm') return ttDesa($('#ttC').value.trim());
   if (e.target.id === 'gmForm') { const k = $('#gmK').value.trim(); if (k.length < 10) return toast('Paste the whole key', 3000); GM.msg = 'Connecting…'; const c = {clau: k}; try { await gmTok(c); gmC = c; await DB.set('garmin', c); GM.msg = ''; pintaGm(); gmSync(true).then(async () => { gmC = await DB.get('garmin'); pintaGm(); }); } catch (er) { gmC = null; GM.msg = gmTxt(er); pintaGm(); } return; }
   if (e.target.id === 'svForm') {
     const id = $('#cid').value.trim(), sec = $('#csec').value.trim();
@@ -6054,6 +6074,7 @@ $('#p-ajustos').addEventListener('click', async e => {
   if (id === 'svAudit') stravaAudit(false);
   if (id === 'svRecover') stravaAudit(true);
   if (id === 'svOff') { const c = await SV.cfg(); for (const k of ['access_token', 'refresh_token', 'expires_at', 'athlete']) delete c[k]; await SV.save(c); renderAjustos(); }
+  if (id === 'ttFora') { ttK = null; await DB.set('tomtom', null); st.dirty.perfer = true; return renderAjustos(); }
   if (id === 'bk') makeBackup();
   const od = e.target.closest('[data-offdel2]'); if (od) { const id = od.dataset.offdel2; if (st.offSure !== id) { st.offSure = id; return renderAjustos(); } st.offSure = null; await deleteOffline(id); toast('Map deleted', 2500); return renderAjustos(); }
   const ov = e.target.closest('[data-offveu2]'); if (ov) { const r = OFF.idx[ov.dataset.offveu2]; if (!r || !r.keys.length) return; const z = Math.max(...r.keys.map(k => +k.split('/')[0])), T = r.keys.map(k => k.split('/').map(Number)).filter(k => k[0] === z), N = 2 ** z, la = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N))) * 180 / Math.PI, X = T.map(k => k[1]), Y = T.map(k => k[2]); let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (const v of X) { x0 = Math.min(x0, v); x1 = Math.max(x1, v); } for (const v of Y) { y0 = Math.min(y0, v); y1 = Math.max(y1, v); } setBase(regSrc(r)); setSheet('peek'); map.fitBounds([[la(y1 + 1), x0 / N * 360 - 180], [la(y0), (x1 + 1) / N * 360 - 180]]); return; }
