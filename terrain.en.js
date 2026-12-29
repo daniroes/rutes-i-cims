@@ -224,6 +224,26 @@ function riskAt(la, lo, el, sl, as) {
   return sl >= lim ? 2 : sl >= lim - 5 && sl >= 25 ? 1 : 0;
 }
 
+/* ---------- a quines hores hi toca el sol ----------
+   Per a cada punt, cada 10 minuts: on és el sol, si alguna muntanya el tapa (fins a 14 km) i si el vessant hi mira. */
+function solOn(la, lo, ms) {
+  const n = ms / 864e5 - 10957.5, M = (357.529 + .98560028 * n) * rad, L = 280.459 + .98564736 * n, l = (L + 1.915 * Math.sin(M) + .02 * Math.sin(2 * M)) * rad, e = 23.439 * rad;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), de = Math.asin(Math.sin(e) * Math.sin(l)), h = ((18.697374558 + 24.06570982441908 * n) * 15 + lo) * rad - ra, a = la * rad;
+  const alt = Math.asin(Math.sin(a) * Math.sin(de) + Math.cos(a) * Math.cos(de) * Math.cos(h)); return [alt, Math.atan2(-Math.sin(h) * Math.cos(de), Math.sin(de) * Math.cos(a) - Math.cos(de) * Math.sin(a) * Math.cos(h))];
+}
+async function solHi(pts, t0) {
+  const D = []; for (let d = 60; d < 14000; d *= 1.25) D.push(d); const out = [];
+  for (const [la, lo, el0, as, sl] of pts) {
+    const S = [], Q = [], kx = 111320 * Math.cos(la * rad); for (let m = 180; m < 1320; m += 10) { const [h, z] = solOn(la, lo, t0 + m * 6e4); if (h < .01) continue; S.push([m, h, z]); for (const d of D) Q.push([la + d * Math.cos(z) / 110540, lo + d * Math.sin(z) / kx]); }
+    const E = Q.length ? await elevations([[la, lo], ...Q]) : [], e0 = E[0] > -100 ? E[0] : el0, H = []; S.forEach(([m, h, z], i) => {
+      if (as != null && sl > 5) { const p = sl * rad; if (Math.sin(h) * Math.cos(p) + Math.cos(h) * Math.sin(p) * Math.cos(z - as * rad) < .05) return; }
+      for (let k = 0; k < D.length; k++) { const e = E[1 + i * D.length + k]; if (e > -100 && e - e0 - 2 - D[k] * D[k] / 14.7e6 > D[k] * Math.tan(h)) return; } H.push(m); });
+    // en períodes seguits; els forats de fins a 20 minuts no compten
+    const T = []; for (const m of H) { const u = T[T.length - 1]; if (u && m - u[1] <= 30) u[1] = m; else T.push([m, m]); } out.push(T.map(([a, b]) => [a, b + 10]).filter(([a, b]) => b - a >= 30));
+  }
+  return out;
+}
+
 /* ---------- pendent al llarg d'una ruta ---------- */
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
 async function terrain(lat, lon, brk) {
@@ -236,7 +256,7 @@ async function terrain(lat, lon, brk) {
     const rk = riskAt(la, lo, el, s, a); if (rk) out.risk[rk - 1] += step / 1000;
     out.cls[s >= 40 ? 3 : s >= 35 ? 2 : s >= 30 ? 1 : 0] += step / 1000;
     if (s > out.max) out.max = s;
-    if (s >= 35) { if (!run) run = {k0: d / 1000, k1: d / 1000, max: s, a: [], lat: la, lon: lo}; run.k1 = d / 1000; if (s >= run.max) { run.max = s; run.lat = la; run.lon = lo; } run.a.push(a); }
+    if (s >= 35) { if (!run) run = {k0: d / 1000, k1: d / 1000, max: s, a: [], lat: la, lon: lo, el}; run.k1 = d / 1000; if (s >= run.max) { run.max = s; run.lat = la; run.lon = lo; run.el = el; } run.a.push(a); }
     else if (run) { if (run.k1 - run.k0 >= .03) out.cruxes.push(run); run = null; }
   };
   for (let i = 1; i < lat.length; i++) {
@@ -249,7 +269,7 @@ async function terrain(lat, lon, brk) {
   if (run && run.k1 - run.k0 >= .03) out.cruxes.push(run);
   out.cruxes = out.cruxes.map(r => {
     const s = r.a.reduce((x, a) => x + Math.sin(a * rad), 0), c = r.a.reduce((x, a) => x + Math.cos(a * rad), 0);
-    return {k0: r.k0, k1: r.k1, max: r.max, dir: DIRS[Math.round(((Math.atan2(s, c) / rad + 360) % 360) / 45) % 8], lat: r.lat, lon: r.lon};
+    return {k0: r.k0, k1: r.k1, max: r.max, dir: DIRS[Math.round(((Math.atan2(s, c) / rad + 360) % 360) / 45) % 8], lat: r.lat, lon: r.lon, el: Math.round(r.el), as: Math.round((Math.atan2(s, c) / rad + 360) % 360)};
   }).sort((a, b) => b.max - a.max).slice(0, 8).sort((a, b) => a.k0 - b.k0);
   out.km = Float32Array.from(out.km); out.sl = Float32Array.from(out.sl);
   return out;
@@ -595,6 +615,7 @@ self.onmessage = async e => {
       case 'neu': r = await NEU.ruta(e.data.lat, e.data.lon); break;
       case 'gruix': { const P = e.data.pts; if (!P.some(q => q[2] > 0)) { const E = await elevations(P); P.forEach((q, i) => { q[2] = E[i] || 0; }); } r = await GX.ruta(P); break; }
       case 'gruixcapa': r = await GX.capa(e.data.z, e.data.x, e.data.y, e.data.z >= 11 ? alcades : null); tr = [r.b]; break;
+      case 'solhi': r = await solHi(e.data.pts, e.data.t0); break;
       case 'neucapa': r = await NEU.capa(e.data.z, e.data.x, e.data.y); tr = [r.b]; break;
       case 'dific': r = await dificultat(e.data.lat, e.data.lon, e.data.brk); break;
       case 'cami': r = await camiLocal(e.data.a, e.data.b, e.data.prof); break;
