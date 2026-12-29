@@ -2287,7 +2287,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 100;
+const VERSIO = 101;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -2418,8 +2418,12 @@ function posaCarpeta(ids, l) { for (const c of carps()) if (c.carp && c !== l) c
 const recents = L_ => [...L_].sort((a, b) => (b.us || 0) - (a.us || 0));
 // les carpetes amb l'ull obert es queden al mapa, encara que no hi siguis a dins. Amb més d'una, cada carpeta té un color
 const CM = () => st.carpMap || (st.carpMap = new Set(ls.get('carpMap', [])));
-const carpVista = () => { if (st.follow) return []; const l = tab === 'perfer' ? carpOn() : null; return l ? [l] : carps().filter(l => CM().has(l.id)); };
-const carpCol = l => { const V = carps().filter(x => CM().has(x.id)); return V.length > 1 && V.includes(l) ? CCOL[V.indexOf(l) % CCOL.length] : ''; };
+// les rutes sense carpeta amb l'ull obert fan com una carpeta més, «~»
+const SOLV = () => st.solMap || (st.solMap = new Set(ls.get('solMap', [])));
+const solVista = () => { const S = solts(), items = S.filter(p => SOLV().has(p.id)).map(p => ({t: 'pl', id: p.id})); return items.length ? [{id: '~', nom: 'Sense carpeta', items}] : []; };
+const mapaVista = () => [...carps().filter(l => CM().has(l.id)), ...solVista()];
+const carpVista = () => { if (st.follow) return []; const l = tab === 'perfer' ? carpOn() : null; return l ? [l] : mapaVista(); };
+const carpCol = l => { const V = mapaVista(), i = V.findIndex(x => x.id === l.id); return V.length > 1 && i >= 0 ? CCOL[i % CCOL.length] : ''; };
 const CP = {ly: L.layerGroup().addTo(map), k: '', sel: null, R: [], M: [], fluix: false, LL: new WeakMap()};
 const cpLin = p => { let a = CP.LL.get(p.polys); if (!a) CP.LL.set(p.polys, a = (p.polys || []).map(s => RIC.decode3(s).map(q => [q[0], q[1]])).filter(q => q.length)); return a; };
 const carpVist = V => { const S = new Set(); return V.flatMap(l => carpItems(l).filter(x => !(l.amaga || []).includes(x.id) && !S.has(x.t + x.id) && S.add(x.t + x.id)).map(x => ({...x, l, col: V.length > 1 ? carpCol(l) : x.col}))); };
@@ -2448,7 +2452,7 @@ map.on('zoomend', carpNet);
 { const neta = lineLayer.clearLayers; lineLayer.clearLayers = function () { requestAnimationFrame(carpPinta); return neta.call(this); }; }   // en obrir o tancar una altra cosa, les carpetes s'esvaeixen o tornen
 const carpSub = x => x.t === 'pl' ? [fmtN(x.o.km, 1) + ' km', x.o.up ? '↑ ' + fmtN(x.o.up) + ' m' : '', tempsTxt(x.o.km, x.o.up || 0, menaDe(x.o))].filter(Boolean).join(' · ') : x.t === 'p' ? [KIND[x.o.k], x.o.ele ? fmtN(x.o.ele) + ' m' : ''].filter(Boolean).join(' · ') : ['Idea', x.o.grau, x.o.up && '↑ ' + fmtN(x.o.up) + ' m', x.o.font].filter(Boolean).map(esc).join(' · ');
 const carpNom = x => x.t === 'id' ? [x.o.cim, x.o.nom].filter(Boolean).join(' · ') : x.o.name;
-function carpObre(x) { map.closePopup(); if (x.t === 'pl') { if (!ample() && sheetState === 'peek') setSheet('mig'); if (tab !== 'perfer') setTab('perfer'); st.pfView = 'plans'; if (x.l) st.carp = x.l.id; openPlan(x.id); } else if (x.t === 'p') openPeak(x.id, true); else obreIdea(x.o); }
+function carpObre(x) { map.closePopup(); if (x.t === 'pl') { if (!ample() && sheetState === 'peek') setSheet('mig'); if (tab !== 'perfer') setTab('perfer'); st.pfView = 'plans'; if (x.l) st.carp = x.l.id === '~' ? null : x.l.id; openPlan(x.id); } else if (x.t === 'p') openPeak(x.id, true); else obreIdea(x.o); }
 // tocar una ruta al mapa: es ressalta, i se'n veu el nom amb un botó per obrir-la
 function carpToca(x, ll) {
   CP.sel = x.id; carpPinta(); $$('#p-perfer .cpl li').forEach(e => { const s = e.dataset.cpx === x.id; e.classList.toggle('cps', s); if (s && sheetState !== 'peek') e.scrollIntoView({block: 'nearest'}); });
@@ -2467,7 +2471,7 @@ function obreCarp(id) {
   { const l = carps().find(l => l.id === id); if (l) { l.us = Date.now(); saveUL(); } }
   st.pfView = 'plans'; if (tab !== 'perfer') setTab('perfer'); if (!ample() && sheetState !== 'mig') setSheet('mig'); renderPlans(); st.dirty.perfer = false; body.scrollTop = 0; carpEnquadra();
 }
-const rutaLi = (p, x) => { const F = st.follow, c = st.planCover[p.id], off = planRegs(p.id).some(r => r[1].done), a = planAval(p), av = avRuta(p); return `<li data-plan="${esc(p.id)}"${x ? ` data-cpx="${esc(p.id)}" class="${x.am ? 'apag' : ''}${CP.sel === p.id ? ' cps' : ''}"` : ''}>${x ? `<span class="cpd" style="background:${x.col}">${x.n}</span>` : `<span class="ico" style="color:var(--mute)">${ICON[menaDe(p)] || ICON.peu}</span>`}<div><div class="nm">${esc(p.name)}</div><div class="mt">${[fmtN(p.km, 1) + ' km', p.up ? '↑ ' + fmtN(p.up) + ' m' : '', x ? cxLi(p) : '', c >= .01 ? Math.round(c * 100) + ' % fet' : '', off ? '<span class="ja">mapa baixat</span>' : '', esbs()[p.id] ? '<span class="falta">canvis sense desar</span>' : ''].filter(Boolean).join(' · ')}</div>${av && a.v > 0 && a.falta.length ? '<div class="mt falta">Falta el butlletí d\'una part</div>' : ''}</div><div class="rt">${F && F.id === p.id ? '<span class="badge live">GPS</span>' : ''}${av}${x ? ullBtn(x) : ''}</div>${x ? (rxTxt(p) + nvLi(p)).replace('</div><div class="rx nv">', '').replace('class="rx nv"', 'class="rx"') : ''}${av && st.avx === p.id ? `<div class="avx">${avDet(a)}</div>` : ''}</li>`; };
+const rutaLi = (p, x, y) => { const F = st.follow, c = st.planCover[p.id], off = planRegs(p.id).some(r => r[1].done), a = planAval(p), av = avRuta(p); return `<li data-plan="${esc(p.id)}"${x ? ` data-cpx="${esc(p.id)}" class="${x.am ? 'apag' : ''}${CP.sel === p.id ? ' cps' : ''}"` : ''}>${x ? `<span class="cpd" style="background:${x.col}">${x.n}</span>` : y && y.col ? `<span class="cpd" style="background:${y.col}">${y.n}</span>` : `<span class="ico" style="color:var(--mute)">${ICON[menaDe(p)] || ICON.peu}</span>`}<div><div class="nm">${esc(p.name)}</div><div class="mt">${[[fmtN(p.km, 1) + ' km', p.up ? '↑ ' + fmtN(p.up) + ' m' : ''].filter(Boolean).join(' · ') + cxLi(p), c >= .01 ? Math.round(c * 100) + ' % fet' : '', off ? '<span class="ja">mapa baixat</span>' : '', esbs()[p.id] ? '<span class="falta">canvis sense desar</span>' : ''].filter(Boolean).join(' · ')}</div>${av && a.v > 0 && a.falta.length ? '<div class="mt falta">Falta el butlletí d\'una part</div>' : ''}</div><div class="rt">${F && F.id === p.id ? '<span class="badge live">GPS</span>' : ''}${av}${x ? ullBtn(x) : y ? `<button type="button" class="cpu${y.col ? ' on' : ''}" data-solull="${esc(p.id)}" aria-pressed="${!!y.col}" aria-label="Mostra-la al mapa">${y.col ? UI.ull : UI.ullNo}</button>` : ''}</div>${x ? (rxTxt(p) + nvLi(p)).replace('</div><div class="rx nv">', '').replace('class="rx nv"', 'class="rx"') : ''}${av && st.avx === p.id ? `<div class="avx">${avDet(a)}</div>` : ''}</li>`; };
 const ullBtn = x => `<button type="button" class="cpu${x.am ? '' : ' on'}" data-cpull="${esc(x.id)}" aria-pressed="${!x.am}" aria-label="Mostra-la al mapa">${x.am ? UI.ullNo : UI.ull}</button>`;
 const accH = l => `<div class="accions"><button type="button" class="pri" data-drawplan>${UI.llapis}<b>Dibuixa</b></button><button type="button" data-volta>${UI.volta}<b>Circular</b></button><button type="button" data-addplan>${UI.fitxer}<b>Afegeix</b></button><button type="button" data-idees>${UI.idea}<b>Idees</b></button></div>`;
 const nRutes = n => `${fmtN(n)} ${n === 1 ? 'ruta' : 'rutes'}`;
@@ -2659,14 +2663,16 @@ $('#triaC').onclick = e => { const b = e.target.closest('button'); if (!b) { if 
 $('#triaC').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'tcNom') $('#triaC [data-tcmk]').click(); });
 // s'ha desat: es diu on, i amb un toc es canvia de carpeta. Mai es pregunta abans
 function desatA(txt, nom, mou) { toastB(txt, nom ? 'Canvia' : 'Carpeta', () => triaCarpeta({ara: (carps().find(l => l.nom === nom) || {}).id, fet: l => { mou(l); carpPinta(); toast(l ? `Ara és a «${l.nom}»` : 'Ara és sense carpeta', 2500); }}), 7000); }
+// el número i el color que té al mapa, si s'hi veu
+const solY = p => { const l = solVista()[0], i = l ? l.items.findIndex(q => q.id === p.id) : -1; return i < 0 ? {} : {n: i + 1, col: carpCol(l) || CCOL[i % CCOL.length]}; };
 function renderPerFer() {
-  const F = st.follow, C = carps(), S = solts();
+  const F = st.follow, C = carps(), S = solts(); cxLlista(S);
   $('#p-perfer').innerHTML = `${F ? `<div class="sec follow-on"><h3>${F.lliure ? 'Gravant una sortida' : 'Seguint: ' + esc(F.name)}</h3><div class="btns"><button class="btn" data-fshow>Mostra-la</button><button class="btn ghost" data-fstop>Acaba</button></div></div>` : ''}
     ${accH()}${esbHtml()}
     ${C.length ? `<div class="ordh"><h2>Carpetes</h2><span><button type="button" class="cplk" data-cpnova>＋ Nova</button></span></div>${carpLlista(C)}` : ''}
     <div class="ordh"><h2>${C.length ? 'Sense carpeta' : 'Rutes'}</h2><span>${S.length > 1 ? `<button type="button" class="cplk" data-carp="*">${UI.mapa}Totes al mapa</button>` : ''}${C.length ? '' : '<button type="button" class="cplk" data-cpnova>＋ Carpeta</button>'}</span></div>
     ${capAv()}
-    <ul class="list pfl">${S.map(p => rutaLi(p)).join('') || (C.length ? '<li class="empty">Totes són en alguna carpeta.</li>' : '<li class="empty">Encara no hi tens cap ruta. Comença amb un dels botons de dalt.</li>')}</ul>${C.length && S.length && !ls.get('drVist', false) ? '<p class="hint">Prem i aguanta una ruta per portar-la a una carpeta.</p>' : ''}${avNota(S)}${acabades()}${fetesHtml()}`;
+    <ul class="list pfl sol">${S.map(p => rutaLi(p, null, solY(p))).join('') || (C.length ? '<li class="empty">Totes són en alguna carpeta.</li>' : '<li class="empty">Encara no hi tens cap ruta. Comença amb un dels botons de dalt.</li>')}</ul>${C.length && S.length && !ls.get('drVist', false) ? '<p class="hint">Prem i aguanta una ruta per portar-la a una carpeta.</p>' : ''}${avNota(S)}${acabades()}${fetesHtml()}`;
 }
 /* ---------- arrossegar a «Per fer» ----------
    Prem i aguanta: una carpeta es mou de lloc; el que hi ha dins d'una carpeta també, i si surt del panell cap al mapa es pot portar a una altra;
@@ -2725,6 +2731,7 @@ async function carpClic(e) {
   const q = s => e.target.closest(s); let b;
   if (b = q('[data-esbt]')) { const k = b.dataset.esbt, E = esbs()[k]; treuEsb(k); renderPlans(); toastDesfes('Esborrany esborrat', () => { esbs()[k] = E; desaEsbs(); renderPlans(); }); return true; }
   if (b = q('[data-esb]')) { continuaEsb(b.dataset.esb); return true; }
+  if (b = q('[data-solull]')) { const M = SOLV(), id = b.dataset.solull; if (M.has(id)) M.delete(id); else M.add(id); for (const k of M) if (!planById(k)) M.delete(k); ls.set('solMap', [...M]); tic(); const y = body.scrollTop; renderPlans(); body.scrollTop = y; if (M.has(id)) { if (!ample() && sheetState === 'ple') setSheet('mig'); carpEnquadra(solVista()); } return true; }
   if (b = q('[data-carp]')) return obreCarp(b.dataset.carp), true;
   if (b = q('[data-cfull]')) { const l = carps().find(l => l.id === b.dataset.cfull), M = CM(); if (!l) return true; if (M.has(l.id)) M.delete(l.id); else { if (!carpItems(l).length) return toast('Encara és buida', 2500), true; M.add(l.id); if (carpItems(l).every(x => (l.amaga || []).includes(x.id))) { l.amaga = []; saveUL(); } } ls.set('carpMap', [...M]); tic(); const y = body.scrollTop; renderPlans(); body.scrollTop = y; if (M.has(l.id)) { if (!ample() && sheetState === 'ple') setSheet('mig'); carpEnquadra(); } return true; }
   if (q('[data-cfmes]')) { st.cfTot = !st.cfTot; renderPlans(); return true; }
@@ -2774,8 +2781,8 @@ function offTop(pl) {
   return fila(`data-pob="mapa" id="offTop" aria-expanded="${obert('mapa')}"`, UI.mapa, 'Mapa al mòbil', sub);
 }
 /* ---------- quant es triga en cotxe fins a l'inici ----------
-   Només si la ubicació ja està activada: no es demana mai el permís per això. El càlcul és de Valhalla (FOSSGIS), amb carreteres d'OpenStreetMap: té en compte revolts i pendents, però no el trànsit ni si un port és tancat.
-   Si no respon, OSRM. S'hi envia la teva posició arrodonida a uns 100 m. El resultat es guarda una setmana. */
+   Només si la ubicació ja està activada: no es demana mai el permís per això. El càlcul és d'OSRM (FOSSGIS), amb carreteres d'OpenStreetMap: no sap el trànsit ni si un port és tancat.
+   Si no respon, Valhalla. Comparat amb Google des de Tarvisio: Pramollo 45 i 45 min; Sella Nevea 25 i 26 (Valhalla en deia 43 i 35). S'hi envia la teva posició arrodonida a uns 100 m. El resultat es guarda una setmana. */
 const CX = {on: null, m: null, mal: 0, mll: 0, no: '', ll: 0};
 /* Dins d'una app d'Android, el navegador no sap si tens el permís d'ubicació donat (sempre diu «cal preguntar»): s'ha de mirar al sistema.
    Torna null si no es pot saber on ets sense preguntar-ho */
@@ -2791,13 +2798,14 @@ const cxOn = async () => {
 const cxInici = pl => { const c = cpLin(pl)[0]; return c && c[0] ? [c[0][0], c[0][1]] : null; };
 const cxClau = (a, b) => `${a[0].toFixed(2)},${a[1].toFixed(2)}|${b[0].toFixed(3)},${b[1].toFixed(3)}`;
 // el que ja se sap, sense esperar: des d'on eres l'última vegada
-const cxMem = () => { if (CX.m) return CX.m; CX.m = ls.get('cotxe', {}); for (const k in CX.m) if (CX.m[k].v !== 2) delete CX.m[k]; return CX.m; };
+const cxMem = () => { if (CX.m) return CX.m; CX.m = ls.get('cotxe', {}); for (const k in CX.m) if (CX.m[k].v !== 3) delete CX.m[k]; return CX.m; };
 const cxDe = pl => { const a = CX.p, b = cxInici(pl); if (!a || !b) return null; const x = cxMem()[cxClau(a, b)]; return x && Date.now() - x.t < 7 * 864e5 ? x : null; };
-const cxDesa = (a, b, x) => { const m = cxMem(); m[cxClau(a, b)] = {...x, v: 2, t: Date.now()}; const K = Object.keys(m); if (K.length > 200) for (const k of K.sort((x, y) => m[x].t - m[y].t).slice(0, 60)) delete m[k]; ls.set('cotxe', m); };
+const cxDesa = (a, b, x) => { const m = cxMem(); m[cxClau(a, b)] = {...x, v: 3, t: Date.now()}; const K = Object.keys(m); if (K.length > 200) for (const k of K.sort((x, y) => m[x].t - m[y].t).slice(0, 60)) delete m[k]; ls.set('cotxe', m); };
 const cxTx = s => { const m = Math.round(s / 60); if (m < 60) return `${m < 10 ? Math.max(1, m) : Math.round(m / 5) * 5} min`.replace('60 min', '1 h'); const q = Math.round(m / 5) * 5; return `${Math.floor(q / 60)} h${q % 60 ? ' ' + String(q % 60).padStart(2, '0') : ''}`; };
 const cxBoto = pl => { const x = cxDe(pl); return `<button class="arr" type="button" aria-label="${x ? `Com arribar-hi: ${cxTx(x.s)} en cotxe` : 'Com arribar-hi'}" data-parriba>${UI.cotxe}<b>${x ? cxTx(x.s) : 'Arribar-hi'}</b></button>`; };
 const cxPeu = pl => { const x = cxDe(pl); return x ? `${cxTx(x.s)} en cotxe · ${fmtN(Math.round(x.m / 1000))} km${x.pt ? ' · amb peatge' : ''}<br>Sense comptar trànsit ni ports tancats${x.p > 400 ? `<br>Els últims ${nvM(x.p)}, per pista` : ''}${x.f > 300 ? `<br>La carretera acaba ${nvM(x.f)} abans de l\'inici` : ''}` : CX.no === 'lloc' ? 'Activa la ubicació per veure quant s\'hi triga en cotxe' : ''; };
-const cxLi = p => { const x = cxDe(p); return x ? `<span class="cxl">${UI.cotxe}${cxTx(x.s)}</span>` : ''; };
+const cxQue = p => { const x = cxDe(p); return x ? ` · <span class="cxl">${UI.cotxe}${cxTx(x.s)}</span>` : ''; }, cxLi = p => `<span data-cxp="${esc(p.id)}">${cxQue(p)}</span>`;
+const cxCalc = (a, b) => cxOsrm(a, b).catch(() => cxValhalla(a, b));
 const cxDemana = async (u, cos) => { const r = await fetch(u, {...(cos ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(cos)} : {}), signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined}); if (!r.ok) throw new Error(r.status); return r.json(); };
 const VALH = 'https://valhalla1.openstreetmap.de/';
 // punts d'una línia codificada (f: 1e5 o 1e6)
@@ -2808,29 +2816,32 @@ async function cxValhalla(a, b) {
   let s = 0, p = 0; for (const m of g.maneuvers) { if (m.length > .25 && m.length / m.time * 3600 < 13) { s += m.length / 20 * 3600; p += m.length * 1000; } else s += m.time; }
   const L = cxLinia(g.shape, 1e6), z = L[L.length - 1], f = hav(z[0], z[1], b[0], b[1]); if (f > 8000) throw new Error('lluny'); return {s: Math.round(s), p: Math.round(p), m: Math.round(g.summary.length * 1000), f: Math.round(f), pt: g.summary.has_toll ? 1 : 0};
 }
-/* La reserva, OSRM, es queda curt als ports. Tram a tram: amb molts revolts (més de 550° per km), com a molt 35 km/h; amb força, 50 */
+/* OSRM no veu els revolts: a les carreteres de ziga-zagues (més de 550° de gir per km) es compta com a molt a 35 km/h */
 async function cxOsrm(a, b) {
   const j = await cxDemana(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${a[1].toFixed(3)},${a[0].toFixed(3)};${b[1].toFixed(5)},${b[0].toFixed(5)}?overview=false&steps=true`), R = j.routes && j.routes[0], W = j.waypoints || []; if (!R || !(R.duration > 0) || (W[0] && W[0].distance > 5000) || (W[1] && W[1].distance > 8000)) throw new Error('cap');
   let s = 0, p = 0; for (const e of (R.legs || []).flatMap(l => l.steps || [])) {
     const d = e.distance, v = e.duration > 0 ? d / e.duration * 3.6 : 0; if (!(d > 0)) continue; if (d > 250 && v < 16) { s += d / 20 * 3.6; p += d; continue; } if (d < 1000 || v <= 35 || !e.geometry) { s += e.duration; continue; }
     let q = null, r = null, g = 0; for (const c of cxLinia(e.geometry, 1e5)) { if (q) { const y = (c[0] - q[0]) * 111320, x = (c[1] - q[1]) * 111320 * Math.cos(c[0] * Math.PI / 180); if (Math.hypot(x, y) < 4) continue; const h = Math.atan2(x, y) * 180 / Math.PI; if (r != null) g += Math.abs((h - r + 540) % 360 - 180); r = h; } q = c; }
-    const k = g / d * 1000; s += d / Math.min(v, k > 550 ? 35 : k > 280 ? 50 : 200) * 3.6;
+    const k = g / d * 1000; s += d / Math.min(v, k > 550 ? 35 : 200) * 3.6;
   } return {s: Math.round(s || R.duration), p: Math.round(p), m: Math.round(R.distance), f: Math.round(W[1] ? W[1].distance : 0)};
 }
 async function cotxe(pl) {
   const b = cxInici(pl); if (!b || CX.on === pl.id) return; CX.on = pl.id;
   try {
     const a = await cxOn(); CX.no = a ? '' : 'lloc'; if (!a) return; CX.p = a; const pinta = () => { const e = st.plan === pl.id && $('#p-perfer [data-parriba]'); if (e) e.outerHTML = cxBoto(pl); const t = e && $('#terrBox'); if (t && t.children.length) t.innerHTML = terrainHtml(pl); }, x = cxDe(pl); if (x) pinta(); if ((x && x.m && !x.a) || !navigator.onLine || Date.now() - CX.mal < 3e4) return;
-    const d = hav(a[0], a[1], b[0], b[1]); if (d < 2500 || d > 2e6) return; cxDesa(a, b, await cxValhalla(a, b).catch(() => cxOsrm(a, b))); pinta(); st.dirty.perfer = true;
+    const d = hav(a[0], a[1], b[0], b[1]); if (d < 2500 || d > 2e6) return; cxDesa(a, b, await cxCalc(a, b)); pinta(); st.dirty.perfer = true;
   } catch (e) { CX.mal = Date.now(); } finally { if (CX.on === pl.id) CX.on = null; }
 }
-// tota una carpeta, amb una sola pregunta. «a»: aproximat, es refina en obrir la ruta
+// les rutes d'una llista, una per segon (és el que demana el servei). Cada temps surt al seu lloc així que se sap
 async function cxLlista(R) {
-  if (CX.ll || !R.length || Date.now() - CX.mll < 3e4) return; CX.ll = 1; try {
-    const a = await cxOn(); if (!a) return; const nou = !CX.p; CX.p = a; const V = new Map(); for (const p of R) { const b = cxInici(p); if (!b || cxDe(p)) continue; const d = hav(a[0], a[1], b[0], b[1]); if (d > 2500 && d < 6e5) V.set(cxClau(a, b), b); }
-    let fet = nou; const F = [...V.values()].slice(0, 40); if (F.length && navigator.onLine) { const j = await cxDemana(VALH + 'sources_to_targets', {sources: [{lat: +a[0].toFixed(3), lon: +a[1].toFixed(3)}], targets: F.map(b => ({lat: +b[0].toFixed(5), lon: +b[1].toFixed(5)})), costing: 'auto'}); (j.sources_to_targets || []).flat().forEach(x => { const b = F[x.to_index]; if (b && x.time > 0 && x.distance / x.time * 3600 > 22) { cxDesa(a, b, {s: Math.round(x.time), m: Math.round(x.distance * 1000), p: 0, f: 0, a: 1}); fet = true; } }); }
-    if (fet) { clearTimeout(cxLlista.t); cxLlista.t = setTimeout(() => { if (!st.plan && tab === 'perfer' && !$('.arrs')) invalidate('perfer'); }, 60); }
-  } catch (e) { CX.mll = Date.now(); } finally { CX.ll = 0; }
+  if (!R.length) return; CX.vol = R; if (CX.ll || Date.now() - CX.mll < 3e4) return; CX.ll = 1; const Pinta = () => $$('#p-perfer [data-cxp]').forEach(e => { const p = planById(e.dataset.cxp), h = p ? cxQue(p) : ''; if (h && e.innerHTML !== h) e.innerHTML = h; }); let fets = 0;
+  try {
+    const a = await cxOn(); if (!a) return; CX.p = a; Pinta(); const V = new Set();
+    while (navigator.onLine && fets < 40 && tab === 'perfer' && !st.plan) {
+      const p = CX.vol.find(p => { const b = cxInici(p); if (!b || cxDe(p) || V.has(cxClau(a, b))) return false; const d = hav(a[0], a[1], b[0], b[1]); return d > 2500 && d < 6e5; }); if (!p) break;
+      const b = cxInici(p), t = Date.now(); V.add(cxClau(a, b)); try { cxDesa(a, b, await cxCalc(a, b)); fets++; Pinta(); } catch (e) { if (e.message !== 'cap' && e.message !== 'lluny') throw e; } await new Promise(f => setTimeout(f, Math.max(0, 1050 - (Date.now() - t))));
+    }
+  } catch (e) { CX.mll = Date.now(); } finally { CX.ll = 0; if (fets && st.ordC === 'prop' && st.carp && !st.plan && tab === 'perfer' && !$('.arrs') && !DR.on) renderPlans(); }
 }
 function renderPlan(pl) {
   if (!pl) { st.plan = null; return renderPlans(); }
@@ -5995,7 +6006,7 @@ async function renderAjustos() {
       <div class="sec"><p>També llegeix fitxers GPX, FIT i TCX solts.</p></div>`],
     copia: ['Còpia de seguretat', () => `<div class="sec"><p>Les dades només són en aquest mòbil: fes-ne còpia de tant en tant. Els mapes no hi van.</p>${ls.get('copiaAt') ? `<p>Última còpia feta des d'aquí: <b>${fmtDate(ls.get('copiaAt'))}</b></p>` : ''}
       <button class="btn primary block" id="bk" type="button">Exporta una còpia</button><button class="btn block" type="button" data-pick style="margin-top:8px">Recupera una còpia</button></div>`],
-    sobre: ['Sobre l\'app', () => `<div class="sec"><div class="gran"><b>Rutes i cims</b><span>versió ${VERSIO}</span></div></div><div class="sec"><h3>D'on surten les dades</h3><ul class="fonts"><li><b>Cims i colls</b> © col·laboradors d'OpenStreetMap (ODbL)</li><li><b>100 Cims, tresmils i sostres comarcals</b> segons <a href="https://mirador.cat" target="_blank" rel="noopener">mirador.cat</a></li><li><b>Refugis de les travesses</b> segons les webs de cada travessa</li><li><b>Traçats de les travesses</b> relacions d'OpenStreetMap o, si no n'hi ha, calculats amb <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a>; altituds del model EU-DEM via OpenTopoData</li><li><b>Temps en cotxe</b> <a href="https://valhalla.openstreetmap.de" target="_blank" rel="noopener">Valhalla · FOSSGIS</a>, amb carreteres d'OpenStreetMap (<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">corregeix el mapa</a>)</li><li><b>Neu</b> conté dades Copernicus Sentinel-2 (via Element 84 i AWS); boscos © <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0)</li><li><b>Obertura i places dels refugis</b> consultades quan obres la fitxa: hut-reservation.org, entrepyr.eu, refuges.info, camptocamp.org i OpenStreetMap</li><li><b>Fotos dels refugis</b> enllaços a refuges.info, camptocamp.org, escursionismo.it, capanneti.ch, Pyrénées Refuges i Refugis Lliures; l\'app no en desa cap</li><li><b>Refugis i cabanes</b> <a href="https://www.refuges.info" target="_blank" rel="noopener">refuges.info</a> (CC BY-SA 2.0)</li><li><b>Ports de bici</b> llista de l'<a href="https://www.altimetrias.net" target="_blank" rel="noopener">APM · Altimetrías</a> (noms i xifres de cada pujada, amb enllaç a la seva fitxa; no fem servir les seves imatges ni els seus traçats)</li><li><b>Pobles</b> <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0)</li><li><b>Zones senceres</b> mapa d'OpenStreetMap; relleu de <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a></li></ul></div>`]};
+    sobre: ['Sobre l\'app', () => `<div class="sec"><div class="gran"><b>Rutes i cims</b><span>versió ${VERSIO}</span></div></div><div class="sec"><h3>D'on surten les dades</h3><ul class="fonts"><li><b>Cims i colls</b> © col·laboradors d'OpenStreetMap (ODbL)</li><li><b>100 Cims, tresmils i sostres comarcals</b> segons <a href="https://mirador.cat" target="_blank" rel="noopener">mirador.cat</a></li><li><b>Refugis de les travesses</b> segons les webs de cada travessa</li><li><b>Traçats de les travesses</b> relacions d'OpenStreetMap o, si no n'hi ha, calculats amb <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a>; altituds del model EU-DEM via OpenTopoData</li><li><b>Temps en cotxe</b> <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">OSRM · FOSSGIS</a>, amb carreteres d'OpenStreetMap (<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">corregeix el mapa</a>)</li><li><b>Neu</b> conté dades Copernicus Sentinel-2 (via Element 84 i AWS); boscos © <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0)</li><li><b>Obertura i places dels refugis</b> consultades quan obres la fitxa: hut-reservation.org, entrepyr.eu, refuges.info, camptocamp.org i OpenStreetMap</li><li><b>Fotos dels refugis</b> enllaços a refuges.info, camptocamp.org, escursionismo.it, capanneti.ch, Pyrénées Refuges i Refugis Lliures; l\'app no en desa cap</li><li><b>Refugis i cabanes</b> <a href="https://www.refuges.info" target="_blank" rel="noopener">refuges.info</a> (CC BY-SA 2.0)</li><li><b>Ports de bici</b> llista de l'<a href="https://www.altimetrias.net" target="_blank" rel="noopener">APM · Altimetrías</a> (noms i xifres de cada pujada, amb enllaç a la seva fitxa; no fem servir les seves imatges ni els seus traçats)</li><li><b>Pobles</b> <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0)</li><li><b>Zones senceres</b> mapa d'OpenStreetMap; relleu de <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a></li></ul></div>`]};
   const con = !!c.refresh_token, el = $('#p-ajustos');
   if (st.aj && PAG[st.aj]) { const [nom, f] = PAG[st.aj]; el.innerHTML = `<button class="back" type="button" data-ajhome>‹ Ajustos</button><h2>${nom}</h2>${f()}`; return; }
   const nz = zones(), nr = regsOff().length, z = nz + nr, dia = c.last_sync ? new Date(c.last_sync * 1000) : null, avui = dia && dia.toDateString() === new Date().toDateString();
