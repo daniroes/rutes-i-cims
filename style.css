@@ -1139,3 +1139,8 @@ body.following:not(.fpoc) #fProx{height:calc(34px*(1 - var(--k,0)));margin-top:c
 .nvl span.rat{margin:0}
 
 .cxl{white-space:nowrap}.cxl svg{width:15px;height:15px;vertical-align:-2.5px;margin-right:3px}
+
+.rx [class^=nv]{font-weight:600}
+.diah{display:flex;align-items:center;justify-content:center;gap:18px;margin:2px 0 10px}.diah>div{min-width:110px;text-align:center}.diah small{display:block;color:var(--mute);font-size:13px}.diah b{font:600 34px/1.1 "Barlow Condensed",sans-serif}
+.diah button{width:48px;height:48px;border:0;border-radius:14px;background:color-mix(in srgb,var(--ink) 11%,transparent);color:var(--ink);font-size:24px;line-height:1}
+.fco .dial{list-style:none;margin:0 0 8px;padding:0}.dial li{display:grid;grid-template-columns:112px 1fr;gap:12px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);font-size:15px}.dial li:first-child{border:0}.dial b{font-weight:600;white-space:nowrap}.dial small{color:var(--mute);margin-left:8px;font-size:13.5px}.dial .falta b{color:inherit}
