@@ -335,6 +335,8 @@ async function taca(z, s, w, n, e) {
 /* Es veu de debò? El relleu gruixut fa les carenes més baixes i els cims de darrere hi «passaven»: de cada dos noms, un era tapat.
    Aquí es repassa cada cim amb el relleu fi, però només als llocs del camí que el podrien tapar. Torna quants radiants en sobresurten (negatiu: tapat).
    El que tapa compta si és una altra muntanya. Una carena del mateix cim, gairebé igual d'alta, no l'amaga: és el que se'n veu */
+// a prop, ni el GPS ni el relleu afinen al metre: fins a 5 m de marge, que s'acaba al quilòmetre. Si no, un sotrac al davant teu tapava muntanyes
+const folga = d => 5 * Math.max(0, 1 - d);
 const FI = [[1.5, 14], [4, 13], [8, 12], [25, 11], [999, 10]];
 async function finsOn(lat, lon, ull, alt, C, el, D) {
   const KY = 110.54, mal = new Set(), R = [], ang = (e, d) => (e - ull - d * d * 1e6 * .87 / 12742000) / (d * 1000), err = d => d < 4 ? 14 : d < 16 ? 70 : 140;
@@ -348,8 +350,8 @@ async function finsOn(lat, lon, ull, alt, C, el, D) {
     for (let k = 0; k < D.length && D[k] < d - marge; k++) {
       if (D[k + 1] <= .05) continue; const a = Math.max(.05,D[k]), b = Math.min(D[k + 1] ?? d, d - marge), e = el((a + b) / 2, sx, cy), e0 = el(a, sx, cy), al = Math.max(e === e ? e : -1e9, e0 === e0 ? e0 : -1e9); if (al < -1e8 || ang(al + err(a), a) < Math.max(g - .002, a > seu ? mp : m)) continue;
       const Z = FI.find(f => a < f[0])[1], N = 2 ** Z, pas = 40075 * Math.cos(lat * rad) / N / T5 / 1.2; let algun = false;
-      for (let s = a; s < b; s += pas) { const la = lat + s * cy / KY, lo = lon + s * sx / (111.32 * Math.cos((lat + s * cy / KY / 2) * rad)), X = mx(lo) * N, Y = my(la) * N, ct = Z + '/' + Math.floor(X) + '/' + Math.floor(Y), t = mal.has(ct) ? null : await grosT(Z, Math.floor(X), Math.floor(Y)); if (!t) { mal.add(ct); break; } algun = true; const v = ang(q1(t, X - Math.floor(X), Y - Math.floor(Y)), s); if (s > seu) { if (v > mp) mp = v; } else if (v > m) m = v; if (m > g + .001 || mp > g + tol) return [i, az, g0, d, -1]; }
-      if (!algun) { const v = ang(al, a); if (a > seu) mp = Math.max(mp, v); else m = Math.max(m, v); }   // sense el relleu fi (sense connexió), el que hi hagi
+      for (let s = a; s < b; s += pas) { const la = lat + s * cy / KY, lo = lon + s * sx / (111.32 * Math.cos((lat + s * cy / KY / 2) * rad)), X = mx(lo) * N, Y = my(la) * N, ct = Z + '/' + Math.floor(X) + '/' + Math.floor(Y), t = mal.has(ct) ? null : await grosT(Z, Math.floor(X), Math.floor(Y)); if (!t) { mal.add(ct); break; } algun = true; const v = ang(q1(t, X - Math.floor(X), Y - Math.floor(Y)) - folga(s), s); if (s > seu) { if (v > mp) mp = v; } else if (v > m) m = v; if (m > g + .001 || mp > g + tol) return [i, az, g0, d, -1]; }
+      if (!algun) { const v = ang(al - folga(a), a); if (a > seu) mp = Math.max(mp, v); else m = Math.max(m, v); }   // sense el relleu fi (sense connexió), el que hi hagi
     }
     // tapat a mitges per la seva pròpia carena: només si és el més alt d'allà. Els altres noms del mateix massís sobren
     if (g - mp <= .0015 && C.some(q => q[0] !== i && q[4] > e0_ && Math.hypot((q[3] * Math.cos((q[1] - az) * rad)) - d, q[3] * Math.sin((q[1] - az) * rad)) < 1.6)) return [i, az, g0, d, -1];
@@ -370,7 +372,7 @@ async function horitzo(lat, lon, alt, P, km = 80) {
   const vis = [];
   for (const [i, la, lo, e] of P) {
     const dy = (la - lat) * KY, dx = (lo - lon) * 111.32 * Math.cos((la + lat) / 2 * rad), d = Math.hypot(dx, dy); if (d < .15 || d > km || (d > 80 && e < 1500)) continue;
-    const g = ang(e, d), sx = dx / d, cy = dy / d, marge = Math.max(.06, d * .02); let tapa = false; for (const q of D) { if (q > d - marge) break; if (ang(el(q, sx, cy), q) > g + .0012) { tapa = true; break; } }
+    const g = ang(e, d), sx = dx / d, cy = dy / d, marge = Math.max(.06, d * .02); let tapa = false; for (const q of D) { if (q > d - marge) break; if (ang(el(q, sx, cy) - folga(q), q) > g + .0012) { tapa = true; break; } }
     if (!tapa) vis.push([i, (Math.atan2(dx, dy) / rad + 360) % 360, g, d, e]);
   }
   // com a mínim, que en sobresurti una dècima de grau: menys no es distingeix

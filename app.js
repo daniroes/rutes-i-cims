@@ -2287,7 +2287,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 102;
+const VERSIO = 103;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 const perFer = () => st.plans.filter(p => !p.fet);
 const planById = id => st.plans.find(p => p.id === id);
@@ -5301,7 +5301,7 @@ function pnDibuixa(V, W, H, Fo, dy, viu) {
   return ple;
 }
 // fins on s'hi veu, mirant cap aquí: el cim visible més llunyà
-function camFins(az) { let m = 0; for (const p of CAM.P) if (p.d > m && p.d <= (CAM.max || 80) && Math.abs((p.az - az + 540) % 360 - 180) < 25) m = p.d; return m < 1 ? 0 : Math.round(m); }
+function camFins(az) { let m = 0; for (const p of CAM.P) if (p.d > m && p.d <= (CAM.max || 80) && Math.abs((p.az - az + 540) % 360 - 180) < 16) m = p.d; return m < 1 ? 0 : Math.round(m); }
 function camDibuixa(foto) {
   const c = $('#camC'), W = c.clientWidth, H = c.clientHeight; if (!W) return; let x; if (foto) x = foto; else { const k = Math.min(2, devicePixelRatio || 1); if (c.width !== Math.round(W * k) || c.height !== Math.round(H * k)) { c.width = Math.round(W * k); c.height = Math.round(H * k); } x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, W, H); }
   const V = camVista(); if (!foto) camGira(V); const viu = $('#cam').classList.contains('viu'), {WF, HF, F: aF} = camMarc(), ap = WF > HF, pr = camPr(V, W, H, CAM.sens ? CAM.dp * CAM.zoom : 0), Fo = pr.Fo;
