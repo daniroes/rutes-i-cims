@@ -2482,7 +2482,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 115;
+const VERSIO = 116;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -3975,17 +3975,17 @@ function applyMine() { const on = OV.mine; if (on && !map.hasLayer(heat)) heat.a
 // fins a la v47 la dificultat era un mapa a part: qui el feia servir la continua veient
 if (!ls.get('dif48', 0)) { if (st.base === 'camins') { OV.trails = true; ls.set('ov', OV); } ls.set('dif48', 1); }
 const saveOV = () => ls.set('ov', OV);
-/* Pirineu: la foto recent, ja muntada cada dia fora del mòbil (GitHub Actions), a trossos d'uns 25 kB amb les dates a dins. Es demanen tots de cop i sense passar pel fil del terreny.
+/* Pirineu, Catalunya i Alps: la foto recent, ja muntada cada dia fora del mòbil (GitHub Actions), a trossos d'uns 25 kB amb les dates a dins. Es demanen tots de cop i sense passar pel fil del terreny.
    Els que ja s'han vist queden al mòbil i, sense connexió, surten encara que siguin d'un altre dia. */
 const FP = (() => {
   const URL_ = 'https://daniroes.github.io/rutes-i-cims-satellit/', cau = () => caches.open('ric-sat').catch(() => null), vol = new Map(), dec = new Map(), esp = ms => self.AbortSignal && AbortSignal.timeout ? {signal: AbortSignal.timeout(ms)} : {}; let E = ls.get('satE', null), t = 0, vo = null, n = 0;
   const lru = (m, k, v, max) => { m.delete(k); m.set(k, v); if (m.size > max) { const q = m.keys().next().value, w = m.get(q); m.delete(q); w.m && w.m.close && w.m.close(); } };
   // l'última que se sap serveix de seguida i es mira de fons si n'hi ha una de nova
   function estat() {
-    if (!vo && navigator.onLine && Date.now() - t > (E ? 30 : 5) * 6e4) vo = fetch(URL_ + 'estat.json?' + Math.floor(Date.now() / 18e5), esp(5000)).then(async r => { t = Date.now(); if (r.status === 404) { E = null; ls.set('satE', null); } else if (r.ok) { const j = await r.json(), a = E; if (j.v && j.z && j.bb) { E = {v: j.v, z: j.z, bb: j.bb}; ls.set('satE', E); if (a && a.v !== E.v) { dec.clear(); const l = ftCapa(); if (l && l._map) l.redraw(); } } } }).catch(() => { t = Date.now() - (E ? 28 : 4) * 6e4; }).finally(() => { vo = null; });
+    if (!vo && navigator.onLine && Date.now() - t > (E ? 30 : 5) * 6e4) vo = fetch(URL_ + 'estat.json?' + Math.floor(Date.now() / 18e5), esp(5000)).then(async r => { t = Date.now(); if (r.status === 404) { E = null; ls.set('satE', null); } else if (r.ok) { const j = await r.json(), a = E; if (j.v && j.z && j.bb) { E = {v: j.v, z: j.z, bb: j.bb, k: j.k}; ls.set('satE', E); if (a && a.v !== E.v) { dec.clear(); const l = ftCapa(); if (l && l._map) l.redraw(); } } } }).catch(() => { t = Date.now() - (E ? 28 : 4) * 6e4; }).finally(() => { vo = null; });
     return E || vo && Promise.race([vo, espera(900)]).then(() => E);
   }
-  const dins = (E, z, x, y) => { const s = 2 ** z, lo = (x + .5) / s * 360 - 180, la = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / s))) * 180 / Math.PI, B = E.bb; return z >= E.z[0] && lo > B[0] && lo < B[2] && la > B[1] && la < B[3] && !(navigator.onLine && Date.now() / 1000 - E.v > 6 * 86400); };
+  const dins = (E, z, x, y) => { const s = 2 ** z, lo = (x + .5) / s * 360 - 180, la = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / s))) * 180 / Math.PI, B = E.bb; if (E.k && !(z >= 10 && `${x >> z - 10}/${y >> z - 10}` in E.k)) return false; return z >= E.z[0] && lo > B[0] && lo < B[2] && la > B[1] && la < B[3] && !(navigator.onLine && Date.now() / 1000 - E.v > 6 * 86400); };
   function dates(b) { const v = new DataView(b), n = b.byteLength; for (let p = 12; p + 8 <= n;) { const l = v.getUint32(p + 4, true); if (v.getUint32(p) === 0x584d5020) try { return JSON.parse(new TextDecoder().decode(new Uint8Array(b, p + 8, l))); } catch (e) { return null; } p += 8 + l + (l & 1); } return null; }
   async function baixa(k, v) {
     const c = 'https://sat.local/g1/' + k, C = await cau(), h = C && await C.match(c).catch(() => null); if (h && h.headers.get('x-v') === String(v)) return h.arrayBuffer();
@@ -3994,7 +3994,7 @@ const FP = (() => {
   }
   async function poda(C) { const K = (await C.keys()).filter(k => k.url.includes('/g1/')); for (const k of K.slice(0, Math.max(0, K.length - 2500))) await C.delete(k); }
   const bytes = (k, v) => { let p = vol.get(k); if (!p) { p = baixa(k, v).finally(() => vol.delete(k)); vol.set(k, p); } return p; };
-  const clau = (E, z, x, y) => { const q = Math.max(0, z - E.z[1]); return [`${z - q}/${x >> q}/${y >> q}`, q]; };
+  const clau = (E, z, x, y) => { const m = E.k && z >= 13 ? E.k[`${x >> z - 10}/${y >> z - 10}`] >> ((y >> z - 11 & 1) * 2 + (x >> z - 11 & 1)) & 1 : 1, q = Math.max(0, z - (m ? E.z[1] : 12)); return [`${z - q}/${x >> q}/${y >> q}`, q]; };
   async function imatge(k, v) { const d = dec.get(k); if (d) { lru(dec, k, d, 40); return d; } const b = await bytes(k, v); if (!b) return null; const H = dates(b); if (!H) return null; const m = await createImageBitmap(new Blob([b], {type: 'image/webp'})), r = {m, H}; lru(dec, k, r, 40); return r; }
   const talla = (x, m, q, a, b, S = 512) => { const t = m.width >> q; x.drawImage(m, a * t, b * t, t, t, 0, 0, S, S); };
   return {
@@ -4007,7 +4007,7 @@ const FP = (() => {
     async webp(z, x, y) { const E = await estat(); if (!E || !dins(E, z, x, y)) return null; const [k, q] = clau(E, z, x, y); if (!q) { const b = await bytes(k, E.v); return b && b.slice(0); } const r = await imatge(k, E.v); if (!r) return null; const cv = document.createElement('canvas'); cv.width = cv.height = 512; talla(cv.getContext('2d'), r.m, q, x & (1 << q) - 1, y & (1 << q) - 1); const b = await new Promise(f => cv.toBlob(f, 'image/webp', .85)); return b && b.arrayBuffer(); },
     // quan el mapa està quiet: el zoom de fora, el de dins i el voltant, perquè el proper gest ja ho trobi fet
     async avanca() {
-      if (!E || !navigator.onLine || !xarxaBona() || st.base !== 'sat') return; const z = Math.min(E.z[1], Math.round(map.getZoom())); if (z < E.z[0]) return; const c = map.getCenter(), b = map.getBounds(), L = [], s = (z, B) => { if (z < E.z[0] || z > E.z[1]) return; const n = 2 ** z, K = []; for (let x = Math.floor(mx(B.getWest()) * n); x <= Math.floor(mx(B.getEast()) * n); x++) for (let y = Math.floor(my(B.getNorth()) * n); y <= Math.floor(my(B.getSouth()) * n); y++) if (dins(E, z, x, y)) K.push([Math.hypot(x + .5 - mx(c.lng) * n, y + .5 - my(c.lat) * n), `${z}/${x}/${y}`]); L.push(...K.sort((a, b) => a[0] - b[0]).map(k => k[1])); };
+      if (!E || !navigator.onLine || !xarxaBona() || st.base !== 'sat') return; const z = Math.min(E.z[1], Math.round(map.getZoom())); if (z < E.z[0]) return; const c = map.getCenter(), b = map.getBounds(), L = [], s = (z, B) => { if (z < E.z[0] || z > E.z[1]) return; const n = 2 ** z, K = []; for (let x = Math.floor(mx(B.getWest()) * n); x <= Math.floor(mx(B.getEast()) * n); x++) for (let y = Math.floor(my(B.getNorth()) * n); y <= Math.floor(my(B.getSouth()) * n); y++) if (dins(E, z, x, y)) K.push([Math.hypot(x + .5 - mx(c.lng) * n, y + .5 - my(c.lat) * n), clau(E, z, x, y)[0]]); for (const [, k] of K.sort((a, b) => a[0] - b[0])) if (!L.includes(k)) L.push(k); };
       s(z - 1, b.pad(.3)); s(10, b); s(z + 1, b.pad(-.2)); s(z, b.pad(.35)); const v = E.v, m = avanca_.k = {}; for (const [i, k] of L.slice(0, 40).entries()) { if (avanca_.k !== m || FT.n) return; if (i < 14 ? dec.has(k) : vol.has(k)) continue; await (i < 14 ? imatge(k, v) : bytes(k, v)).catch(() => {}); }
     },
   };
