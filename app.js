@@ -281,7 +281,7 @@ async function restoreLists(d) {
   }
   if (d.ordre && !Object.keys(st.ordre).length) { st.ordre = d.ordre; saveOrdre(); st.ulists = ordena('meves', st.ulists, l => 'ul:' + l.id); }
   st.actDone = Object.assign({}, d.actsDone || {}, st.actDone); if (Array.isArray(d.cxCor) && !ls.get('cxCor', []).length) ls.set('cxCor', d.cxCor);
-  if (d.gelNotes && typeof d.gelNotes === 'object') { const N = ls.get('gelNotes', {}), V = new Set(['good', 'average', 'poor', 'no']); for (const [k, l] of Object.entries(d.gelNotes)) if (/^\d+$/.test(k) && Array.isArray(l)) { const te = N[k] = N[k] || []; for (const n of l) if (n && V.has(n.r) && /^\d{4}-\d\d-\d\d$/.test(n.d) && !te.some(x => x.d === n.d && x.r === n.r && x.t === n.t)) te.push({d: n.d, r: n.r, t: String(n.t || '').slice(0, 80)}); } ls.set('gelNotes', N); }
+  if (d.gelNotes && typeof d.gelNotes === 'object') { const N = ls.get('gelNotes', {}), V = new Set(['good', 'average', 'poor', 'no']); for (const [k, l] of Object.entries(d.gelNotes)) if (/^\d+$/.test(k) && Array.isArray(l)) { const te = N[k] = N[k] || []; for (const n of l) if (n && V.has(n.r) && /^\d{4}-\d\d-\d\d$/.test(n.d) && !te.some(x => x.d === n.d && x.r === n.r && x.t === n.t)) te.push({d: n.d, r: n.r, t: String(n.t || '').slice(0, 160)}); } ls.set('gelNotes', N); }
   if (Array.isArray(d.gelEnl)) { const L = ls.get('gelEnl', []); for (const x of d.gelEnl) if (x && okUrl(x.u) && !L.some(y => y.u === x.u)) L.push({n: String(x.n || '').slice(0, 40), u: x.u}); ls.set('gelEnl', L); }
   for (const [id, g] of Object.entries(d.trekgeo || {})) if (!st.ugeo[id]) { await DB.set('trekgeo:' + id, g); st.ugeo[id] = {km: g.km, up: g.up}; }
   await Promise.all([DB.set('listAdds', st.listAdds), DB.set('actsDone', st.actDone), DB.set('trekgeoIds', st.ugeo)]);
@@ -1920,12 +1920,39 @@ const gelNotes = s => { const N = ls.get('gelNotes', {}); return s.V.flatMap(x =
 const gelUlt = s => { const n = gelNotes(s)[0], o = s.o[0], m = avDia(-14), a = n && n.d >= m ? [0, n.d, n.r, 1] : null, b = o && o[1] >= m ? o : null; return a && b ? (b[1] > a[1] ? b : a) : a || b; };
 const gelDia = d => new Date(d + 'T12:00').toLocaleDateString(LLENGUA === 'ca' ? 'ca-ES' : 'en-GB', {day: 'numeric', month: 'short', ...(gelDies(d, today()) < 180 ? {} : {year: 'numeric'})});
 const gelSort = o => o ? `<span class="gx ${(GCOND[o[2]] || ['', ''])[1]}">${gelDia(o[1])}${GCOND[o[2]] ? ': ' + GCOND[o[2]][0] : ''}</span>` : '';
+/* Un missatge d'un grup: l'app en treu la cascada, com està i el dia, i tu ho confirmes. Es llegeix i es queda al mòbil. */
+const GMT = [['good', 'Bé'], ['average', 'Regular'], ['poor', 'Malament'], ['no', 'Sense formar']];
+const gmS = id => gelSectors().find(x => x.id === id), gmNom = s => s.V.length === 1 && s.V[0][2] !== s.n ? s.n + ' · ' + s.V[0][2] : s.n;
+async function gmLlegeix() { const m = GEL.mis, S = gelSectors(); if (!m || !m.t.trim() || !S.length) return; if (!self.gelLlegeix) await loadScript('gelmis.js'); if (GEL.mis !== m) return; const q = gelLlegeix(m.t, S, today()); m.p = true; m.dit = !!q.d; m.tria = null; m.L = q.L.length ? q.L.map(x => ({id: x.s.id, r: x.r, t: x.t, d: x.d || today(), alt: (x.alt || []).map(s => s.id)})) : [{id: null, d: q.d || today(), r: q.r, t: m.t.replace(/\s+/g, ' ').trim(), alt: []}]; gmPinta(); }
+const gmPinta = () => { const e = $('#gmR'); if (e) e.innerHTML = gmRes(); };
+function gmTria(i, q) { const m = GEL.mis, S = gelSectors(), n = sAcc(q || '').trim(), A = m.L[i].alt; return (n ? S.filter(s => sAcc([s.n, ...s.V.map(v => v[2])].join(' ').replace(/joclar/ig, '$& Juclar')).includes(n)) : A.length ? A.map(gmS).filter(Boolean) : [...S].sort((a, b) => b.o.length - a.o.length)).slice(0, 6).map(s => `<button type="button" class="gmo" data-gmo="${s.id}">${esc(gmNom(s))}${s.alt ? `<small>${fmtN(s.alt)} m</small>` : ''}</button>`).join('') || '<p class="hint">No la trobo.</p>'; }
+function gmRes() {
+  const m = GEL.mis; if (!m || !m.L) return ''; const una = m.L.length === 1;
+  return m.L.map((x, i) => { const s = x.id && gmS(x.id); return `<div class="gmr"><div class="gmc"><button type="button" class="gmn${s ? '' : ' buit'}" data-gmc="${i}" aria-expanded="${m.tria === i}"><b>${s ? esc(gmNom(s)) : 'Quina cascada?'}</b>${UI.avall}</button>${una ? '' : `<button type="button" class="gnx" data-gmx="${i}" aria-label="Treu-la">✕</button>`}</div>${m.tria === i ? `<div class="gmt"><input id="gmQ" placeholder="Busca una cascada" autocomplete="off"><div id="gmO">${gmTria(i)}</div></div>` : ''}<div class="gme">${GMT.map(([k, t]) => `<button type="button" class="${{good: 'v', average: 't', poor: 'r', no: 'r'}[k]}${x.r === k ? ' on' : ''}" data-gmr="${i}|${k}" aria-pressed="${x.r === k}">${t}</button>`).join('')}</div><label class="gmd"><span>${m.dit ? 'Dia' : 'Dia <small>(no ho diu)</small>'}</span><input type="date" data-gmd="${i}" max="${today()}" value="${x.d}"></label></div>`; }).join('');
+}
+const gmCard = () => { const m = GEL.mis; return !m ? `<div class="grp gmb">${fila('data-gmis', UI.mes, 'Enganxa un missatge', `D'un grup: l'app hi busca com està`)}</div>` : `<div class="gmi" id="gMi"><textarea id="gmT" rows="3" maxlength="4000" placeholder="Enganxa-hi el missatge del grup" aria-label="Missatge">${esc(m.t)}</textarea><div id="gmR">${gmRes()}</div><div class="gnb"><button type="button" class="btn" data-gmz="no">Cancel·la</button><button type="button" class="btn primary" data-gmz="si">Desa</button></div></div>`; };
+function gmObre(t) { GEL.mis = {t: t || ''}; if (st.page.k !== 'gel' || st.page.id) { st.page = {k: 'gel', id: null}; } renderGel(); if (!ample()) setSheet('ple'); gmLlegeix(); }
+// text compartit des d'una altra app
+function textRebut(u) { let t = ''; try { t = new URL(u.replace('cat.rutesicims.app://', 'https://')).searchParams.get('t') || ''; } catch (e) {} t = t.trim(); if (!t || textRebut.t === t && Date.now() - textRebut.d < 4000) return; textRebut.t = t; textRebut.d = Date.now(); ls.set('gmUlt', t.slice(0, 200)); setTab('reptes'); GEL.f = 'g1'; gmObre(t); $('#body').scrollTop = 0; gelBaixa(); }
+$('#p-reptes').addEventListener('input', e => { const m = GEL.mis; if (!m) return; if (e.target.id === 'gmT') { m.t = e.target.value; clearTimeout(gmLlegeix.x); if (!m.t.trim()) { m.L = null; gmPinta(); } else gmLlegeix.x = setTimeout(gmLlegeix, 250); } else if (e.target.id === 'gmQ') $('#gmO').innerHTML = gmTria(m.tria, e.target.value); else if (e.target.dataset.gmd && e.target.value) m.L[+e.target.dataset.gmd].d = e.target.value; });
+$('#p-reptes').addEventListener('click', e => {
+  const b = e.target.closest('[data-gmis],[data-gmc],[data-gmx],[data-gmo],[data-gmr],[data-gmz]'); if (!b) return; e.stopImmediatePropagation(); tic(); const D = b.dataset, m = GEL.mis;
+  if (D.gmis != null) { gmObre(''); const R = RASTRE(), M = GEL.mis, buit = () => { const q = $('#gmT'); if (GEL.mis === M && !M.t && q) q.focus({preventScroll: true}); }; if (!R || !R.enganxa) return buit();
+    // el que acabes de copiar, només si parla d'alguna cascada
+    Promise.all([R.enganxa(), self.gelLlegeix ? 0 : loadScript('gelmis.js')]).then(([q]) => { const t = String(q && q.t || '').trim(); if (GEL.mis === M && !M.t && t && gelQuina(t, gelSectors()).length) { M.t = t; renderGel(); gmLlegeix(); } else buit(); }).catch(buit); return; }
+  if (!m) return; if (D.gmc) { m.tria = m.tria === +D.gmc ? null : +D.gmc; return gmPinta(); } if (D.gmx) { m.L.splice(+D.gmx, 1); m.tria = null; return gmPinta(); }
+  if (D.gmo) { m.L[m.tria].id = +D.gmo; m.tria = null; return gmPinta(); } if (D.gmr) { const [i, k] = D.gmr.split('|'); m.L[i].r = k; return gmPinta(); }
+  if (D.gmz === 'no') { GEL.mis = null; return renderGel(); }
+  const L = (m.L || []).filter(x => x.id && x.r); if (!L.length) return toast(!m.L ? 'Enganxa-hi el missatge' : !m.L.some(x => x.id) ? 'Tria quina cascada és' : 'Tria com està', 3000);
+  const N = ls.get('gelNotes', {}); for (const x of L) (N[x.id] = N[x.id] || []).unshift({d: x.d > today() ? today() : x.d, r: x.r, t: x.t.slice(0, 160)}); ls.set('gelNotes', N); GEL.mis = null; if (L.length === 1) st.page = {k: 'gel', id: L[0].id}; GEL.dia = 0; renderGel(); $('#body').scrollTop = 0; toast(L.length > 1 ? `Apuntat a ${L.length} cascades` : 'Apuntat', 2500);
+}, true);
 function renderGel() {
   const bu = $('#gelBu'), buV = bu && bu.value, buF = bu && document.activeElement === bu, M = GEL.m, S = gelSectors(), s = st.page.id && S.find(x => x.id === st.page.id), el = $('#p-reptes'); if (st.page.id && s) return renderGelS(s); const f = GEL.f, pr = x => { const q = x.w && (x.w.cs || x.w.P[0]); return q ? q.p : -1; }, qn = x => [gelNotes(x)[0]?.d || '', x.o[0]?.[1] || ''].sort().pop();
   const L = [...S].sort(f === 'g1' ? (a, b) => qn(b).localeCompare(qn(a)) || pr(b) - pr(a) || b.V.length - a.V.length : f === 'g2' ? (a, b) => pr(b) - pr(a) : (a, b) => kmDe({lat: a.la, lon: a.lo}) - kmDe({lat: b.la, lon: b.lo}));
   el.innerHTML = `<button class="back" data-cat="alp">‹ Alpinisme i escalada</button><div class="dhead"><div><h2><span class="cico">${UI.neu}</span>Cascades de gel</h2><p>Pirineu. Com les ha trobat la gent i si estaran formades.</p></div></div>
-    ${gelWeb() ? `<p class="hint">Aquesta llista només funciona a l'app d'Android. <a href="https://www.camptocamp.org/outings?act=ice_climbing&bbox=${gelBB()}" target="_blank" rel="noopener">Mira les últimes sortides a Camptocamp ↗</a></p>${gelEnll()}` : S.length ? `<div class="seg wide sgp">${[['g1', 'Gent'], ['g2', 'Pronòstic'], ['g3', 'A prop']].map(([k, t]) => `<button type="button" data-gelf="${k}" class="${k === f ? 'on' : ''}">${t}</button>`).join('')}</div>${GEL.mal ? `<p class="hint">${GEL.mal}</p>` : ''}${gelEnll()}<div class="grp">${filtre('gelBu', 'Busca una cascada')}${L.map(x => { const u = gelUlt(x) || (x.o[0] && x.o[0][1] >= avDia(-45) ? x.o[0] : null), h = x.h; return `<button type="button" class="rpf gel" data-gel="${x.id}" data-nom="${esc([x.n, ...x.V.map(v => v[2])].join(' ').replace(/joclar/ig, '$& Juclar'))}"><p>${esc(x.n)}</p><small>${[x.V.length === 1 && x.V[0][2] !== x.n && esc(x.V[0][2]), x.alt && fmtN(x.alt) + ' m', x.V.length > 1 ? `${x.V.length} vies` : '', 'grau ' + (x.g[0] === x.g[1] ? x.g[0] : x.g[0] + ' – ' + x.g[1])].filter(Boolean).join(' · ')}</small>${u ? `<small>${gelSort(u)}${u[3] === 1 && !u[0] ? ' · t\'ho han dit' : ''}</small>` : ''}${h.y && !gelUlt(x) ? `<small>Per aquestes dates, gent ${h.y} de 12 hiverns</small>` : ''}${x.w && x.w.P[0] ? `<small class="gtm">Formada? ${gelXip('avui', x.w.P[0])}${x.w.cs ? ' · ' + gelXip(gelSet(x.w.cs.d) + ' ' + +x.w.cs.d.slice(8), x.w.cs) : ''}</small>` : ''}</button>`; }).join('')}</div><p class="hint">Refia't primer d'algú que hi hagi anat fa pocs dies. Vies i sortides de Camptocamp (CC BY-SA). Temps del Meteocat i Open-Meteo.</p>`
+    ${gelWeb() ? `<p class="hint">Aquesta llista només funciona a l'app d'Android. <a href="https://www.camptocamp.org/outings?act=ice_climbing&bbox=${gelBB()}" target="_blank" rel="noopener">Mira les últimes sortides a Camptocamp ↗</a></p>${gelEnll()}` : S.length ? `<div class="seg wide sgp">${[['g1', 'Gent'], ['g2', 'Pronòstic'], ['g3', 'A prop']].map(([k, t]) => `<button type="button" data-gelf="${k}" class="${k === f ? 'on' : ''}">${t}</button>`).join('')}</div>${GEL.mal ? `<p class="hint">${GEL.mal}</p>` : ''}${gmCard()}${gelEnll()}<div class="grp">${filtre('gelBu', 'Busca una cascada')}${L.map(x => { const u = gelUlt(x) || (x.o[0] && x.o[0][1] >= avDia(-45) ? x.o[0] : null), h = x.h; return `<button type="button" class="rpf gel" data-gel="${x.id}" data-nom="${esc([x.n, ...x.V.map(v => v[2])].join(' ').replace(/joclar/ig, '$& Juclar'))}"><p>${esc(x.n)}</p><small>${[x.V.length === 1 && x.V[0][2] !== x.n && esc(x.V[0][2]), x.alt && fmtN(x.alt) + ' m', x.V.length > 1 ? `${x.V.length} vies` : '', 'grau ' + (x.g[0] === x.g[1] ? x.g[0] : x.g[0] + ' – ' + x.g[1])].filter(Boolean).join(' · ')}</small>${u ? `<small>${gelSort(u)}${u[3] === 1 && !u[0] ? ' · t\'ho han dit' : ''}</small>` : ''}${h.y && !gelUlt(x) ? `<small>Per aquestes dates, gent ${h.y} de 12 hiverns</small>` : ''}${x.w && x.w.P[0] ? `<small class="gtm">Formada? ${gelXip('avui', x.w.P[0])}${x.w.cs ? ' · ' + gelXip(gelSet(x.w.cs.d) + ' ' + +x.w.cs.d.slice(8), x.w.cs) : ''}</small>` : ''}</button>`; }).join('')}</div><p class="hint">Refia't primer d'algú que hi hagi anat fa pocs dies. Vies i sortides de Camptocamp (CC BY-SA). Temps del Meteocat i Open-Meteo.</p>`
     : `<p class="hint">${GEL.on ? 'Carregant…' : GEL.mal || (navigator.onLine ? 'Carregant…' : 'Sense connexió: el primer cop cal internet.')}</p>`}`;
+  if (GEL.mis && !GEL.mis.p && GEL.mis.t && S.length) setTimeout(gmLlegeix, 0);
   if (buV) { const q = $('#gelBu'); if (q) { q.value = buV; filtraLl(q); if (buF) q.focus({preventScroll: true}); } }
 }
 // un xip per font, com als refugis i als butlletins. Els grups privats (Telegram, WhatsApp, Facebook) els afegeix cadascú i es queden al mòbil
@@ -1965,7 +1992,7 @@ $('#p-reptes').addEventListener('click', e => {
     torna(); if (GEL.enl) $('#geN').focus({preventScroll: true}); return; } if (gn) { tic(); const s = gelSectors().find(x => x.id === st.page.id), N = ls.get('gelNotes', {}), D = gn.dataset; if (!s) return; if (D.gnr) { (N[s.id] = N[s.id] || []).unshift({d: today(), r: D.gnr, t: $('#gnT').value.trim()}); ls.set('gelNotes', N); GEL.nou = false; } else if (D.gnx) { const [k, i] = D.gnx.split('|'); N[k].splice(+i, 1); ls.set('gelNotes', N); } else GEL.nou = true; const s2 = gelSectors().find(x => x.id === s.id) || s; $('#gDi').outerHTML = gelDiu(s2); if ($('#gPr')) $('#gPr').outerHTML = gelPron(s2); return; } if (gd) { tic(); GEL.dia = +gd.dataset.gd; const s = gelSectors().find(x => x.id === st.page.id); if (s) $('#gPr').outerHTML = gelPron(s); return; } if (!(g || f || q('[data-gelt],[data-gelmes],[data-gelm]'))) return; e.stopImmediatePropagation(); tic(); const dalt = () => { $('#body').scrollTop = 0; };
   if (q('[data-gelm]')) { const s = gelSectors().find(x => x.id === st.page.id); if (!s) return; if (!ample()) setSheet('peek'); map.setView([s.la, s.lo], 14); L.circleMarker([s.la, s.lo], {radius: 11, color: '#0b0f13', weight: 3, fillColor: '#5cc8e8', fillOpacity: 1}).addTo(map).bindTooltip(esc(s.n), {permanent: true, direction: 'top'}).on('click', ev => ev.target.remove()); return; }
   if (q('[data-gelmes]')) { GEL.max = (GEL.max || 30) + 60; return renderGel(); } if (f) { GEL.f = f.dataset.gelf; ls.set('gelF', GEL.f); GEL.max = 0; return renderGel(); }
-  GEL.dia = 0; GEL.nou = GEL.enl = false; st.page = {k: 'gel', id: g ? +g.dataset.gel : null}; renderGel(); dalt(); gelBaixa();
+  GEL.dia = 0; GEL.nou = GEL.enl = false; GEL.mis = null; st.page = {k: 'gel', id: g ? +g.dataset.gel : null}; renderGel(); dalt(); gelBaixa();
 }, true);
 function renderCat(n) {
   if (n.id === 'peu' || n.id === 'peu-cims' || n.id === 'peu-trav') return renderPeu(n.id);
@@ -2454,7 +2481,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 113;
+const VERSIO = 114;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -3949,7 +3976,7 @@ if (!ls.get('dif48', 0)) { if (st.base === 'camins') { OV.trails = true; ls.set(
 const saveOV = () => ls.set('ov', OV);
 const SlopeLayer = L.GridLayer.extend({
   createTile(c, done) {
-    const cv = document.createElement('canvas'); cv.width = cv.height = this.options.kind === 'foto' ? 512 : 256;
+    const cv = document.createElement('canvas'); cv.width = cv.height = this.options.kind === 'foto' ? 512 : 256; if (this.options.kind === 'foto') cv.classList.add('fot5');
     SQ.q.push({l: this, c, cv, done}); clearTimeout(SQ.t); SQ.t = setTimeout(cuaPend, 0); return cv;
   },
   _getTiledPixelBounds(c) { return ambVolt(L.GridLayer.prototype._getTiledPixelBounds.call(this, c), this.options.kind === 'neu' || this.options.kind === 'foto' ? 90 : VPX.pend, this._tileZoom); },
@@ -6094,12 +6121,12 @@ function desaObert(q) {
 }
 $('#openAs').onclick = e => { const b = e.target.closest('[data-oa]'); if (b) desaObert(b.dataset.oa); };
 if (NATIVE && CapApp) {
-  CapApp.getLaunchUrl?.().then(r => { if (r && /^(content|file):/.test(r.url || '')) openedFile(r.url); }).catch(() => {});
+  CapApp.getLaunchUrl?.().then(r => { const u = String(r && r.url || ''); if (/^(content|file):/.test(u)) openedFile(u); else if (/:\/\/localhost\/text/.test(u)) { let t = ''; try { t = new URL(u.replace('cat.rutesicims.app://', 'https://')).searchParams.get('t') || ''; } catch (e) {} if (t.trim().slice(0, 200) !== ls.get('gmUlt', '')) textRebut(u); } }).catch(() => {});
   CapApp.addListener('appUrlOpen', ev => { const u = String(ev && ev.url || ''); if (/^(content|file):/.test(u)) openedFile(u); });
 }
 if (NATIVE && CapApp) CapApp.addListener('backButton', () => { if (!tornaEnrere()) CapApp.minimizeApp(); });
 if (NATIVE && CapApp) CapApp.addListener('appUrlOpen', ev => {
-  const u = String(ev && ev.url || ''); if (!u.startsWith('cat.rutesicims.app://')) return;
+  const u = String(ev && ev.url || ''); if (!u.startsWith('cat.rutesicims.app://')) return; if (/:\/\/localhost\/text/.test(u)) return textRebut(u);
   try { CapBrowser && CapBrowser.close().catch(() => {}); } catch (e) {}
   const q = new URL(u.replace('cat.rutesicims.app://', 'https://')).searchParams;
   if (q.get('error')) return toast('Has cancel·lat la connexió amb Strava', 4000);

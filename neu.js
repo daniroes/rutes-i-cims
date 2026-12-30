@@ -142,7 +142,33 @@ const NEU = (() => {
   });
   // com a molt uns 60 MB al mòbil: marxen les més velles
   let pf = 0; async function podaS(C) { const K = await C.keys(), j = K.filter(k => k.url.includes('/j5/')), f = K.filter(k => k.url.includes('/f4/')), m = K.filter(k => k.url.includes('/m2/')); for (const k of [...f.slice(0, Math.max(0, f.length - 150)), ...m.slice(0, Math.max(0, m.length - 500)), ...j.slice(0, Math.max(0, j.length - 1500))]) await C.delete(k); }
-  async function foto(z, x, y, fi, S = 512) {
+  /* Pirineu: la mateixa foto, ja muntada cada dia fora del mòbil (GitHub Actions). Un tros són uns 25 kB en lloc d'uns quants megues.
+     Les dates van dins de cada tros. Els que ja s'han vist queden al mòbil i, sense connexió, surten encara que siguin d'un altre dia. */
+  const SATG = self.SATG || 'https://daniroes.github.io/rutes-i-cims-satellit/', vol = new Map(), esp = ms => self.AbortSignal && AbortSignal.timeout ? {signal: AbortSignal.timeout(ms)} : {}; let gE = null, gT = 0, gP = null, gn = 0;
+  const estG = () => {
+    const ara = Date.now(); if (ara - gT < (gE ? 30 : 5) * 6e4) return gE; if (gP) return gP;
+    return gP = (async () => {
+      const C = await caches.open(SAT).catch(() => null), k = 'https://sat.local/g1/estat'; let j = null, no = false;
+      if (navigator.onLine) try { const r = await fetch(SATG + 'estat.json?' + Math.floor(ara / 18e5), esp(4000)); no = r.status === 404; if (r.ok) { j = await r.json(); if (C) C.put(k, new Response(JSON.stringify(j))).catch(() => {}); } } catch (e) {}
+      if (!j && !no && C) { const h = await C.match(k).catch(() => null); if (h) j = await h.json().catch(() => null); }
+      gT = Date.now(); return gE = j && j.v && j.z && j.bb ? j : null;
+    })().finally(() => { gP = null; });
+  };
+  function dates(b) { const v = new DataView(b), n = b.byteLength; for (let p = 12; p + 8 <= n;) { const l = v.getUint32(p + 4, true); if (v.getUint32(p) === 0x584d5020) try { return JSON.parse(new TextDecoder().decode(new Uint8Array(b, p + 8, l))); } catch (e) { return null; } p += 8 + l + (l & 1); } return null; }
+  async function tros5(E, k) {
+    const c = 'https://sat.local/g1/' + k, C = await caches.open(SAT).catch(() => null), h = C && await C.match(c).catch(() => null); if (h && h.headers.get('x-v') === String(E.v)) return h.arrayBuffer();
+    if (navigator.onLine) try { const r = await fetch(SATG + k + '.webp?' + E.v, esp(9000)); if (r.status === 404) return null; if (r.ok) { const b = await r.arrayBuffer(); if (C) { C.put(c, new Response(b.slice(0), {headers: {'x-v': String(E.v)}})).catch(() => {}); if (++gn % 200 === 0) podaG(C); } return b; } } catch (e) {}
+    return h ? h.arrayBuffer() : null;
+  }
+  async function podaG(C) { const K = (await C.keys()).filter(k => k.url.includes('/g1/') && !k.url.endsWith('estat')); for (const k of K.slice(0, Math.max(0, K.length - 2500))) await C.delete(k); }
+  async function preparat(z, x, y, S) {
+    const E = await estG(); if (!E || z < E.z[0] || navigator.onLine && Date.now() / 1000 - E.v > 6 * 86400) return null;
+    const n = 2 ** z, lo = (x + .5) / n * 360 - 180, la = tileLat(y + .5, z), B = E.bb; if (lo < B[0] || lo > B[2] || la < B[1] || la > B[3]) return null;
+    const q = Math.max(0, z - E.z[1]), k = `${z - q}/${x >> q}/${y >> q}`; let p = vol.get(k); if (!p) { p = tros5(E, k).finally(() => vol.delete(k)); vol.set(k, p); }
+    const b = await p; if (!b) return null; const H = dates(b); if (!H) return null; const m = await createImageBitmap(new Blob([b], {type: 'image/webp'})), cv = new OffscreenCanvas(S, S), c = cv.getContext('2d'), t = m.width >> q; c.imageSmoothingQuality = 'high'; c.drawImage(m, (x & (1 << q) - 1) * t, (y & (1 << q) - 1) * t, t, t, 0, 0, S, S); m.close && m.close(); return {cv, H, g: 1};
+  }
+  const foto = async (z, x, y, fi, S = 512) => await preparat(z, x, y, S).catch(() => null) || munta(z, x, y, fi, S);
+  async function munta(z, x, y, fi, S = 512) {
     const g = fi ? z >= 14 ? 10 : z >= 12 ? 20 : z === 11 ? 80 : 160 : z >= 13 ? 20 : z === 12 ? 40 : z === 11 ? 80 : 160, G = GF[g], E = 2 ** z, M = 16, la = [], lo = [], n = S * S, T = G.t, km = T * g;
     for (let i = 0; i <= M; i++) { lo.push((x + i / M) / E * 360 - 180); la.push(tileLat(y + i / M, z)); }
     const cs = []; for (let i = Math.floor(lo[0] * 2); i <= Math.floor(lo[M] * 2); i++) for (let j = Math.floor(la[M] * 2); j <= Math.floor(la[0] * 2); j++) cs.push([j / 2 + .25, i / 2 + .25]);
