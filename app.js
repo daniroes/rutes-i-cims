@@ -2481,7 +2481,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 114;
+const VERSIO = 115;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -3974,9 +3974,59 @@ function applyMine() { const on = OV.mine; if (on && !map.hasLayer(heat)) heat.a
 // fins a la v47 la dificultat era un mapa a part: qui el feia servir la continua veient
 if (!ls.get('dif48', 0)) { if (st.base === 'camins') { OV.trails = true; ls.set('ov', OV); } ls.set('dif48', 1); }
 const saveOV = () => ls.set('ov', OV);
+/* Pirineu: la foto recent, ja muntada cada dia fora del mòbil (GitHub Actions), a trossos d'uns 25 kB amb les dates a dins. Es demanen tots de cop i sense passar pel fil del terreny.
+   Els que ja s'han vist queden al mòbil i, sense connexió, surten encara que siguin d'un altre dia. */
+const FP = (() => {
+  const URL_ = 'https://daniroes.github.io/rutes-i-cims-satellit/', cau = () => caches.open('ric-sat').catch(() => null), vol = new Map(), dec = new Map(), esp = ms => self.AbortSignal && AbortSignal.timeout ? {signal: AbortSignal.timeout(ms)} : {}; let E = ls.get('satE', null), t = 0, vo = null, n = 0;
+  const lru = (m, k, v, max) => { m.delete(k); m.set(k, v); if (m.size > max) { const q = m.keys().next().value, w = m.get(q); m.delete(q); w.m && w.m.close && w.m.close(); } };
+  // l'última que se sap serveix de seguida i es mira de fons si n'hi ha una de nova
+  function estat() {
+    if (!vo && navigator.onLine && Date.now() - t > (E ? 30 : 5) * 6e4) vo = fetch(URL_ + 'estat.json?' + Math.floor(Date.now() / 18e5), esp(5000)).then(async r => { t = Date.now(); if (r.status === 404) { E = null; ls.set('satE', null); } else if (r.ok) { const j = await r.json(), a = E; if (j.v && j.z && j.bb) { E = {v: j.v, z: j.z, bb: j.bb}; ls.set('satE', E); if (a && a.v !== E.v) { dec.clear(); const l = ftCapa(); if (l && l._map) l.redraw(); } } } }).catch(() => { t = Date.now() - (E ? 28 : 4) * 6e4; }).finally(() => { vo = null; });
+    return E || vo && Promise.race([vo, espera(900)]).then(() => E);
+  }
+  const dins = (E, z, x, y) => { const s = 2 ** z, lo = (x + .5) / s * 360 - 180, la = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / s))) * 180 / Math.PI, B = E.bb; return z >= E.z[0] && lo > B[0] && lo < B[2] && la > B[1] && la < B[3] && !(navigator.onLine && Date.now() / 1000 - E.v > 6 * 86400); };
+  function dates(b) { const v = new DataView(b), n = b.byteLength; for (let p = 12; p + 8 <= n;) { const l = v.getUint32(p + 4, true); if (v.getUint32(p) === 0x584d5020) try { return JSON.parse(new TextDecoder().decode(new Uint8Array(b, p + 8, l))); } catch (e) { return null; } p += 8 + l + (l & 1); } return null; }
+  async function baixa(k, v) {
+    const c = 'https://sat.local/g1/' + k, C = await cau(), h = C && await C.match(c).catch(() => null); if (h && h.headers.get('x-v') === String(v)) return h.arrayBuffer();
+    if (navigator.onLine) try { const r = await fetch(URL_ + k + '.webp?' + v, esp(9000)); if (r.status === 404) return null; if (r.ok) { const b = await r.arrayBuffer(); if (C) { C.put(c, new Response(b.slice(0), {headers: {'x-v': String(v)}})).catch(() => {}); if (++n % 200 === 0) poda(C); } return b; } } catch (e) {}
+    return h ? h.arrayBuffer() : null;
+  }
+  async function poda(C) { const K = (await C.keys()).filter(k => k.url.includes('/g1/')); for (const k of K.slice(0, Math.max(0, K.length - 2500))) await C.delete(k); }
+  const bytes = (k, v) => { let p = vol.get(k); if (!p) { p = baixa(k, v).finally(() => vol.delete(k)); vol.set(k, p); } return p; };
+  const clau = (E, z, x, y) => { const q = Math.max(0, z - E.z[1]); return [`${z - q}/${x >> q}/${y >> q}`, q]; };
+  async function imatge(k, v) { const d = dec.get(k); if (d) { lru(dec, k, d, 40); return d; } const b = await bytes(k, v); if (!b) return null; const H = dates(b); if (!H) return null; const m = await createImageBitmap(new Blob([b], {type: 'image/webp'})), r = {m, H}; lru(dec, k, r, 40); return r; }
+  const talla = (x, m, q, a, b, S = 512) => { const t = m.width >> q; x.drawImage(m, a * t, b * t, t, t, 0, 0, S, S); };
+  return {
+    estat,
+    async tros(z, x, y) { const E = await estat(); if (!E || !dins(E, z, x, y)) return null; const [k, q] = clau(E, z, x, y), r = await imatge(k, E.v); return r && {...r, q, a: x & (1 << q) - 1, b: y & (1 << q) - 1}; },
+    // el mateix lloc en un zoom més allunyat que ja és a la memòria: surt borrós, però a l'instant
+    pare(z, x, y) { for (let q = 0; q < 5 && z - q >= 10; q++) { const r = dec.get(`${z - q}/${x >> q}/${y >> q}`); if (r) return {m: r.m, q, a: x & (1 << q) - 1, b: y & (1 << q) - 1}; } return null; },
+    talla,
+    // per al 3D, tal com ve
+    async webp(z, x, y) { const E = await estat(); if (!E || !dins(E, z, x, y)) return null; const [k, q] = clau(E, z, x, y); if (!q) { const b = await bytes(k, E.v); return b && b.slice(0); } const r = await imatge(k, E.v); if (!r) return null; const cv = document.createElement('canvas'); cv.width = cv.height = 512; talla(cv.getContext('2d'), r.m, q, x & (1 << q) - 1, y & (1 << q) - 1); const b = await new Promise(f => cv.toBlob(f, 'image/webp', .85)); return b && b.arrayBuffer(); },
+    // quan el mapa està quiet: el zoom de fora, el de dins i el voltant, perquè el proper gest ja ho trobi fet
+    async avanca() {
+      if (!E || !navigator.onLine || !xarxaBona() || st.base !== 'sat') return; const z = Math.min(E.z[1], Math.round(map.getZoom())); if (z < E.z[0]) return; const c = map.getCenter(), b = map.getBounds(), L = [], s = (z, B) => { if (z < E.z[0] || z > E.z[1]) return; const n = 2 ** z, K = []; for (let x = Math.floor(mx(B.getWest()) * n); x <= Math.floor(mx(B.getEast()) * n); x++) for (let y = Math.floor(my(B.getNorth()) * n); y <= Math.floor(my(B.getSouth()) * n); y++) if (dins(E, z, x, y)) K.push([Math.hypot(x + .5 - mx(c.lng) * n, y + .5 - my(c.lat) * n), `${z}/${x}/${y}`]); L.push(...K.sort((a, b) => a[0] - b[0]).map(k => k[1])); };
+      s(z - 1, b.pad(.3)); s(10, b); s(z + 1, b.pad(-.2)); s(z, b.pad(.35)); const v = E.v, m = avanca_.k = {}; for (const [i, k] of L.slice(0, 40).entries()) { if (avanca_.k !== m || FT.n) return; if (i < 14 ? dec.has(k) : vol.has(k)) continue; await (i < 14 ? imatge(k, v) : bytes(k, v)).catch(() => {}); }
+    },
+  };
+})(), avanca_ = {}, FT = {n: 0};
+const avancaFoto = () => { clearTimeout(avanca_.t); avanca_.t = setTimeout(() => FP.avanca().catch(() => {}), 350); };
+setTimeout(() => FP.estat(), 1500);
+/* Un tros de la foto: primer el que hi hagi a mà (el mateix lloc d'un altre zoom), després la foto preparada i, on no n'hi ha, Esri mentre el mòbil munta la recent. */
+function trosFoto(l, c, cv, done) {
+  const x = cv.getContext('2d'); let fet = 0, dit = 0; const fi = () => { if (!dit) { dit = 1; done(null, cv); } }, viu = () => { const t = l._map && l._tiles[c.x + ':' + c.y + ':' + c.z]; return t && t.el === cv; }; x.imageSmoothingQuality = 'high';
+  const p = FP.pare(c.z, c.x, c.y); if (p) { FP.talla(x, p.m, p.q, p.a, p.b); queueMicrotask(fi); } FT.n++;
+  FP.tros(c.z, c.x, c.y).catch(() => null).then(r => {
+    if (r) { FP.talla(x, r.m, r.q, r.a, r.b); fet = 1; ftDies(c, r.H); return fi(); } if (!viu()) return;
+    cv._esp = 1; if (navigator.onLine && !p) { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => { if (!fet) { x.drawImage(i, 0, 0, 512, 512); fi(); } }; i.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${c.z}/${c.y}/${c.x}`; }
+    SQ.q.push({l, c, cv, done: () => { fet = 1; cv._esp = 0; fi(); mapLleg(); }}); cuaPend();
+  }).finally(() => { FT.n--; if (!FT.n) { avancaFoto(); if (!SQ.n && !SQ.q.length) demanaVolt(); } });
+}
+map.on('moveend', () => { if (st.base === 'sat') avancaFoto(); });
 const SlopeLayer = L.GridLayer.extend({
   createTile(c, done) {
-    const cv = document.createElement('canvas'); cv.width = cv.height = this.options.kind === 'foto' ? 512 : 256; if (this.options.kind === 'foto') cv.classList.add('fot5');
+    const cv = document.createElement('canvas'); cv.width = cv.height = this.options.kind === 'foto' ? 512 : 256; if (this.options.kind === 'foto') cv.classList.add('fot5'); if (this.options.kind === 'foto') { trosFoto(this, c, cv, done); return cv; }
     SQ.q.push({l: this, c, cv, done}); clearTimeout(SQ.t); SQ.t = setTimeout(cuaPend, 0); return cv;
   },
   _getTiledPixelBounds(c) { return ambVolt(L.GridLayer.prototype._getTiledPixelBounds.call(this, c), this.options.kind === 'neu' || this.options.kind === 'foto' ? 90 : VPX.pend, this._tileZoom); },
@@ -4512,7 +4562,7 @@ const nvQuan = () => { const T = ovLayers.neu._tiles || {}, S = {}; for (const k
 const ftD = new Map();
 function ftDies(c, H) { ftD.set(c.x + ':' + c.y + ':' + c.z, H); if (ftD.size > 300) ftD.delete(ftD.keys().next().value); clearTimeout(nvDies.t); nvDies.t = setTimeout(mapLleg, 60); }
 const ftCapa = () => baseLayers.find(l => l.options.kind === 'foto');
-const ftQuan = () => { const l = ftCapa(), T = l && l._tiles || {}, S = {}; let t = 0; for (const k in T) if (T[k].current) for (const [d, n] of Object.entries(ftD.get(k) || {})) { S[d] = (S[d] || 0) + n; t += n; } if (!t) return navigator.onLine ? 'Buscant la foto més recent…' : 'Sense connexió'; const D = Object.entries(S).sort((a, b) => b[1] - a[1]).filter((x, i) => !i || x[1] > t * .15).slice(0, 2).map(x => x[0]).sort((a, b) => a.replace('n', '') < b.replace('n', '') ? 1 : -1), d = q => gelDia(q.replace('n', '')); return 'Foto del ' + D.map(d).join(' i del ') + (D.some(q => q[0] === 'n') ? ', amb núvols' : ''); };
+const ftQuan = () => { const l = ftCapa(), T = l && l._tiles || {}, S = {}; let t = 0, q = 0; for (const k in T) if (T[k].current) { if (T[k].el._esp) q++; for (const [d, n] of Object.entries(ftD.get(k) || {})) { S[d] = (S[d] || 0) + n; t += n; } } if (!t || q && navigator.onLine) return navigator.onLine ? 'Buscant la foto més recent…' : 'Sense connexió'; const D = Object.entries(S).sort((a, b) => b[1] - a[1]).filter((x, i) => !i || x[1] > t * .15).slice(0, 2).map(x => x[0]).sort((a, b) => a.replace('n', '') < b.replace('n', '') ? 1 : -1), d = q => gelDia(q.replace('n', '')); return 'Foto del ' + D.map(d).join(' i del ') + (D.some(q => q[0] === 'n') ? ', amb núvols' : ''); };
 map.on('moveend zoomend', () => { if (OV.neu || st.base === 'sat') mapLleg(); });
 const LLEG = {gruix: ['Gruix estimat, cm', [['1', '#ecd696'], ['10', '#b0e0f0'], ['25', '#68b2e8'], ['50', '#3076d6', 1], ['100', '#4a3ab0', 1], ['200', '#781e82', 1]]], neu: ['', [['Neu', '#1e6fe0', 1], ['Sense neu', '#d99a5b'], ['Núvols', '#8b95a0'], ['Bosc: no es veu', 'transparent', 1]]], slope: ['Pendent', [['27°', '#f5e14a'], ['30°', '#ffa01e'], ['35°', '#ff3b30', 1], ['40°', '#c03ad9', 1], ['45°', '#4a4ae8', 1], ['50°', '#1f1f8f', 1]]],
   risk: ['Respecte del límit', [['−10°', '#fadc3c'], ['−5°', '#ff8c00'], ['límit', '#e11e2d', 1], ['+5°', '#6e0a5f', 1]]],
@@ -5080,7 +5130,7 @@ async function loadML_() {
   ml.addProtocol('cn', async p => { const [z, x, y] = p.url.slice(5).split('/').map(Number); return {data: await ask2('corbes', {z, x, y}).catch(() => { RFG.cn.add(z + '/' + x + '/' + y); return new ArrayBuffer(0); })}; });
   // lletres dels mapes: les de Europa occidental van dins de l'app (així hi ha noms sense connexió); la resta, de la xarxa
   ml.addProtocol('gl', async p => { const q = decodeURIComponent(p.url.slice(5)), r = /\/(0-255|256-511|512-767|7680-7935|8192-8447)\.pbf$/.test(q); try { const f = await fetch(r ? 'vendor/glyphs/' + encodeURI(q) : OFM + '/fonts/' + encodeURI(q)); if (f.ok) return {data: await f.arrayBuffer()}; } catch (e) {} return {data: new ArrayBuffer(0)}; });
-  ml.addProtocol('foto', async p => { const [z, x, y] = p.url.slice(7).split('/').map(Number); return {data: await ask2('foto', {z, x, y, fi: xarxaBona(), blob: 1})}; });
+  ml.addProtocol('foto', async p => { const [z, x, y] = p.url.slice(7).split('/').map(Number); return {data: await FP.webp(z, x, y).catch(() => null) || await ask2('foto', {z, x, y, fi: xarxaBona(), blob: 1})}; });
   ml.addProtocol('ric', async (p, ac) => {
     const url = p.url.slice(6), m = MEM3.get(url);
     if (m) return {data: m.slice(0)};
