@@ -379,7 +379,9 @@ const BASES = {
   fosc: {nom: 'Dark relief (shading only)', layers: () => [L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade_Dark/MapServer/tile/{z}/{y}/{x}', {...tileOpt, maxNativeZoom: 15, maxZoom: 18, attribution: esri}), places()]},
   icgc: {nom: 'ICGC topographic (downloadable)', layers: () => [offL(ICGC_T, 'icgc', 18, '© <a href="https://www.icgc.cat">ICGC</a>')]},
   ign: {nom: 'IGN topographic (downloadable)', layers: () => [offL(IGN_ES, 'ign', 17, 'Map © <a href="https://www.ign.es">IGN España</a> (CC BY 4.0)', true), offL(IGN_FR, 'ign', 17, '© <a href="https://www.ign.fr">IGN France</a>', true)]},
-  orto: {nom: 'Aerial (Esri, world)', layers: () => [L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {...tileOpt, maxZoom: 18, attribution: 'Imagery © Esri'}), places()]},
+  // l'última imatge sense núvols de Sentinel-2, muntada al mòbil. De molt lluny, on caldrien desenes d'imatges, la d'Esri
+  sat: {nom: 'Recent satellite · Copernicus', layers: () => [L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {...tileOpt, maxZoom: 9, attribution: 'Imagery © Esri'}), new SlopeLayer({updateWhenZooming: false, updateInterval: 200, keepBuffer: 1, pane: 'tilePane', kind: 'foto', minZoom: 10, maxZoom: 18, maxNativeZoom: 14, attribution: 'Contains Copernicus Sentinel data'}), places()]},
+  orto: {nom: 'Detailed satellite (Esri, undated)', layers: () => [L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {...tileOpt, maxZoom: 18, attribution: 'Imagery © Esri'}), places()]},
   pnoa: {nom: 'IGN aerial (Spain and France) (downloadable)', layers: () => [offL(PNOA, 'pnoa', 19, 'PNOA aerial © <a href="https://www.ign.es">IGN España</a> (CC BY 4.0)', true), offL(ORTHO_FR, 'pnoa', 19, 'Ortophotos © <a href="https://www.ign.fr">IGN France</a>', true), places()]},
   icgcorto: {nom: 'ICGC aerial (Catalonia) (downloadable)', layers: () => [offL(ICGC_O, 'icgcorto', 19, '© <a href="https://www.icgc.cat">ICGC</a>')]},
   ignbase: {nom: 'IGN Base (Spain) (downloadable)', layers: () => [offL(IGN_BASE, 'ignbase', 18, 'Map © <a href="https://www.ign.es">IGN España</a> (CC BY 4.0)')]},
@@ -494,7 +496,7 @@ function offBase() {
 /* mapes propis: qualsevol adreça de trossos XYZ (com a OsmAnd o Locus). Només per mirar, no per baixar:
    cada servidor té les seves condicions */
 const CUST = ls.get('custBases', []);
-const PHOTO = new Set(['orto', 'pnoa', 'icgcorto', 'bzorto']);
+const PHOTO = new Set(['sat', 'orto', 'pnoa', 'icgcorto', 'bzorto']);
 const nomBase = k => (BASES[k]?.nom || k).replace(/ \(es pot baixar[^)]*\)/, '').replace(/^Suau.*/, 'Soft').replace(/^OpenStreetMap · amb.*/, 'OpenStreetMap');
 function baseGroups() {
   const AM = alMobil(), nx = senseXarxa(), G = [['On this phone, here', k => AM.aqui.has(k)], ...[['', k => k === 'suau' || k === 'camins'], ['Downloadable (offline)', k => DL[k] && !PHOTO.has(k)], ['Aerial photos', k => PHOTO.has(k)], ['Online only', k => k !== 'suau' && k !== 'camins' && !DL[k] && !PHOTO.has(k) && !k.startsWith('c_')], ['Your maps', k => k.startsWith('c_')]].map(([t, f]) => [t, k => !AM.aqui.has(k) && f(k)])];
@@ -592,7 +594,7 @@ const OffLayer = L.TileLayer.extend({
 PK.carrega = PK.rapid() ? Promise.resolve(PK.L) : PK.obre(true);
 if (PK.L.length) setTimeout(() => { const a = PK.clau(); PK.obre(true).then(() => { if (PK.clau() !== a) pkRefa(); else if (!$('#layers').hidden) renderLayers(); }); }, 3000);
 let baseLayers = [];
-const DARKB = new Set(['dark', 'orto', 'pnoa', 'icgcorto']);
+const DARKB = new Set(['dark', 'sat', 'orto', 'pnoa', 'icgcorto']);
 // canvi de mapa sense pantalla en blanc: el mapa nou es carrega a sobre de l'antic i l'antic es treu quan el nou ja és a punt
 let baseGen = 0;
 /* Mapa suau: vectorial (OpenFreeMap, sense clau ni límit), dibuixat aquí amb colors discrets perquè el heatmap destaqui.
@@ -769,8 +771,10 @@ function setBase(k, auto) {
   const drop = () => { old.forEach(l => map.hasLayer(l) && map.removeLayer(l)); };
   nous.forEach(l => l.once('load', () => { if (--left <= 0) drop(); }));
   setTimeout(drop, left ? 10000 : 50);
+  setTimeout(() => { try { mapLleg(); } catch (e) {} }, 0);
 }
 map.getPane('shadowPane').style.zIndex = 450; map.getPane('shadowPane').style.pointerEvents = 'none';
+if (!ls.get('sat112', 0)) { const d = ls.get('dest', null); if (d && !d.includes('sat')) ls.set('dest', d.map(k => k === 'orto' ? 'sat' : k)); if (st.base === 'orto') st.base = 'sat'; ls.set('sat112', 1); }
 addCustBases(); setBase(st.base);
 /* Precàrrega: quan el mapa s'atura, demana en segon pla els trossos del voltant (i del zoom de sota i de sobre),
    perquè en moure't o fer zoom ja hi siguin. Poca feina cada vegada, s'atura si tornes a moure el mapa,
@@ -1496,9 +1500,9 @@ const CAPES = () => [
   addEventListener('pointerup', fi); addEventListener('pointercancel', fi);
 }
 // els quatre mapes que sempre són a mà
-const DESTACATS = ['suau', 'camins', 'topo', 'orto'];   // els de sèrie; cadascú pot triar els seus (ls «dest»)
+const DESTACATS = ['suau', 'camins', 'topo', 'sat'];   // els de sèrie; cadascú pot triar els seus (ls «dest»)
 const destacats = () => ls.get('dest', DESTACATS).filter(k => BASES[k]);
-const nomCurt = k => k === 'orto' ? 'Satellite' : k === 'topo' ? 'OpenTopoMap' : nomBase(k).split(' · ')[0].split(' (')[0];
+const nomCurt = k => k === 'sat' ? 'Satellite' : k === 'orto' ? 'Satellite (Esri)' : k === 'topo' ? 'OpenTopoMap' : nomBase(k).split(' · ')[0].split(' (')[0];
 // les deu capes, amb la icona i el nom curt: primer els camins, després la neu i les allaus
 // [clau, nom (hi cap en dues línies), icona, què fa]
 UI.lluna = ic('<path d="M19 14.500A7.500 7.500 0 1 1 9.500 5a6 6 0 0 0 9.500 9.500z"/>'); UI.gruix = ic('<path d="M3 20h18M5 20v-4M5 16h14v4M8 16v-4h8v4M12 3v6m0 0l-2-2m2 2l2-2"/>');
@@ -1807,14 +1811,27 @@ function renderPeu(id) {
       : T === 'peu-cims' ? `<div class="grp">${[...L, ...extra].map(k => repteFila(st.groups.get(k))).join('')}</div><p class="hint">Summits done on skis also count.</p>` : L.map(sec).join('')}`;
 }
 /* ---------- cascades de gel del Pirineu ----------
-   Les vies i les últimes sortides són de Camptocamp (CC BY-SA), en directe des del mòbil. La temperatura, d'Open-Meteo.
-   Pronòstic: un conjunt d'arbres petits (data/gel.json) ajustat amb 7.974 sortides amb estat (Alps i Pirineu, 2004-2026). Se'n van llegir els textos de les dolentes i regulars
-   per separar «sense formar o prima» de la neu al damunt o el glaç trencadís. Hi entren el temps (NASA POWER), els informes dels 45 dies abans i els altres hiverns del lloc. */
+   Les vies i les últimes sortides són de Camptocamp (CC BY-SA), en directe des del mòbil. El temps, del Meteocat (estacions) i d'Open-Meteo (previsió).
+   Pronòstic: un conjunt d'arbres petits (data/gel.json). Aprèn de 7.974 sortides (Alps i Pirineu) i, amb cinc vegades més pes, de 370 del Pirineu (2004-2026) llegides una per una
+   sense mirar quin temps feia: ben formada, prima o sense formar. El temps del Pirineu surt de vuit estacions del Meteocat de 1.970 a 2.540 m, i no d'un model.
+   Provat en hiverns que no havia vist: distingeix formada de sense formar amb 0,82 sobre 1 (l'atzar és 0,5); la versió d'abans, 0,77. */
 const GEL = {m: null, on: false, mal: '', f: ls.get('gelF', 'g1')}, GELB = [42.0, -1.6, 43.2, 2.9], GCOND = {excellent: ['very good', 'v'], good: ['good', 'v'], average: ['so-so', 't'], poor: ['bad', 'r'], awful: ['very bad', 'r'], no: ['not formed', 'r']};
 const gelWeb = () => !pkNatiu() && location.port !== '8766', gelBB = () => [mercX(GELB[1]), mercY(GELB[0]), mercX(GELB[3]), mercY(GELB[2])].map(Math.round);
+const GXE = {Z5: [42.7, 1.272, 2398], Z1: [42.647, .985, 2262], Z7: [42.534, 1.055, 2519], Z2: [42.466, .884, 2537], VS: [42.638, .779, 2245], ZB: [42.519, 1.366, 2451], Z3: [42.466, 1.7785, 2229], DG: [42.398, 2.155, 1971]};
+// la màxima i la mínima oficials són d'un instant; el model va aprendre amb les de cada mitja hora, mig grau menys extremes
+async function gelEst() {
+  const V = {1000: 0, 1001: 1, 1002: 2, 1400: 3, 1300: 4, 1100: 5}, d0 = gelOct(new Date()), Q = s => encodeURIComponent(s).replace(/'/g, '%27');
+  const q = await fetch(`https://analisi.transparenciacatalunya.cat/resource/7bvh-jvq2.json?$select=${Q('codi_estacio as e,codi_variable as v,data_lectura as d,valor as x')}&$where=${Q(`codi_estacio in('${Object.keys(GXE).join("','")}') and codi_variable in('${Object.keys(V).join("','")}') and data_lectura>='${d0}'`)}&$limit=20000`); if (!q.ok) throw new Error(q.status);
+  const S = {}; for (const x of await q.json()) { const n = gelDies(d0, x.d.slice(0, 10)), v = +x.x, t = V[x.v]; if (n < 0 || !isFinite(v) || t < 3 && Math.abs(v) > 35) continue; const s = S[x.e] = S[x.e] || [[], [], [], [], [], []]; s[t][n] = Math.round((t === 3 ? v / 3.6 : t === 1 ? v - .5 : t === 2 ? v + .3 : v) * 100) / 100; } return {d0, S};
+}
+// el temps d'un lloc segons les estacions: pesen més les properes i les d'alçada semblant
+function gelEstA(E, la, lo, h, n) {
+  const K = Object.keys(E.S).filter(k => GXE[k]), w = K.map(k => Math.exp(-Math.hypot((GXE[k][0] - la) * 111.2, (GXE[k][1] - lo) * 82) / 40) * Math.exp(-(((GXE[k][2] - h) / 600) ** 2) / 2) + 1e-5), G = [.005, .0055, .0045, 0, 0, 0];
+  return G.map((g, t) => Array.from({length: n}, (_, i) => { let s = 0, p = 0; K.forEach((k, j) => { const v = E.S[k][t][i]; if (v != null) { s += w[j] * (v - g * (h - GXE[k][2])); p += w[j]; } }); return p ? s / p : null; }));
+}
 const gelSor = d => { const g = JSON.parse(d.geometry?.geom || 'null')?.coordinates, l = ['ca', 'es', 'fr', 'en'].map(k => d.locales.find(x => x.lang === k)).find(Boolean) || d.locales[0]; return g && [d.document_id, d.date_start, d.condition_rating || '', +invY(g[1]).toFixed(4), +(g[0] / 20037508.34 * 180).toFixed(4), l ? l.title : '']; };
 async function gelBaixa() {
-  if (GEL.on) return; if (!GEL.m) { GEL.m = await DB.get('gel').catch(() => null) || {t: 0, ts: 0, tt: 0, R: [], S: [], T: {}}; if (!GEL.m.D) GEL.m.tt = 0; } GEL.mod = GEL.mod || await fetch('data/gel.json').then(r => r.json()).catch(() => null); const M = GEL.m, ara = Date.now(), vR = ara - M.t > 30 * 864e5, vS = ara - M.ts > 6 * 36e5, vT = ara - M.tt > 6 * 36e5; if (!(vR || vS || vT) || !navigator.onLine || gelWeb()) return;
+  if (GEL.on) return; if (!GEL.m) { GEL.m = await DB.get('gel').catch(() => null) || {t: 0, ts: 0, tt: 0, R: [], S: [], T: {}}; if (!GEL.m.D || !GEL.m.E) GEL.m.tt = 0; } GEL.mod = GEL.mod || await fetch('data/gel.json').then(r => r.json()).catch(() => null); const M = GEL.m, ara = Date.now(), vR = ara - M.t > 30 * 864e5, vS = ara - M.ts > 6 * 36e5, vT = ara - M.tt > 6 * 36e5; if (!(vR || vS || vT) || !navigator.onLine || gelWeb()) return;
   GEL.on = true; GEL.mal = ''; const api = 'https://api.camptocamp.org/', act = '?act=ice_climbing&bbox=' + gelBB(), pinta = () => { if (st.page.k === 'gel') renderGel(); };
   try {
     if (vR) { const R = []; for (let o = 0; o < 800; o += 100) { const j = await viuGet(`${api}routes${act}&limit=100&offset=${o}`); for (const d of j.documents) { const x = deC2c(d, 'gel'); if (x && x.grau) R.push([+x.id.slice(1), x.cim, x.nom, x.grau, +x.la.toFixed(4), +x.lo.toFixed(4), x.alt || 0, x.ori, x.llarg || 0]); } if (o + 100 >= j.total) break; } if (R.length) { M.R = R; M.t = ara; } pinta(); }
@@ -1823,6 +1840,7 @@ async function gelBaixa() {
   try {
     if (!M.H || ara - (M.th || 0) > 30 * 864e5) { const H = []; for (let o = 0; o < 2000; o += 100) { const j = await viuGet(`${api}outings${act}&limit=100&offset=${o}`); H.push(...j.documents.map(gelSor).filter(Boolean)); if (o + 100 >= j.total) break; } if (H.length) { M.H = H; M.th = ara; } pinta(); }
   } catch (e) {}
+  try { if (vT) M.E = await gelEst(); } catch (e) {}
   try {   // el temps es demana per quadrats de 15 km, a 2.000 m, i es passa a l'alçada de cada lloc (5° cada 1.000 m)
     if (vT && M.R.length) {
       const K = [...new Set(M.R.map(x => gelQ(x[4], x[5])))], D = {}, C = 'temperature_2m_mean,temperature_2m_max,temperature_2m_min,shortwave_radiation_sum,precipitation_sum,relative_humidity_2m_mean', o0 = gelOct(new Date());
@@ -1848,13 +1866,16 @@ function gelSectors() {
   GEL.secK = [M.t, M.ts, M.tt, M.th, today(), !!GEL.mod, JSON.stringify(ls.get('gelNotes', {}))].join(); return GEL.sec = S;
 }
 const gelDies = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5), gelOct = d => `${d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1}-10-15`;
-const GOSC = .00215, GNIV = [['Uncertain', 'r', 5], ['Probable', 't', 7], ['Very likely', 'v', 8]];
+const GOSC = .00215, GNIV = [['Uncertain', 'r', 6], ['Probable', 't', 8], ['Very likely', 'v', 9]];
 function gelArbres(m, x) { let s = m.b; for (const t of m.T) { let k = 0; while (t[k].length > 2) { const [a, th, l, r, ms] = t[k], v = x[a]; k = (Number.isNaN(v) ? ms : v <= th) ? l : r; } s += t[k][1]; } return 1 / (1 + Math.exp(-s)); }
 // el temps que hi ha fet i el que hi farà, i què en diu el càlcul per a cada dia d'avui a d'aquí 11
 function gelTemps(s) {
   const M = GEL.m, D = M.D && M.D[gelQ(s.la, s.lo)]; if (!D || !s.alt) return null; const a = gelDies(D.d0, today()), om = (l, d) => { let p = d; return l.map(v => p = v == null ? p : v); }, dz = (2000 - s.alt + 60) * .005;
   // com més amunt, menys diferència entre dia i nit que al fons de la vall
-  const osc = Math.max(0, s.alt - 1650) * GOSC, [T, X, N] = [0, 1, 2].map(i => om(D.v[i], 0).map(v => v + dz + [0, -osc, osc][i])), S = om(D.v[3], 2), P = om(D.v[4], 0), H = om(D.v[5], 70), n = T.length; if (a < 14 || a >= n) return null;
+  const osc = Math.max(0, s.alt - 1650) * GOSC, W0 = [0, 1, 2].map(i => om(D.v[i], 0).map(v => v + dz + [0, -osc, osc][i])).concat([om(D.v[3], 2), om(D.v[4], 0), om(D.v[5], 70)]), n = W0[0].length;
+  // on hi ha dades de les estacions, manen; als dies que no n'hi ha (avui i els que vindran), el model corregit amb la diferència de l'últim mes
+  if (M.E && M.E.S && Object.keys(M.E.S).length > 3) { const k = gelDies(D.d0, M.E.d0), E = gelEstA(M.E, s.la, s.lo, s.alt - 60, Math.max(0, n - k)); for (let t = 0; t < 6; t++) { const J = []; for (let i = Math.max(0, a - 32); i < a; i++) if (E[t][i - k] != null) J.push(i); const m = J.length > 9 ? J.reduce((q, i) => q + E[t][i - k] - W0[t][i], 0) / J.length : 0; for (let i = 0; i < n; i++) { const v = E[t][i - k]; W0[t][i] = v != null ? v : t === 4 ? W0[t][i] : t === 5 ? Math.min(100, Math.max(5, W0[t][i] + m)) : t === 3 ? Math.max(.1, W0[t][i] + m) : W0[t][i] + m; } } }
+  const [T, X, N, S, P, H] = W0; if (a < 14 || a >= n) return null;
   const W = T.map((t, i) => { const h = Math.max(5, H[i]); return t * Math.atan(.151977 * Math.sqrt(h + 8.313659)) + Math.atan(t + h) - Math.atan(h - 1.676331) + .00391838 * h ** 1.5 * Math.atan(.023101 * h) - 4.686035; }), ac = (l, m, top) => { let v = 0; return l.map(t => v = Math.min(top, Math.max(0, v + (t < 0 ? -t : -m * t)))); }, A = ac(T, 1.6, 300), A6 = ac(T, 3, 60), AW = ac(W, 1.6, 300);
   const O = [...new Set(s.V.flatMap(x => [0, 1, 2, 3, 4, 5, 6, 7].filter(b => x[7] & 1 << b)))], sud = O.length ? O.reduce((q, b) => q - Math.cos(b * Math.PI / 4), 0) / O.length : NaN, dies = gelDies(gelOct(new Date()), D.d0), L = [], R3 = [];
   // cada dia és la mitjana amb els dos d'abans: el gel no canvia d'un dia a l'altre
@@ -1880,7 +1901,7 @@ function gelPerG(s) {
 function gelPron(s) {
   const P = s.w && s.w.P; if (!P || !P.length) return ''; const k = Math.min(P.length - 1, GEL.dia || 0), q = P[k];
   return `<div class="sec" id="gPr"><h3>Will it be formed?</h3><div class="gdi">${P.map((x, i) => `<button type="button" data-gd="${i}" class="${GNIV[x.n][1]}${i === k ? ' on' : ''}" aria-label="${gelDia(x.d)}: ${GNIV[x.n][0]}"><small>${i ? gelSet(x.d) : 'today'}</small><b>${+x.d.slice(8)}</b><i></i></button>`).join('')}</div>
-    <p class="gni ${GNIV[q.n][1]}">${GNIV[q.n][0]}<small>On days like this, ${GNIV[q.n][2]} in 10 found it good</small></p><ul class="gpq">${gelPerG(s)}${gelPer(q)}</ul><p class="hint">${k > 6 ? 'More than a week ahead, the weather can still change a lot. ' : ''}Adds up the weather, what people said and other winters. Checked against 7,974 Camptocamp outings.</p></div>`;
+    <p class="gni ${GNIV[q.n][1]}">${GNIV[q.n][0]}<small>On days like this, ${GNIV[q.n][2]} in 10 found it well formed</small></p><ul class="gpq">${gelPerG(s)}${gelPer(q)}</ul><p class="hint">${k > 6 ? 'More than a week ahead, the weather can still change a lot. ' : ''}Adds up the weather at the Meteocat stations, what people said and other winters. Checked against 370 Pyrenees outings.</p></div>`;
 }
 // el que n'han dit els 45 dies abans (pesa més com més recent) i els altres hiverns, en les mateixes unitats que el model
 function gelGent(s) {
@@ -1902,7 +1923,7 @@ function renderGel() {
   const bu = $('#gelBu'), buV = bu && bu.value, buF = bu && document.activeElement === bu, M = GEL.m, S = gelSectors(), s = st.page.id && S.find(x => x.id === st.page.id), el = $('#p-reptes'); if (st.page.id && s) return renderGelS(s); const f = GEL.f, pr = x => { const q = x.w && (x.w.cs || x.w.P[0]); return q ? q.p : -1; }, qn = x => [gelNotes(x)[0]?.d || '', x.o[0]?.[1] || ''].sort().pop();
   const L = [...S].sort(f === 'g1' ? (a, b) => qn(b).localeCompare(qn(a)) || pr(b) - pr(a) || b.V.length - a.V.length : f === 'g2' ? (a, b) => pr(b) - pr(a) : (a, b) => kmDe({lat: a.la, lon: a.lo}) - kmDe({lat: b.la, lon: b.lo}));
   el.innerHTML = `<button class="back" data-cat="alp">‹ Mountaineering and climbing</button><div class="dhead"><div><h2><span class="cico">${UI.neu}</span>Ice falls</h2><p>Pyrenees. How people found them and whether they'll be formed.</p></div></div>
-    ${gelWeb() ? `<p class="hint">This list only works in the Android app. <a href="https://www.camptocamp.org/outings?act=ice_climbing&bbox=${gelBB()}" target="_blank" rel="noopener">See the latest outings on Camptocamp ↗</a></p>` : S.length ? `<div class="seg wide sgp">${[['g1', 'People'], ['g2', 'Forecast'], ['g3', 'Nearby']].map(([k, t]) => `<button type="button" data-gelf="${k}" class="${k === f ? 'on' : ''}">${t}</button>`).join('')}</div>${GEL.mal ? `<p class="hint">${GEL.mal}</p>` : ''}<div class="grp">${filtre('gelBu', 'Search for an ice fall')}${L.map(x => { const u = gelUlt(x) || (x.o[0] && x.o[0][1] >= avDia(-45) ? x.o[0] : null), h = x.h; return `<button type="button" class="rpf gel" data-gel="${x.id}" data-nom="${esc([x.n, ...x.V.map(v => v[2])].join(' ').replace(/joclar/ig, '$& Juclar'))}"><p>${esc(x.n)}</p><small>${[x.V.length === 1 && x.V[0][2] !== x.n && esc(x.V[0][2]), x.alt && fmtN(x.alt) + ' m', x.V.length > 1 ? `${x.V.length} routes` : '', 'grade ' + (x.g[0] === x.g[1] ? x.g[0] : x.g[0] + ' – ' + x.g[1])].filter(Boolean).join(' · ')}</small>${u ? `<small>${gelSort(u)}${u[3] === 1 && !u[0] ? '  · told to you' : ''}</small>` : ''}${h.y && !gelUlt(x) ? `<small>Around this date, people went in ${h.y} of 12 winters</small>` : ''}${x.w && x.w.P[0] ? `<small class="gtm">Formed? ${gelXip('today', x.w.P[0])}${x.w.cs ? ' · ' + gelXip(gelSet(x.w.cs.d) + ' ' + +x.w.cs.d.slice(8), x.w.cs) : ''}</small>` : ''}</button>`; }).join('')}</div><p class="hint">Trust someone who was there a few days ago first. Routes and outings from Camptocamp (CC BY-SA).</p>`
+    ${gelWeb() ? `<p class="hint">This list only works in the Android app. <a href="https://www.camptocamp.org/outings?act=ice_climbing&bbox=${gelBB()}" target="_blank" rel="noopener">See the latest outings on Camptocamp ↗</a></p>` : S.length ? `<div class="seg wide sgp">${[['g1', 'People'], ['g2', 'Forecast'], ['g3', 'Nearby']].map(([k, t]) => `<button type="button" data-gelf="${k}" class="${k === f ? 'on' : ''}">${t}</button>`).join('')}</div>${GEL.mal ? `<p class="hint">${GEL.mal}</p>` : ''}<div class="grp">${filtre('gelBu', 'Search for an ice fall')}${L.map(x => { const u = gelUlt(x) || (x.o[0] && x.o[0][1] >= avDia(-45) ? x.o[0] : null), h = x.h; return `<button type="button" class="rpf gel" data-gel="${x.id}" data-nom="${esc([x.n, ...x.V.map(v => v[2])].join(' ').replace(/joclar/ig, '$& Juclar'))}"><p>${esc(x.n)}</p><small>${[x.V.length === 1 && x.V[0][2] !== x.n && esc(x.V[0][2]), x.alt && fmtN(x.alt) + ' m', x.V.length > 1 ? `${x.V.length} routes` : '', 'grade ' + (x.g[0] === x.g[1] ? x.g[0] : x.g[0] + ' – ' + x.g[1])].filter(Boolean).join(' · ')}</small>${u ? `<small>${gelSort(u)}${u[3] === 1 && !u[0] ? '  · told to you' : ''}</small>` : ''}${h.y && !gelUlt(x) ? `<small>Around this date, people went in ${h.y} of 12 winters</small>` : ''}${x.w && x.w.P[0] ? `<small class="gtm">Formed? ${gelXip('today', x.w.P[0])}${x.w.cs ? ' · ' + gelXip(gelSet(x.w.cs.d) + ' ' + +x.w.cs.d.slice(8), x.w.cs) : ''}</small>` : ''}</button>`; }).join('')}</div><p class="hint">Trust someone who was there a few days ago first. Routes and outings from Camptocamp (CC BY-SA). Weather from Meteocat and Open-Meteo.</p>`
     : `<p class="hint">${GEL.on ? 'Carregant…' : GEL.mal || (navigator.onLine ? 'Carregant…' : 'Offline: the first time needs internet.')}</p>`}`;
   if (buV) { const q = $('#gelBu'); if (q) { q.value = buV; filtraLl(q); if (buF) q.focus({preventScroll: true}); } }
 }
@@ -2415,7 +2436,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 111;
+const VERSIO = 112;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -3910,21 +3931,21 @@ if (!ls.get('dif48', 0)) { if (st.base === 'camins') { OV.trails = true; ls.set(
 const saveOV = () => ls.set('ov', OV);
 const SlopeLayer = L.GridLayer.extend({
   createTile(c, done) {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const cv = document.createElement('canvas'); cv.width = cv.height = this.options.kind === 'foto' ? 512 : 256;
     SQ.q.push({l: this, c, cv, done}); clearTimeout(SQ.t); SQ.t = setTimeout(cuaPend, 0); return cv;
   },
-  _getTiledPixelBounds(c) { return ambVolt(L.GridLayer.prototype._getTiledPixelBounds.call(this, c), this.options.kind === 'neu' ? 90 : VPX.pend, this._tileZoom); },
+  _getTiledPixelBounds(c) { return ambVolt(L.GridLayer.prototype._getTiledPixelBounds.call(this, c), this.options.kind === 'neu' || this.options.kind === 'foto' ? 90 : VPX.pend, this._tileZoom); },
 });
 /* Els trossos es calculen d'un en un o de dos en dos: primer els que es veuen, del centre cap enfora, i després els del voltant.
    Els que ja no calen perquè t'has mogut no es calculen: abans feien esperar tota la resta. */
-const SQ = {q: [], n: 0, t: 0};
+const SQ = {q: [], n: 0, t: 0}, xarxaBona = () => { const c = navigator.connection; return !c || !c.saveData && (c.type ? c.type === 'wifi' || c.type === 'ethernet' : c.effectiveType === '4g'); };
 function cuaPend() {
   const C = map.getCenter(); SQ.q = SQ.q.filter(o => { const t = o.l._map && o.l._tiles[o.c.x + ':' + o.c.y + ':' + o.c.z]; return t && t.el === o.cv; });
   const B = map.getPixelBounds(), pes = o => { const s = 256 * map.getZoomScale(map.getZoom(), o.c.z), n = 2 ** o.c.z, x = o.c.x * s, y = o.c.y * s; return (x + s < B.min.x || x > B.max.x || y + s < B.min.y || y > B.max.y ? 1e6 : 0) + Math.hypot(o.c.x + .5 - mx(C.lng) * n, o.c.y + .5 - my(C.lat) * n); };
   while (SQ.q.length) {
-    let k = 0, p = Infinity; SQ.q.forEach((o, i) => { const v = pes(o); if (v < p) { p = v; k = i; } }); if (SQ.n >= (SQ.q[k].l.options.kind === 'neu' ? p >= 1e6 ? 1 : 4 : p >= 1e6 ? 1 : 2)) return;
+    let k = 0, p = Infinity; SQ.q.forEach((o, i) => { const v = pes(o); if (v < p) { p = v; k = i; } }); if (SQ.n >= (SQ.q[k].l.options.kind === 'neu' || SQ.q[k].l.options.kind === 'foto' ? p >= 1e6 ? 1 : 4 : p >= 1e6 ? 1 : 2)) return;
     const o = SQ.q.splice(k, 1)[0]; SQ.n++;
-    (o.l.options.kind === 'neu' ? ask2('neucapa', {z: o.c.z, x: o.c.x, y: o.c.y}).then(r => { nvDies(o.c, r.H); return r.b; }) : o.l.options.kind === 'gruix' ? ask2('gruixcapa', {z: o.c.z, x: o.c.x, y: o.c.y}).then(r => r.b) : ask2('slope', {z: o.c.z, x: o.c.x, y: o.c.y, kind: o.l.options.kind})).then(bmp => { o.cv.getContext('2d').drawImage(bmp, 0, 0); bmp.close && bmp.close(); o.done(null, o.cv); }).catch(() => { o.k = (o.k || 0) + 1; setTimeout(() => { SQ.q.push(o); cuaPend(); }, Math.min(60000, 3000 * 2 ** o.k)); }).finally(() => { SQ.n--; cuaPend(); if (!SQ.n && !SQ.q.length) demanaVolt(); });
+    (o.l.options.kind === 'foto' ? ask2('foto', {z: o.c.z, x: o.c.x, y: o.c.y, fi: xarxaBona()}).then(r => { ftDies(o.c, r.H); return r.b; }) : o.l.options.kind === 'neu' ? ask2('neucapa', {z: o.c.z, x: o.c.x, y: o.c.y}).then(r => { nvDies(o.c, r.H); return r.b; }) : o.l.options.kind === 'gruix' ? ask2('gruixcapa', {z: o.c.z, x: o.c.x, y: o.c.y}).then(r => r.b) : ask2('slope', {z: o.c.z, x: o.c.x, y: o.c.y, kind: o.l.options.kind})).then(bmp => { o.cv.getContext('2d').drawImage(bmp, 0, 0); bmp.close && bmp.close(); o.done(null, o.cv); }).catch(() => { o.k = (o.k || 0) + 1; setTimeout(() => { SQ.q.push(o); cuaPend(); }, Math.min(60000, 3000 * 2 ** o.k)); }).finally(() => { SQ.n--; cuaPend(); if (!SQ.n && !SQ.q.length) demanaVolt(); });
   }
 }
 map.createPane('terrain').style.zIndex = 250;
@@ -4442,7 +4463,12 @@ setTimeout(refaGL, 6000); addEventListener('online', () => setTimeout(() => { RF
 const nvD = new Map();
 function nvDies(c, H) { nvD.set(c.x + ':' + c.y + ':' + c.z, H); if (nvD.size > 300) nvD.delete(nvD.keys().next().value); clearTimeout(nvDies.t); nvDies.t = setTimeout(mapLleg, 60); }
 const nvQuan = () => { const T = ovLayers.neu._tiles || {}, S = {}; for (const k in T) for (const [d, n] of Object.entries(nvD.get(k) || {})) S[d] = (S[d] || 0) + n; const D = Object.entries(S).sort((a, b) => b[1] - a[1])[0]; return D ? 'Snow, ' + nvFa(D[0]) : Object.keys(T).some(k => nvD.has(k)) ? 'Snow: too cloudy' : navigator.onLine ? 'Checking the satellite…' : 'Snow: offline'; };
-map.on('moveend', () => { if (OV.neu) mapLleg(); });
+// i de quin dia és la foto: el dia que més surt i, si n'hi ha un altre que també ocupa força, tots dos
+const ftD = new Map();
+function ftDies(c, H) { ftD.set(c.x + ':' + c.y + ':' + c.z, H); if (ftD.size > 300) ftD.delete(ftD.keys().next().value); clearTimeout(nvDies.t); nvDies.t = setTimeout(mapLleg, 60); }
+const ftCapa = () => baseLayers.find(l => l.options.kind === 'foto');
+const ftQuan = () => { const l = ftCapa(), T = l && l._tiles || {}, S = {}; let t = 0; for (const k in T) if (T[k].current) for (const [d, n] of Object.entries(ftD.get(k) || {})) { S[d] = (S[d] || 0) + n; t += n; } if (!t) return navigator.onLine ? 'Looking for the latest photo…' : 'Sense connexió'; const D = Object.entries(S).sort((a, b) => b[1] - a[1]).filter((x, i) => !i || x[1] > t * .15).slice(0, 2).map(x => x[0]).sort((a, b) => a.replace('n', '') < b.replace('n', '') ? 1 : -1), d = q => gelDia(q.replace('n', '')); return 'Photo from ' + D.map(d).join('  and ') + (D.some(q => q[0] === 'n') ? ', with clouds' : ''); };
+map.on('moveend zoomend', () => { if (OV.neu || st.base === 'sat') mapLleg(); });
 const LLEG = {gruix: ['Estimated depth, cm', [['1', '#ecd696'], ['10', '#b0e0f0'], ['25', '#68b2e8'], ['50', '#3076d6', 1], ['100', '#4a3ab0', 1], ['200', '#781e82', 1]]], neu: ['', [['Snow', '#1e6fe0', 1], ['No snow', '#d99a5b'], ['Clouds', '#8b95a0'], ['Forest: not visible', 'transparent', 1]]], slope: ['Slope', [['27°', '#f5e14a'], ['30°', '#ffa01e'], ['35°', '#ff3b30', 1], ['40°', '#c03ad9', 1], ['45°', '#4a4ae8', 1], ['50°', '#1f1f8f', 1]]],
   risk: ['Relative to the limit', [['−10°', '#fadc3c'], ['−5°', '#ff8c00'], ['limit', '#e11e2d', 1], ['+5°', '#6e0a5f', 1]]],
   pop: ['Path visibility', [['Signed', '#ff8c1a'], ['Clear', '#ffd84d'], ['Patchy', '#7fb8d6'], ['Easy to lose', '#c07bff']]],
@@ -4462,9 +4488,9 @@ function posaBaix() {
 function mapLleg() {
   let el = $('#mLleg'); const K = [['risk', 'slope', 'aspect', 'neu', 'gruix'].find(q => OV[q] && (q !== 'risk' || ambBpa())), OV.pop && !OV.trails && 'pop'].filter(Boolean), T = (OV.risk || OV.allaus) && ambBpa() && AV.date ? avTabs(null, avVista()) : '';
   if (!el) { el = document.createElement('div'); el.id = 'mLleg'; el.style.setProperty('--mapb', mapb || '0px'); if (posaBaix.v) el.style.setProperty('--baix', posaBaix.v); document.body.append(el); }
-  el.hidden = !K.length && !T; if (el.hidden) return; el.classList.toggle('nomes', !K.length);
+  const ft = st.base === 'sat' && ftCapa(); el.hidden = !K.length && !T && !ft; if (el.hidden) return; el.classList.toggle('nomes', !K.length);
   const enc = OV.allaus && AV.date === avDia(1) && avVista().filter(avVell);
-  el.innerHTML = (enc && enc.length ? `<small class="enc">${enc.every(id => /^ES-CT/.test(id)) ? 'Catalonia' : 'Dashed'}: still today's</small>` : '') + T + (!K.length ? '' : map.getZoom() < (OV.gruix ? 7 : OV.neu ? 9 : 11) ? '<small class="ap">Zoom in to see the colours</small>' : K.map(k => `<small>${k === 'neu' ? nvQuan() : LLEG[k][0]}</small><div class="l_${k}">${LLEG[k][1].map(([t, c, b]) => `<span style="background:${c};color:${b ? '#fff' : '#14191e'}">${t}</span>`).join('')}</div>`).join(''));
+  el.innerHTML = (enc && enc.length ? `<small class="enc">${enc.every(id => /^ES-CT/.test(id)) ? 'Catalonia' : 'Dashed'}: still today's</small>` : '') + (ft ? `<small class="fot">${map.getZoom() < 10 ? 'Zoom in to see the recent photo' : ftQuan()}</small>` : '') + T + (!K.length ? '' : map.getZoom() < (OV.gruix ? 7 : OV.neu ? 9 : 11) ? '<small class="ap">Zoom in to see the colours</small>' : K.map(k => `<small>${k === 'neu' ? nvQuan() : LLEG[k][0]}</small><div class="l_${k}">${LLEG[k][1].map(([t, c, b]) => `<span style="background:${c};color:${b ? '#fff' : '#14191e'}">${t}</span>`).join('')}</div>`).join(''));
 }
 map.on('zoomend', () => { if (OV.slope || OV.risk || OV.aspect || OV.pop || OV.neu || OV.gruix) mapLleg(); });
 const avChip = () => mapLleg();
@@ -5009,6 +5035,7 @@ async function loadML_() {
   ml.addProtocol('cn', async p => { const [z, x, y] = p.url.slice(5).split('/').map(Number); return {data: await ask2('corbes', {z, x, y}).catch(() => { RFG.cn.add(z + '/' + x + '/' + y); return new ArrayBuffer(0); })}; });
   // lletres dels mapes: les de Europa occidental van dins de l'app (així hi ha noms sense connexió); la resta, de la xarxa
   ml.addProtocol('gl', async p => { const q = decodeURIComponent(p.url.slice(5)), r = /\/(0-255|256-511|512-767|7680-7935|8192-8447)\.pbf$/.test(q); try { const f = await fetch(r ? 'vendor/glyphs/' + encodeURI(q) : OFM + '/fonts/' + encodeURI(q)); if (f.ok) return {data: await f.arrayBuffer()}; } catch (e) {} return {data: new ArrayBuffer(0)}; });
+  ml.addProtocol('foto', async p => { const [z, x, y] = p.url.slice(7).split('/').map(Number); return {data: await ask2('foto', {z, x, y, fi: xarxaBona(), blob: 1})}; });
   ml.addProtocol('ric', async (p, ac) => {
     const url = p.url.slice(6), m = MEM3.get(url);
     if (m) return {data: m.slice(0)};
@@ -5041,17 +5068,19 @@ function prefetch3d() {
   for (let i = PF3.busy; i < conc && PF3.q.length; i++) run();
 }
 const B3 = {
-  sat: {nom: 'Satellite', urls: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], max: 18, attr: 'Imagery © Esri'},
+  sat: {nom: 'Satellite', urls: ['foto://{z}/{x}/{y}'], max: 14, min: 10, mida: 512, nopre: true, attr: 'Contains Copernicus Sentinel data'},
+  esri: {nom: 'Satellite (Esri)', urls: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], max: 18, attr: 'Imagery © Esri'},
   osm: {nom: 'OpenStreetMap', urls: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], max: 19, nopre: true, attr: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'},
   topo: {nom: 'OpenTopo', urls: ['https://a.tile.opentopomap.org/{z}/{x}/{y}.png'], max: 17, attr: '© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'},
 };
 const v3 = {base: B3[ls.get('b3', 'sat')] ? ls.get('b3', 'sat') : 'osm', exag: ls.get('exag', 1.3), fly: null, mk: new Map(), q: ls.get('v3q', 1), lent: 0};
 function style3d(base) {
   const B = B3[base] || B3.sat, sources = {}, layers = [{id: 'bg', type: 'background', paint: {'background-color': '#c9d3cc'}}];
-  B.urls.forEach((u, i) => { sources['b' + i] = {type: 'raster', tiles: ['ric://' + u], tileSize: 256, maxzoom: B.max, attribution: i ? '' : B.attr}; layers.push({id: 'b' + i, type: 'raster', source: 'b' + i, paint: {'raster-fade-duration': 120}}); });
+  if (base === 'sat') { sources.lluny = {type: 'raster', tiles: ['ric://' + B3.esri.urls[0]], tileSize: 256, maxzoom: 9}; layers.push({id: 'lluny', type: 'raster', source: 'lluny'}); }   // de lluny, i mentre arriba la foto
+  B.urls.forEach((u, i) => { sources['b' + i] = {type: 'raster', tiles: [u.startsWith('foto:') ? u : 'ric://' + u], tileSize: B.mida || 256, minzoom: B.min || 0, maxzoom: B.max, attribution: i ? '' : B.attr}; layers.push({id: 'b' + i, type: 'raster', source: 'b' + i, paint: {'raster-fade-duration': 120}}); });
   const pv = v3.prova || {}, dem = {type: 'raster-dem', tiles: ['ric://' + DEMU], tileSize: 256, maxzoom: navigator.onLine ? 14 : 12, encoding: 'terrarium', attribution: 'Relief: Terrain Tiles (AWS)'}; dem.tileSize = pv.dem || 512;   // la quarta part de trossos de relleu, i a la vista no es nota
   sources.dem = dem; sources.hs = {...dem, attribution: ''};
-  if (!(pv.senseOmbra ?? base !== 'osm')) layers.push({id: 'hs', type: 'hillshade', source: 'hs', paint: {'hillshade-exaggeration': base === 'sat' ? .12 : .4, 'hillshade-shadow-color': '#1d2733', 'hillshade-highlight-color': '#ffffff'}});
+  if (!(pv.senseOmbra ?? base !== 'osm')) layers.push({id: 'hs', type: 'hillshade', source: 'hs', paint: {'hillshade-exaggeration': base === 'sat' || base === 'esri' ? .12 : .4, 'hillshade-shadow-color': '#1d2733', 'hillshade-highlight-color': '#ffffff'}});
   return {version: 8, sources, layers, sky: {'sky-color': '#6fa4dc', 'horizon-color': '#e3edf6', 'fog-color': '#d6e0ea', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .35, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 13, 0]}};
 }
 // la ruta que tinguis oberta: la que segueixes, una ruta per fer o travessa, o l'activitat seleccionada

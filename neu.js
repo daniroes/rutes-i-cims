@@ -20,9 +20,9 @@ const NEU = (() => {
   async function fes(url, op, ms = 20000) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, {...op, signal: c.signal}); if (!r.ok && r.status !== 206) throw new Error('neu ' + r.status); return op && op.txt ? await r.json() : await r.arrayBuffer(); } finally { clearTimeout(t); } }
   /* les imatges d'un quadre de mig grau, de la més nova a la més vella. Sense connexió, l'última llista que es va veure */
   const escenes = (la, lo) => { const i = Math.floor(lo * 2), j = Math.floor(la * 2), h = Math.floor(Date.now() / 108e5); return cau(cel, i + '/' + j + '/' + h, 40, async () => {
-    const k = 'neuesc/' + i + '/' + j; let L; try {
-      const d = new Date(Date.now() - DIES * 864e5).toISOString().slice(0, 10), j_ = await fes(STAC, {txt: 1, method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({collections: ['sentinel-2-l2a'], bbox: [i / 2, j / 2, i / 2 + .5, j / 2 + .5], datetime: d + 'T00:00:00Z/..', limit: 90, sortby: [{field: 'properties.datetime', direction: 'desc'}], query: {'eo:cloud_cover': {lt: 92}}, fields: {include: ['id', 'properties.datetime', 'properties.eo:cloud_cover', 'properties.proj:epsg', 'properties.proj:code', 'assets.green.href', 'assets.green.proj:transform', 'assets.swir16.href', 'assets.scl.href'], exclude: ['links', 'geometry', 'bbox']}})});
-      L = (j_.features || []).map(f => { const p = f.properties, a = f.assets, ep = +(p['proj:epsg'] || String(p['proj:code'] || '').split(':')[1]), t = a.green && a.green['proj:transform']; return t && a.swir16 && a.scl && ep > 32600 && ep < 32661 ? {id: f.id, t: p.datetime, z: ep - 32600, x: t[2], y: t[5], g: a.green.href, s: a.swir16.href, c: a.scl.href} : null; }).filter(Boolean);
+    const k = 'neuesc3/' + i + '/' + j; let L; try {
+      const d = new Date(Date.now() - DIES * 864e5).toISOString().slice(0, 10), j_ = await fes(STAC, {txt: 1, method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({collections: ['sentinel-2-l2a'], bbox: [i / 2, j / 2, i / 2 + .5, j / 2 + .5], datetime: d + 'T00:00:00Z/..', limit: 90, sortby: [{field: 'properties.datetime', direction: 'desc'}], query: {'eo:cloud_cover': {lt: 92}}, fields: {include: ['id', 'properties.datetime', 'properties.eo:cloud_cover', 'properties.proj:epsg', 'properties.proj:code', 'assets.green.href', 'assets.red.href', 'assets.blue.href', 'assets.rededge1.href', 'assets.thumbnail.href', 'assets.green.proj:transform', 'assets.swir16.href', 'assets.scl.href'], exclude: ['links', 'geometry', 'bbox']}})});
+      L = (j_.features || []).map(f => { const p = f.properties, a = f.assets, ep = +(p['proj:epsg'] || String(p['proj:code'] || '').split(':')[1]), t = a.green && a.green['proj:transform']; return t && a.swir16 && a.scl && ep > 32600 && ep < 32661 ? {id: f.id, n: p['eo:cloud_cover'], t: p.datetime, z: ep - 32600, x: t[2], y: t[5], g: a.green.href, r: a.red && a.red.href, b: a.blue && a.blue.href, v: a.rededge1 && a.rededge1.href, m: a.thumbnail && a.thumbnail.href, s: a.swir16.href, c: a.scl.href} : null; }).filter(Boolean);
       // la mateixa passada pot sortir repetida (reprocessada): es queda la primera
       const V = new Set(); L = L.filter(e => { const q = e.id.replace(/_\d+_L2A$/, ''); return V.has(q) ? false : V.add(q); }); kvSet(k, {t: Date.now(), L}).catch(() => {});
     } catch (e) { const v = await kvGet(k).catch(() => null); if (!v) throw e; L = v.L; }
@@ -43,8 +43,9 @@ const NEU = (() => {
   }
   /* un quadre de 512 × 512 píxels d'una imatge, ja classificat: 0 fora, 1 sense neu, 2 neu, 3 núvol. Queda desat: una imatge no canvia mai */
   const quadre = (e, g, bx, by) => cau(qua, e.id + '/' + g + '/' + bx + '/' + by, 40, async () => {
-    const clau = 'https://neu.local/2/' + e.id + '/' + g + '/' + bx + '/' + by, C = await caches.open(DESAT).catch(() => null), h = C && await C.match(clau).catch(() => null); if (h) return new Uint8Array(await h.arrayBuffer());
+    const clau = 'https://neu.local/3/' + e.id + '/' + g + '/' + bx + '/' + by, C = await caches.open(DESAT).catch(() => null), h = C && await C.match(clau).catch(() => null); if (h) return new Uint8Array(await h.arrayBuffer());
     const G = GR[g], R = new Uint8Array(N * N), S = new Uint8Array(N * N); await Promise.all([0, 1, 2, 3].map(async k => { const a = await tros(e.c, G.c, bx * 2 + (k & 1), by * 2 + (k >> 1), Uint8Array); if (a) for (let j = 0; j < 256; j++) S.set(a.subarray(j * 256, j * 256 + 256), ((k >> 1) * 256 + j) * N + (k & 1) * 256); }));
+    if (S.some(c => c && c !== 8 && c !== 9)) await tapa(e, g, bx, by, S, 9, 2);
     let n = 0, cl = 0; for (let i = 0; i < S.length; i++) if (S[i]) { n++; if (S[i] === 8 || S[i] === 9 || S[i] === 1) cl++; }
     if (n && cl < n * .985) { const [a, b] = await Promise.all([tros(e.g, G.g, bx, by, Uint16Array), tros(e.s, G.s, bx, by, Uint16Array)]); if (!a || !b) throw new Error('banda');
       for (let i = 0; i < R.length; i++) { const c = S[i]; if (!c) continue; const v = a[i], s = b[i]; R[i] = c === 8 || c === 9 || c === 1 || !v ? 3 : (v - s) > .4 * (v + s) && v > 350 && s < 1600 ? 2 : 1; } }
@@ -60,7 +61,7 @@ const NEU = (() => {
   });
   const boscA = async (la0, lo0, la1, lo1) => { const M = new Map(); for (let i = Math.floor(lo0 * 2); i <= Math.floor(lo1 * 2); i++) for (let j = Math.floor(la0 * 2); j <= Math.floor(la1 * 2); j++) M.set(i * 1000 + j, await bosc(i, j).catch(() => null)); return (la, lo) => { const i = Math.floor(lo * 2), j = Math.floor(la * 2), m = M.get(i * 1000 + j); return m ? m[Math.min(BN - 1, Math.floor((j / 2 + .5 - la) * 2 * BN)) * BN + Math.min(BN - 1, Math.floor((lo - i / 2) * 2 * BN))] : 3; }; };
   /* què s'hi veu en una llista de punts: es miren les imatges de la més nova a la més vella fins que gairebé no queda cap núvol */
-  async function mira(LA, LO, g, max = 6, prou = .02) {
+  async function mira(LA, LO, g, max = 9, prou = .02) {
     const n = LA.length, V = new Uint8Array(n), D = new Uint8Array(n), cels = new Map(); for (let i = 0; i < n; i++) { const k = Math.floor(LO[i] * 2) * 1000 + Math.floor(LA[i] * 2); if (!cels.has(k)) cels.set(k, [LA[i], LO[i]]); }
     const E = new Map(); for (const L of await Promise.all([...cels.values()].map(([a, b]) => escenes(a, b)))) for (const e of L) E.set(e.id, e); const L = [...E.values()].sort((a, b) => a.t < b.t ? 1 : -1), dies = [], xy = new Map(); if (!L.length) throw new Error('cap imatge');
     const pas = [...new Set(L.map(e => e.t.slice(0, 10)))]; let falten = n, fets = 0;
@@ -78,10 +79,89 @@ const NEU = (() => {
   const pix = (z, x, y) => { const n = 2 ** z, lo = [], la = []; for (let i = 0; i < 256; i++) { lo.push((x + (i + .5) / 256) / n * 360 - 180); la.push(tileLat(y + (i + .5) / 256, z)); } return {lo, la}; };
   async function capa(z, x, y) {
     const g = z >= 13 ? 40 : z >= 12 ? 80 : 160, {lo, la} = pix(z, x, y), LA = new Float64Array(65536), LO = new Float64Array(65536); for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { LA[j * 256 + i] = la[j]; LO[j * 256 + i] = lo[i]; }
-    const [m, b] = await Promise.all([mira(LA, LO, g, z >= 12 ? 4 : 3, z >= 12 ? .02 : .07), boscA(la[255], lo[0], la[0], lo[255])]), im = new ImageData(256, 256), p = im.data, H = {};
+    const [m, b] = await Promise.all([mira(LA, LO, g, z >= 12 ? 8 : 6, z >= 12 ? .02 : .07), boscA(la[255], lo[0], la[0], lo[255])]), im = new ImageData(256, 256), p = im.data, H = {};
     for (let k = 0; k < 65536; k++) { const v = m.V[k], q = b(LA[k], LO[k]), o = k * 4; if (v === 1 || v === 2) H[m.dies[m.D[k] - 1]] = (H[m.dies[m.D[k] - 1]] || 0) + 1; if (q === 2 && v !== 3) continue;
       if (v === 2) { p[o] = 20; p[o + 1] = 120; p[o + 2] = 255; p[o + 3] = 165; } else if (v === 1 && q === 0) { p[o] = 196; p[o + 1] = 98; p[o + 2] = 20; p[o + 3] = 92; } else if (v !== 1) { const s = ((k & 255) + (k >> 8)) % 8 < 3; p[o] = p[o + 1] = p[o + 2] = 90; p[o + 3] = s ? 150 : 60; } }
     const cv = new OffscreenCanvas(256, 256); cv.getContext('2d').putImageData(im, 0, 0); return {b: cv.transferToImageBitmap(), H};
+  }
+  /* ---------- foto recent: el color de veritat de l'última imatge sense núvols ----------
+     Surt de les tres bandes de color de 10 m, no de la foto ja feta: aquella crema la neu i no s'hi veu res. Per a cada píxel es queda l'última imatge on no hi ha núvol. */
+  // graons: metres per píxel, quina còpia de cada banda i del mapa de núvols, i mida dels trossos
+  const GF = {10: {i: 0, t: 1024, c: 0, r: 3}, 20: {i: 1, t: 512, c: 0, r: 3}, 40: {i: 2, t: 512, c: 1, r: 2}, 80: {i: 3, t: 512, c: 2, r: 1}, 160: {i: 4, t: 512, c: 3, r: 1}}, mas = new Map(), fot = new Map(), SAT = 'ric-sat';
+  // les ombres i els boscos, una mica més clars que a la foto oficial; la llum forta es comprimeix perquè la neu conservi el relleu
+  const TO = new Uint8ClampedArray(16001); for (let i = 0; i < 16001; i++) { const v = i / 1e4; TO[i] = 255 * (v < .12 ? v * 3.4 : .408 + .592 * (1 - Math.exp(-(v - .12) * 2.6)) / (1 - Math.exp(-2.55))) ** .78; }
+  /* Sobre muntanyes nevades, el mapa de núvols oficial es refia massa: en dies tapats dona molts núvols per neu, amb un relleu que hi dibuixa la correcció del terreny.
+     Es repassa per quadres de 10 km amb versions molt petites: el núvol torna més infraroig que la neu i no té color, i un dia clar hi ha ombres blaves o terra marró.
+     Provat amb 209 escenes de set massissos, etiquetades mirant-les: caça 51 dels 52 dies tapats i en perd 5 dels 157 de clars. Si la imatge sencera té menys d'un 22 % de núvols, no cal: aquest error no hi surt mai. */
+  const jut = new Map(), jutge = (e, qx, qy) => cau(jut, e.id + '/' + qx + '/' + qy, 80, async () => {
+    const clau = 'https://sat.local/j5/' + e.id + '/' + qx + '/' + qy, C = await caches.open(SAT).catch(() => null), h = C && await C.match(clau).catch(() => null); if (h) return new Uint8Array(await h.arrayBuffer());
+    const R = new Uint8Array(64); if (!e.v || !e.m || e.n < 22) return R; const [a, b, c, t] = await Promise.all([tros(e.s, 3, qx, qy, Uint16Array), tros(e.v, 4, qx, qy, Uint16Array), tros(e.c, 4, qx, qy, Uint8Array), cau(jut, e.id + '/foto', 80, async () => { const m = await createImageBitmap(new Blob([await fes(e.m, {})])), cv = new OffscreenCanvas(343, 343), x = cv.getContext('2d', {willReadFrequently: true}); x.drawImage(m, 0, 0, 343, 343); return x.getImageData(0, 0, 343, 343).data; })]); if (!a || !b || !c) return R;
+    const V = []; for (let k = 0; k < 64; k++) {
+      const Q = []; let n = 0, s = 0, s2 = 0; for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) {
+        const u = (k & 7) * 32 + i, v = (k >> 3) * 32 + j, X = qx * 256 + u, Y = qy * 256 + v; if (X > 342 || Y > 342) continue; const q = c[v * 256 + u], o = v * 1024 + u * 2, B = b[v * 256 + u]; if (!B || !q || q === 8 || q === 9) continue; if (B > 3500) Q.push((a[o] + a[o + 1] + a[o + 512] + a[o + 513]) / 4 / B);
+        const p = (Y * 343 + X) * 4, l = Math.log((t[p + 2] + 8) / (t[p] + 8)); n++; s += l; s2 += l * l; }
+      V.push(Q.length > 25 ? [Q.sort((x, y) => x - y)[Q.length >> 1], Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2)), Q.length] : null); }
+    // cada quadre pesa la meitat, i l'altra meitat, ell i els del voltant
+    for (let k = 0; k < 64; k++) { if (!V[k]) continue; let w = 0, q = 0, s = 0; for (let y = Math.max(0, (k >> 3) - 1); y <= Math.min(7, (k >> 3) + 1); y++) for (let x = Math.max(0, (k & 7) - 1); x <= Math.min(7, (k & 7) + 1); x++) { const v = V[y * 8 + x]; if (v) { w += v[2]; q += v[2] * v[0]; s += v[2] * v[1]; } } const m = (V[k][0] + q / w) / 2; if (m > .16 && (V[k][1] + s / w) / 2 < .07) R[k] = m > .2 ? 2 : 1; }   // 2: tapat del tot; 1: un tel fi, que per a la foto ja és massa però deixa veure si hi ha neu
+    if (C) C.put(clau, new Response(R.slice(0))).catch(() => {}); return R;
+  });
+  // marca com a núvol els quadres de 10 km tapats d'un tros de km × km (10, 20, 41 o 82 km de costat)
+  async function tapa(e, g, bx, by, R, nuvol, prou = 1) {
+    const p = 10240 / g, m = N / p, J = await jutge(e, bx * m >> 3, by * m >> 3); for (let k = 0; k < m * m; k++) { const i = k % m, j = k / m | 0; if (J[((by * m + j) & 7) * 8 + ((bx * m + i) & 7)] < prou) continue; for (let y = j * p; y < (j + 1) * p; y++) for (let x = i * p; x < (i + 1) * p; x++) if (R[y * N + x]) R[y * N + x] = nuvol; }
+  }
+  // núvols d'un tros de 512 × 512: 0 fora, 1 clar, 2 núvol. S'eixampla la vora i es treuen els punts solts, que sobre la neu solen ser errors
+  const nuvols = (e, g, bx, by) => { const q = g === 10 ? 20 : g; return cau(mas, e.id + '/' + q + '/' + bx + '/' + by, 60, async () => {
+    const clau = 'https://sat.local/m2/' + e.id + '/' + q + '/' + bx + '/' + by, C = await caches.open(SAT).catch(() => null), h = C && await C.match(clau).catch(() => null); let R;
+    if (h) R = new Uint8Array(await new Response(h.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    else {
+      const S = new Uint8Array(N * N), G = GF[q]; if (q === 20) { const a = await tros(e.c, 0, bx, by, Uint8Array); if (a) S.set(a); } else await Promise.all([0, 1, 2, 3].map(async k => { const a = await tros(e.c, G.c, bx * 2 + (k & 1), by * 2 + (k >> 1), Uint8Array); if (a) for (let j = 0; j < 256; j++) S.set(a.subarray(j * 256, j * 256 + 256), ((k >> 1) * 256 + j) * N + (k & 1) * 256); }));
+      const W = N + 1, I = new Int32Array(W * W); for (let j = 0; j < N; j++) for (let i = 0, s = 0; i < N; i++) { const c = S[j * N + i]; s += c === 8 || c === 9 ? 1 : 0; I[(j + 1) * W + i + 1] = I[j * W + i + 1] + s; }
+      R = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if (!S[j * N + i]) continue; const a = Math.max(0, i - G.r), b = Math.min(N, i + G.r + 1), c = Math.max(0, j - G.r), d = Math.min(N, j + G.r + 1); R[j * N + i] = (I[d * W + b] - I[c * W + b] - I[d * W + a] + I[c * W + a]) > .25 * (b - a) * (d - c) ? 2 : 1; }
+      let n1 = 0, c1 = 0; for (let i = 0; i < R.length; i++) if (R[i]) { n1++; if (R[i] === 1) c1++; }
+      if (c1 >= n1 * .5 && c1) await tapa(e, q, bx, by, R, 2);
+      if (C) C.put(clau, new Response(new Blob([R]).stream().pipeThrough(new CompressionStream('gzip')))).catch(() => {});
+    }
+    let n = 0, cl = 0; for (let i = 0; i < R.length; i++) if (R[i]) { n++; if (R[i] === 1) cl++; } return {R, n, cl};
+  }); };
+  const color = (e, g, bx, by) => cau(fot, e.id + '/' + g + '/' + bx + '/' + by, 14, async () => {
+    const T = GF[g].t, clau = 'https://sat.local/f2/' + e.id + '/' + g + '/' + bx + '/' + by, C = await caches.open(SAT).catch(() => null), h = C && await C.match(clau).catch(() => null);
+    if (h) { const m = await createImageBitmap(await h.blob(), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}), cv = new OffscreenCanvas(T, T), x = cv.getContext('2d', {willReadFrequently: true}); x.drawImage(m, 0, 0); m.close && m.close(); return x.getImageData(0, 0, T, T).data; }
+    const B = await Promise.all([e.r, e.g, e.b].map(u => tros(u, GF[g].i, bx, by, Uint16Array))); if (B.some(b => !b)) return null;
+    const im = new ImageData(T, T), p = im.data; for (let k = 0, o = 0; k < T * T; k++, o += 4) { p[o] = TO[Math.min(16000, B[0][k])]; p[o + 1] = TO[Math.min(16000, B[1][k])]; p[o + 2] = TO[Math.min(16000, B[2][k])]; p[o + 3] = 255; }
+    if (C) (async () => { const cv = new OffscreenCanvas(T, T); cv.getContext('2d').putImageData(im, 0, 0); const b = await cv.convertToBlob({type: 'image/webp', quality: .88}); await C.put(clau, new Response(b)); if (++pf % 12 === 0) podaS(C); })().catch(() => {});
+    return p;
+  });
+  // com a molt uns 60 MB al mòbil: marxen les més velles
+  let pf = 0; async function podaS(C) { const K = await C.keys(), j = K.filter(k => k.url.includes('/j5/')), f = K.filter(k => k.url.includes('/f2/')), m = K.filter(k => k.url.includes('/m2/')); for (const k of [...f.slice(0, Math.max(0, f.length - 150)), ...m.slice(0, Math.max(0, m.length - 500)), ...j.slice(0, Math.max(0, j.length - 1500))]) await C.delete(k); }
+  async function foto(z, x, y, fi, S = 512) {
+    const g = fi ? z >= 14 ? 10 : z >= 12 ? 20 : z === 11 ? 40 : 160 : z >= 13 ? 20 : z === 12 ? 40 : z === 11 ? 80 : 160, G = GF[g], E = 2 ** z, M = 16, la = [], lo = [], n = S * S, T = G.t, km = T * g;
+    for (let i = 0; i <= M; i++) { lo.push((x + i / M) / E * 360 - 180); la.push(tileLat(y + i / M, z)); }
+    const cs = []; for (let i = Math.floor(lo[0] * 2); i <= Math.floor(lo[M] * 2); i++) for (let j = Math.floor(la[M] * 2); j <= Math.floor(la[0] * 2); j++) cs.push([j / 2 + .25, i / 2 + .25]);
+    const L = new Map(); for (const l of await Promise.all(cs.map(([a, b]) => escenes(a, b)))) for (const e of l) if (e.r && e.b) L.set(e.id, e); if (!L.size) throw new Error('cap imatge');
+    const ES = [...L.values()].sort((a, b) => a.t < b.t ? 1 : -1), im = new ImageData(S, S), p = im.data, H = {}, nets = new Map(), xy = new Map();
+    // la posició de cada píxel, interpolada entre els nusos d'una graella: prou exacta i molt més ràpid
+    const pos = zo => { let q = xy.get(zo); if (q) return q; const U = [], V = []; for (let j = 0; j <= M; j++) for (let i = 0; i <= M; i++) { const u = utm(la[j], lo[i], zo); U.push(u[0]); V.push(u[1]); } const X = new Float64Array(n), Y = new Float64Array(n), W = M + 1;
+      for (let j = 0; j < S; j++) { const b = (j + .5) / S * M, bj = Math.min(M - 1, b | 0), f = b - bj; for (let i = 0; i < S; i++) { const a = (i + .5) / S * M, ai = Math.min(M - 1, a | 0), h = a - ai, k = bj * W + ai, w0 = (1 - h) * (1 - f), w1 = h * (1 - f), w2 = (1 - h) * f, w3 = h * f; X[j * S + i] = U[k] * w0 + U[k + 1] * w1 + U[k + W] * w2 + U[k + W + 1] * w3; Y[j * S + i] = V[k] * w0 + V[k + 1] * w1 + V[k + W] * w2 + V[k + W + 1] * w3; } } q = [X, Y]; xy.set(zo, q); return q; };
+    let falten = n;
+    // primer només on és clar; si al final queden forats, el que hi hagi, encara que sigui núvol
+    const quins = e => { const [X, Y] = pos(e.z), Q = new Map(); for (let j = 8; j < S; j += 32) for (let i = 8; i < S; i += 32) { const u = X[j * S + i] - e.x, v = e.y - Y[j * S + i]; if (u >= 0 && v >= 0 && u < 109800 && v < 109800) Q.set((u / km | 0) * 256 + (v / km | 0), 1); } return [...Q.keys()]; };
+    // el mapa de núvols de les tres primeres es demana de cop: així no s'espera una rere l'altra
+    for (const e of ES.slice(0, 3)) for (const k of quins(e)) nuvols(e, g, k >> 8, k & 255).catch(() => {});
+    const fets = new Set(); for (const net of [true, false]) {
+      let mirats = 0; for (const e of ES) {
+        if (falten <= n * (net ? .03 : 0) || !net && mirats > 5) break; if (!net && fets.size && falten < n * .1 && !fets.has(e.id)) continue; const [X, Y] = pos(e.z), Q = new Map();
+        for (let i = 0; i < n; i++) { if (p[i * 4 + 3]) continue; const u = X[i] - e.x, v = e.y - Y[i]; if (u < 0 || v < 0 || u >= 109800 || v >= 109800) continue; const k = (u / km | 0) * 256 + (v / km | 0); let q = Q.get(k); if (!q) Q.set(k, q = []); q.push(i); }
+        if (!Q.size) continue; mirats++;
+        await Promise.all([...Q].map(async ([k, q]) => {
+          const bx = k >> 8, by = k & 255; let m; try { m = await nuvols(e, g, bx, by); } catch (x) { if (navigator.onLine) throw x; return; } if (!m.n || net && m.cl < m.n * .5) return;
+          const s = T / N, ox = e.x + bx * km, oy = e.y - by * km, V = []; for (const i of q) { const a = (X[i] - ox) / g, b = (oy - Y[i]) / g, c = m.R[Math.min(N - 1, b / s | 0) * N + Math.min(N - 1, a / s | 0)]; if (c && (c === 1 || !net)) V.push(i, a, b); } if (!V.length) return;
+          let C; try { C = await color(e, g, bx, by); } catch (x) { if (navigator.onLine) throw x; return; } if (!C) return; const d = e.t.slice(0, 10); let nou = 0;
+          for (let h = 0; h < V.length; h += 3) { const i = V[h], o = i * 4; if (p[o + 3]) continue; const a = Math.max(0, Math.min(T - 1.001, V[h + 1] - .5)), b = Math.max(0, Math.min(T - 1.001, V[h + 2] - .5)), ai = a | 0, bi = b | 0, f = a - ai, w = b - bi, k0 = (bi * T + ai) * 4, k1 = k0 + T * 4; for (let c = 0; c < 3; c++) p[o + c] = (C[k0 + c] * (1 - f) + C[k0 + 4 + c] * f) * (1 - w) + (C[k1 + c] * (1 - f) + C[k1 + 4 + c] * f) * w; p[o + 3] = 255; nou++; }
+          falten -= nou; if (nou) { fets.add(e.id); const t = net ? d : 'n' + d; H[t] = (H[t] || 0) + nou / n; }
+        }));
+      }
+    }
+    if (falten === n) throw new Error('cap imatge'); const cv = new OffscreenCanvas(S, S); cv.getContext('2d').putImageData(im, 0, 0); return {cv, H};
   }
   /* la neu al llarg d'una ruta. Per cada punt: 1 sense neu, 2 neu, 3 bosc on segurament no n'hi ha, 4 bosc on segurament n'hi ha, 0 no se sap */
   async function ruta(lat, lon) {
@@ -105,5 +185,5 @@ const NEU = (() => {
     }
     return {S, H, arbres, t: M.t};
   }
-  return {capa, ruta, mira, utm, quadre, escenes};
+  return {capa, foto, jutge, ruta, mira, utm, quadre, escenes};
 })();

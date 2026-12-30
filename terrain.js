@@ -616,6 +616,7 @@ self.onmessage = async e => {
       case 'gruix': { const P = e.data.pts; if (!P.some(q => q[2] > 0)) { const E = await elevations(P); P.forEach((q, i) => { q[2] = E[i] || 0; }); } r = await GX.ruta(P); break; }
       case 'gruixcapa': r = await GX.capa(e.data.z, e.data.x, e.data.y, e.data.z >= 11 ? alcades : null); tr = [r.b]; break;
       case 'solhi': r = await solHi(e.data.pts, e.data.t0); break;
+      case 'foto': r = await NEU.foto(e.data.z, e.data.x, e.data.y, e.data.fi); if (e.data.blob) { r = await (await r.cv.convertToBlob({type: 'image/webp', quality: .9})).arrayBuffer(); tr = [r]; } else { r = {b: r.cv.transferToImageBitmap(), H: r.H}; tr = [r.b]; } break;
       case 'neucapa': r = await NEU.capa(e.data.z, e.data.x, e.data.y); tr = [r.b]; break;
       case 'dific': r = await dificultat(e.data.lat, e.data.lon, e.data.brk); break;
       case 'cami': r = await camiLocal(e.data.a, e.data.b, e.data.prof); break;
