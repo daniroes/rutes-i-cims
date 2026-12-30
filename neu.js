@@ -87,7 +87,7 @@ const NEU = (() => {
   /* ---------- foto recent: el color de veritat de l'última imatge sense núvols ----------
      Surt de les tres bandes de color de 10 m, no de la foto ja feta: aquella crema la neu i no s'hi veu res. Per a cada píxel es queda l'última imatge on no hi ha núvol. */
   // graons: metres per píxel, quina còpia de cada banda i del mapa de núvols, i mida dels trossos
-  const GF = {10: {i: 0, t: 1024, c: 0, r: 3}, 20: {i: 1, t: 512, c: 0, r: 3}, 40: {i: 2, t: 512, c: 1, r: 2}, 80: {i: 3, t: 512, c: 2, r: 1}, 160: {i: 4, t: 512, c: 3, r: 1}}, mas = new Map(), fot = new Map(), SAT = 'ric-sat';
+  const GF = {10: {i: 0, t: 1024, c: 0, r: 3}, 20: {i: 1, t: 512, c: 0, r: 3}, 40: {i: 2, t: 512, c: 1, r: 2}, 80: {i: 3, t: 512, c: 2, r: 1}, 160: {i: 4, t: 512, c: 3, r: 1}}, mas = new Map(), fot = new Map(), crm = new Map(), SAT = 'ric-sat', COL = {10: {i: 2, s: 1, f: 4}, 20: {i: 2, s: 1, f: 2}, 40: {i: 3, s: 1, w: 1373}};
   // les ombres i els boscos, una mica més clars que a la foto oficial; la llum forta es comprimeix perquè la neu conservi el relleu
   const TO = new Uint8ClampedArray(16001); for (let i = 0; i < 16001; i++) { const v = i / 1e4; TO[i] = 255 * (v < .12 ? v * 3.4 : .408 + .592 * (1 - Math.exp(-(v - .12) * 2.6)) / (1 - Math.exp(-2.55))) ** .78; }
   /* Sobre muntanyes nevades, el mapa de núvols oficial es refia massa: en dies tapats dona molts núvols per neu, amb un relleu que hi dibuixa la correcció del terreny.
@@ -124,17 +124,26 @@ const NEU = (() => {
     let n = 0, cl = 0; for (let i = 0; i < R.length; i++) if (R[i]) { n++; if (R[i] === 1) cl++; } return {R, n, cl};
   }); };
   const color = (e, g, bx, by) => cau(fot, e.id + '/' + g + '/' + bx + '/' + by, 14, async () => {
-    const T = GF[g].t, clau = 'https://sat.local/f2/' + e.id + '/' + g + '/' + bx + '/' + by, C = await caches.open(SAT).catch(() => null), h = C && await C.match(clau).catch(() => null);
+    const T = GF[g].t, clau = 'https://sat.local/f4/' + e.id + '/' + g + '/' + bx + '/' + by, C = await caches.open(SAT).catch(() => null), h = C && await C.match(clau).catch(() => null);
     if (h) { const m = await createImageBitmap(await h.blob(), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}), cv = new OffscreenCanvas(T, T), x = cv.getContext('2d', {willReadFrequently: true}); x.drawImage(m, 0, 0); m.close && m.close(); return x.getImageData(0, 0, T, T).data; }
-    const B = await Promise.all([e.r, e.g, e.b].map(u => tros(u, GF[g].i, bx, by, Uint16Array))); if (B.some(b => !b)) return null;
+    const q = COL[g]; let B; if (!q) { B = await Promise.all([e.r, e.g, e.b].map(u => tros(u, GF[g].i, bx, by, Uint16Array))); if (B.some(b => !b)) return null; }
+    else {
+      // de 40 m en amunt les còpies petites ja no quadren exactes amb les grans: allà el verd es torna a llegir petit i es compta la mida real del píxel
+      const xic = u => cau(crm, u + '/' + q.i + '/' + (bx >> q.s) + '/' + (by >> q.s), 24, () => tros(u, q.i, bx >> q.s, by >> q.s, Uint16Array)), [A, R, L, Z] = await Promise.all([tros(e.g, GF[g].i, bx, by, Uint16Array), xic(e.r), xic(e.b), q.w ? xic(e.g) : 0]); if (!A || !R || !L || q.w && !Z) return null;
+      const n = q.f, m = q.w ? 512 : T / n, ox = q.w ? 0 : (bx & (1 << q.s) - 1) * m, oy = q.w ? 0 : (by & (1 << q.s) - 1) * m, P = [new Float32Array(m * m), new Float32Array(m * m)], li = x => Math.min(3, Math.max(.2, x));
+      for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const k = (oy + j) * 512 + ox + i; let G = 0; if (q.w) G = Z[k]; else { let s = 0, c = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = A[(j * n + y) * T + i * n + x]; if (v) { s += v; c++; } } G = c ? s / c : 0; } P[0][j * m + i] = G && R[k] ? li(R[k] / G) : 1; P[1][j * m + i] = G && L[k] ? li(L[k] / G) : 1; }
+      const pq = (b, i) => Math.min(m - 1.001, Math.max(0, q.w ? (b * T + i + .5) * g * q.w / 109800 - .5 - (b >> q.s) * 512 : (i + .5) / n - .5)), PX = Array.from({length: T}, (_, i) => pq(bx, i)), PY = Array.from({length: T}, (_, i) => pq(by, i));
+      B = [new Uint16Array(T * T), A, new Uint16Array(T * T)];
+      for (let j = 0; j < T; j++) { const b = PY[j], bi = b | 0, w = b - bi; for (let i = 0; i < T; i++) { const o = j * T + i, v = A[o]; if (!v) continue; const a = PX[i], ai = a | 0, f = a - ai, k = bi * m + ai; for (let c = 0; c < 2; c++) { const Q = P[c]; B[c * 2][o] = Math.min(65535, v * ((Q[k] * (1 - f) + Q[k + 1] * f) * (1 - w) + (Q[k + m] * (1 - f) + Q[k + m + 1] * f) * w)); } } }
+    }
     const im = new ImageData(T, T), p = im.data; for (let k = 0, o = 0; k < T * T; k++, o += 4) { p[o] = TO[Math.min(16000, B[0][k])]; p[o + 1] = TO[Math.min(16000, B[1][k])]; p[o + 2] = TO[Math.min(16000, B[2][k])]; p[o + 3] = 255; }
     if (C) (async () => { const cv = new OffscreenCanvas(T, T); cv.getContext('2d').putImageData(im, 0, 0); const b = await cv.convertToBlob({type: 'image/webp', quality: .88}); await C.put(clau, new Response(b)); if (++pf % 12 === 0) podaS(C); })().catch(() => {});
     return p;
   });
   // com a molt uns 60 MB al mòbil: marxen les més velles
-  let pf = 0; async function podaS(C) { const K = await C.keys(), j = K.filter(k => k.url.includes('/j5/')), f = K.filter(k => k.url.includes('/f2/')), m = K.filter(k => k.url.includes('/m2/')); for (const k of [...f.slice(0, Math.max(0, f.length - 150)), ...m.slice(0, Math.max(0, m.length - 500)), ...j.slice(0, Math.max(0, j.length - 1500))]) await C.delete(k); }
+  let pf = 0; async function podaS(C) { const K = await C.keys(), j = K.filter(k => k.url.includes('/j5/')), f = K.filter(k => k.url.includes('/f4/')), m = K.filter(k => k.url.includes('/m2/')); for (const k of [...f.slice(0, Math.max(0, f.length - 150)), ...m.slice(0, Math.max(0, m.length - 500)), ...j.slice(0, Math.max(0, j.length - 1500))]) await C.delete(k); }
   async function foto(z, x, y, fi, S = 512) {
-    const g = fi ? z >= 14 ? 10 : z >= 12 ? 20 : z === 11 ? 40 : 160 : z >= 13 ? 20 : z === 12 ? 40 : z === 11 ? 80 : 160, G = GF[g], E = 2 ** z, M = 16, la = [], lo = [], n = S * S, T = G.t, km = T * g;
+    const g = fi ? z >= 14 ? 10 : z >= 12 ? 20 : z === 11 ? 80 : 160 : z >= 13 ? 20 : z === 12 ? 40 : z === 11 ? 80 : 160, G = GF[g], E = 2 ** z, M = 16, la = [], lo = [], n = S * S, T = G.t, km = T * g;
     for (let i = 0; i <= M; i++) { lo.push((x + i / M) / E * 360 - 180); la.push(tileLat(y + i / M, z)); }
     const cs = []; for (let i = Math.floor(lo[0] * 2); i <= Math.floor(lo[M] * 2); i++) for (let j = Math.floor(la[M] * 2); j <= Math.floor(la[0] * 2); j++) cs.push([j / 2 + .25, i / 2 + .25]);
     const L = new Map(); for (const l of await Promise.all(cs.map(([a, b]) => escenes(a, b)))) for (const e of l) if (e.r && e.b) L.set(e.id, e); if (!L.size) throw new Error('cap imatge');
