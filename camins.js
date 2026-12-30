@@ -34,19 +34,19 @@ function mvt(buf, vull, punts, pol) {
   }
   return out;
 }
-// per a cada mena de via: [classe per al dibuix (1-6 = T, 0 camí, 9 pista o carretera), com costa a peu, com costa en BTT, com costa en bici]
+// per a cada mena de via: [classe per al dibuix (1-6 = T, 0 camí, 9 pista o carretera), com costa a peu, en BTT, en bici, (salt), corrent per asfalt, corrent per muntanya, si és asfalt]
 const NO = Infinity;
 function viaDe(f) {
   const P = f.P;
   if (f.nom === 'transportation') {
-    const c = {minor: [9, 1.12, 1.1, 1], service: [9, 1.12, 1.15, 1.3], tertiary: [9, 1.45, 1.4, 1], secondary: [9, 2.6, 2.2, 1.15], primary: [9, 5, 4, 1.6]}[P.class]; return c || null;
+    const c = {minor: [9, 1.12, 1.1, 1, 0, 1, 2.3, 1], service: [9, 1.12, 1.15, 1.3, 0, 1.25, 2.3, 1], tertiary: [9, 1.45, 1.4, 1, 0, 1.7, 3.2, 1], secondary: [9, 2.6, 2.2, 1.15, 0, 3.2, 5, 1], primary: [9, 5, 4, 1.6, 0, 8, 9, 1]}[P.class]; return c || null;
   }
   if (P.highway === 'via_ferrata') return null;
   const s = SAC[P.sac_scale] || 0, inv = {bad: 1.25, horrible: 1.5, no: 1.8}[P.trail_visibility] || 1;
-  if (P.highway === 'track') return [s || 9, 1.05, 1, 2.5];
-  if (P.highway === 'cycleway') return [9, 1.1, 1, 1];
-  if (P.highway === 'steps') return [s, 1.1, 6, NO];
-  return [s, [1, 1, 1, 1.1, 1.6, 3, 5][s] * inv, [1.3, 1.2, 1.5, 2.6, 6, NO, NO][s], P.highway === 'footway' ? 3 : NO];
+  if (P.highway === 'track') return [s || 9, 1.05, 1, 2.5, 0, NO, 1.15, 0];
+  if (P.highway === 'cycleway') return [9, 1.1, 1, 1, 0, .95, 1.9, 1];
+  if (P.highway === 'steps') return [s, 1.1, 6, NO, 0, 3, 1.2, 0];
+  return [s, [1, 1, 1, 1.1, 1.6, 3, 5][s] * inv, [1.3, 1.2, 1.5, 2.6, 6, NO, NO][s], P.highway === 'footway' ? 3 : NO, 0, P.highway === 'footway' && !s ? 1.1 : NO, P.highway === 'footway' && !s ? 1.5 : [1, .95, 1, 1.4, 4, NO, NO][s] * inv, P.highway === 'footway' && !s ? 1 : 0];
 }
 async function trosCamins(x, y) {
   const k = x + '_' + y; if (CM.T.has(k)) { const v = CM.T.get(k); CM.T.delete(k); CM.T.set(k, v); return v; }
@@ -109,7 +109,7 @@ async function xarxa(bb, k = 0, max = CM.max) {
     if (b && !RIU.some(q => talla2(px, py, X[b[2]] + b[4] * (X[b[3]] - X[b[2]]), Y[b[2]] + b[4] * (Y[b[3]] - Y[b[2]]), q))) pont.push([n, b, v0]);
   }
   for (const [n, [, d, a, c, t, v], v0] of pont) {
-    const k = d > 14 ? 3 : 1.6, w = [0, k, Math.max(k, v[2], v0[2]), v[3] === NO || v0[3] === NO ? NO : k]; let m = t < .02 ? arrel(a) : t > .98 ? arrel(c) : -1;
+    const k = d > 14 ? 3 : 1.6, w = [0, k, Math.max(k, v[2], v0[2]), v[3] === NO || v0[3] === NO ? NO : k, 0, v[5] === NO || v0[5] === NO ? NO : k, k, 1]; let m = t < .02 ? arrel(a) : t > .98 ? arrel(c) : -1;
     if (m < 0) { m = X.length; X.push(X[a] + t * (X[c] - X[a])); Y.push(Y[a] + t * (Y[c] - Y[a])); pare.push(m); aresta(m, a, v); aresta(m, c, v); trams.push([m, a, v], [m, c, v]); }
 
     aresta(n, m, w); trams.push([n, m, w]);
@@ -163,11 +163,11 @@ async function camiLocal(a, b, prof) {
 
 /* Rutes circulars: des d'un punt, voltes d'uns quants quilòmetres pels camins del mapa baixat.
    Es busquen els camins més bons des de la sortida, es tria un lloc a mig fer en cada direcció i es torna per on no s'ha passat. */
-async function voltes(a, km, prof, CC) {
+async function voltes(a, km, prof, CC, quantes = 3) {
   if (prof === 'esqui') return voltesEsqui(a, km, CC || []);
-  const k = {peu: 1, btt: 2, bici: 3}[prof] || 1, L = km * 1000; await PK.carrega; if (!PK.te(a[0], a[1])) return {no: 'mapa'};
+  const k = {peu: 1, btt: 2, bici: 3, asfalt: 5, trail: 6}[prof] || 1, L = km * 1000; await PK.carrega; if (!PK.te(a[0], a[1])) return {no: 'mapa'};
   const bici = k === 3, r = Math.min(bici ? 34 : 12, Math.max(2, km * (bici ? .36 : .42))), dla = r / 111.2, dlo = r / (111.3 * Math.cos(a[0] * rad));
-  const R = await xarxa([a[0] - dla, a[1] - dlo, a[0] + dla, a[1] + dlo], bici ? 3 : 0, bici ? 420 : CM.max); if (!R) return {no: 'camins'};
+  const R = await xarxa([a[0] - dla, a[1] - dlo, a[0] + dla, a[1] + dlo], bici ? 3 : k === 5 ? 5 : 0, bici ? 420 : CM.max); if (!R) return {no: 'camins'};
   const {X, Y} = R;
   // la xarxa on hi ha el punt de sortida: el camí més proper que porti prou lluny
   const pare = new Map(), ar = i => { let q = i; while ((pare.get(q) ?? q) !== q) q = pare.get(q); while ((pare.get(i) ?? i) !== q) { const n = pare.get(i) ?? i; pare.set(i, q); i = n; } return q; }, llarg = new Map();
@@ -182,7 +182,7 @@ async function voltes(a, km, prof, CC) {
   const num = new Map(), nod = []; const id = p => { let n = num.get(p); if (n === undefined) { num.set(p, n = nod.length); nod.push(p); } return n; };
   const c0 = ar(S[4]), U = TR.filter(t => t[0] === s0 || ar(t[0]) === c0), A = U.map(t => id(t[0])), B = U.map(t => id(t[1])), n = nod.length, m = U.length;
   const E = new Float32Array(n), fE = await taca(bici ? 11 : 12, a[0] - dla * 1.05, a[1] - dlo * 1.05, a[0] + dla * 1.05, a[1] + dlo * 1.05); for (let i = 0; i < n; i++) E[i] = fE(mx(R.lon(nod[i])) * fE.N, my(R.lat(nod[i])) * fE.N);   // amb 15-30 m n'hi ha prou: el relleu més fi obligava a obrir centenars de trossos
-  const ini = new Int32Array(n + 1), cap = new Int32Array(2 * m), ar2 = new Int32Array(2 * m), cost = new Float32Array(2 * m), pu = k === 1 ? 7 : 12;
+  const ini = new Int32Array(n + 1), cap = new Int32Array(2 * m), ar2 = new Int32Array(2 * m), cost = new Float32Array(2 * m), pu = {1: 7, 5: 9, 6: 4}[k] || 12;
   for (let e = 0; e < m; e++) { ini[A[e] + 1]++; ini[B[e] + 1]++; } for (let i = 0; i < n; i++) ini[i + 1] += ini[i]; const pos = ini.slice();
   for (let e = 0; e < m; e++) for (const [f, t] of [[A[e], B[e]], [B[e], A[e]]]) { const q = pos[f]++; cap[q] = t; ar2[q] = e; const dz = E[t] - E[f]; cost[q] = U[e][2] * U[e][3][k] + (dz > 0 ? dz * pu : 0); }
   const s = num.get(s0), hx = i => X[nod[i]], hy = i => Y[nod[i]];
@@ -209,15 +209,15 @@ async function voltes(a, km, prof, CC) {
   for (const [c] of [...cub.values()].sort((p, q) => p[1] - q[1]).slice(0, 48)) {
     const T1 = cami(Q, c); pen.fill(0); for (const q of T1) pen[ar2[q]] = 1;
     const W = busca(c, s, pen, L * 1.25 - Q.ll[c]); if (!W.fet[s]) continue; const T2 = cami(W, s), tot = Q.ll[c] + W.ll[s]; if (Math.abs(tot / L - 1) > .2) continue;
-    let rep = 0, car = 0, dif = 0, up = 0, gran = 0; for (const q of T2) if (pen[ar2[q]]) rep += U[ar2[q]][2];
-    let e0 = E[s]; for (const T of [T1, T2]) for (const q of T) { const v = U[ar2[q]], z = E[cap[q]]; if (v[3][3] === 1.15 || v[3][3] === 1.6) gran += v[2]; if (v[3][0] === 9) car += v[2] * (v[3][1] > 1.3 ? 1.6 : 1); if (v[3][0] >= 4 && v[3][0] < 9) dif += v[2]; if (z - e0 > 5) { up += z - e0; e0 = z; } else if (z < e0) e0 = z; }
+    let rep = 0, car = 0, dif = 0, up = 0, gran = 0, asf = 0, cor = 0; for (const q of T2) if (pen[ar2[q]]) rep += U[ar2[q]][2];
+    let e0 = E[s]; for (const T of [T1, T2]) for (const q of T) { const v = U[ar2[q]], z = E[cap[q]]; if (v[3][3] === 1.15 || v[3][3] === 1.6) gran += v[2]; if (v[3][0] === 9) car += v[2] * (v[3][1] > 1.3 ? 1.6 : 1); if (v[3][7]) asf += v[2]; else if (v[3][0] !== 9) cor += v[2]; if (v[3][0] >= 4 && v[3][0] < 9) dif += v[2]; if (z - e0 > 5) { up += z - e0; e0 = z; } else if (z < e0) e0 = z; }
     rep /= tot; if (rep > .22) continue;
-    V.push({c, T1, T2, tot, rep, dif: dif / tot, car: car / tot, gran: gran / tot, up, w: 3 * rep + 1.2 * Math.abs(tot / L - 1) + (bici ? 0 : k === 1 ? .9 : .25) * car / tot + (bici ? .8 * gran / tot : 0) + (k === 1 ? 1.2 : 4) * dif / tot, set: new Set([...T1, ...T2].map(q => ar2[q]))});
+    V.push({c, T1, T2, tot, rep, dif: dif / tot, car: car / tot, gran: gran / tot, asf: asf / tot, cor: cor / tot, up, w: 3 * rep + 1.2 * Math.abs(tot / L - 1) + (k === 6 ? 1.5 * asf / tot + .25 * (1 - (asf + cor) / tot) : k === 5 ? 1.2 * gran / tot : 0) + (bici || k > 4 ? 0 : k === 1 ? .9 : .25) * car / tot + (bici ? .8 * gran / tot : 0) + (k === 1 ? 1.2 : 4) * dif / tot, set: new Set([...T1, ...T2].map(q => ar2[q]))});
   }
   V.sort((p, q) => p.w - q.w); const tria = [];
-  for (const v of V) { if (tria.some(t => { let c = 0; for (const e of v.set) if (t.set.has(e)) c += U[e][2]; return c / Math.min(v.tot, t.tot) > .55; })) continue; tria.push(v); if (tria.length === 3) break; }
+  for (const v of V) { if (tria.some(t => { let c = 0; for (const e of v.set) if (t.set.has(e)) c += U[e][2]; return c / Math.min(v.tot, t.tot) > (quantes > 3 ? .65 : .55); })) continue; tria.push(v); if (tria.length === quantes) break; }
   const pt = i => [R.lat(nod[i]), R.lon(nod[i]), isFinite(E[i]) ? Math.round(E[i]) : null], linia = (de, T) => ({c: [pt(de), ...T.map(q => pt(cap[q]))], diff: T.map(q => [U[ar2[q]][2], U[ar2[q]][3][0]])});
-  return {V: tria.map(v => ({km: v.tot / 1000, up: Math.round(v.up), rep: v.rep, car: v.car, dif: v.dif, gran: v.gran, a: linia(s, v.T1), b: linia(v.c, v.T2)})), n, provats: V.length, falta: R.falta};
+  return {V: tria.map(v => ({km: v.tot / 1000, up: Math.round(v.up), rep: v.rep, car: v.car, dif: v.dif, gran: v.gran, asf: v.asf, cor: v.cor, lluny: pt(v.c), a: linia(s, v.T1), b: linia(v.c, v.T2)})), n, provats: V.length, falta: R.falta};
 }
 /* Voltes amb esquís: no van per camins, van pel terreny. Es busca en una graella de ~28 m el pas més suau: s'eviten els pendents forts
    (a partir de 30° costa molt, i de 45° no s'hi passa), l'aigua, i el bosc si no hi ha camí. El punt de gir és un cim o un coll. */
