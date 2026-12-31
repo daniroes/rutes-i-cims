@@ -72,10 +72,20 @@ const NEU = (() => {
   }
   const pTros = (E, x, y) => cau(prp, x + '/' + y + '/' + E.v, 16, async () => {
     if (!(`${x >> 1}/${y >> 1}` in E.k)) return null; const c = 'https://neu.local/p1/' + x + '/' + y, C = await caches.open(DESAT).catch(() => null), h = C && await C.match(c).catch(() => null); let b = null;
-    if (h && (h.headers.get('x-v') === String(E.v) || !navigator.onLine)) b = await h.arrayBuffer(); else { const r = await fetch(PU + 'n/' + x + '/' + y + '.webp?' + E.v, curt(9000)); if (r.status === 404) return null; if (!r.ok) throw new Error('neu ' + r.status); b = await r.arrayBuffer(); if (C) C.put(c, new Response(b.slice(0), {headers: {'x-v': String(E.v)}})).catch(() => {}); }
+    b = await lot(E, x, y); if (!b && h && (h.headers.get('x-v') === String(E.v) || !navigator.onLine)) b = await h.arrayBuffer(); if (!b) { const r = await fetch(PU + 'n/' + x + '/' + y + '.webp?' + E.v, curt(9000)); if (r.status === 404) return null; if (!r.ok) throw new Error('neu ' + r.status); b = await r.arrayBuffer(); if (C) C.put(c, new Response(b.slice(0), {headers: {'x-v': String(E.v)}})).catch(() => {}); }
     let dies = null; const v = new DataView(b); for (let p = 12; p + 8 <= b.byteLength;) { const l = v.getUint32(p + 4, true); if (v.getUint32(p) === 0x584d5020) dies = JSON.parse(new TextDecoder().decode(new Uint8Array(b, p + 8, l))).d; p += 8 + l + (l & 1); } if (!Array.isArray(dies)) return null;
     const m = await createImageBitmap(new Blob([b], {type: 'image/webp'}), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}), cv = new OffscreenCanvas(512, 512), q = cv.getContext('2d', {willReadFrequently: true}); q.drawImage(m, 0, 0); m.close && m.close(); return {d: q.getImageData(0, 0, 512, 512).data, dies};
   });
+  /* tota la neu d'una zona en un sol fitxer: queda desat i serveix de seguida, també sense connexió */
+  const PZ = {}; const lotZ = z => PZ[z] || (PZ[z] = kvGet('neupk:' + z).catch(() => null).then(async x => { if (!x || !x.b) return null; const n = new DataView(await x.b.slice(0, 4).arrayBuffer()).getUint32(0, true); return {v: x.v, b: x.b, o: 4 + n, I: JSON.parse(await x.b.slice(4, 4 + n).text())}; }).catch(() => null));
+  const ZL = ['pirineu-catalunya', 'alps'];
+  async function lot(E, x, y) { for (const z of ZL) { const l = await lotZ(z); if (l && (l.v === E.v || !navigator.onLine) && l.I[x + '/' + y]) { const [o, n] = l.I[x + '/' + y]; return l.b.slice(l.o + o, l.o + o + n).arrayBuffer(); } } return null; }
+  async function baixa(Z) {
+    PE.t = 0; PE.p = null; const E = await pEstat(); if (!E) return null; let b = 0; for (const z of Z) { if (!E.np || !E.np[z]) continue; const v = await lotZ(z); if (!v || v.v !== E.v) { const r = await fetch(PU + 'n/' + z + '.bin?' + E.v); if (!r.ok) throw new Error('neu ' + r.status); const q = await r.blob(); if (q.size !== E.np[z]) throw new Error('neu a mitges'); await kvSet('neupk:' + z, {v: E.v, b: q}); delete PZ[z]; } b += E.np[z]; }
+    // els boscos, un sol cop: sense ells no se sap on no s'hi veu
+    const C = await caches.open('ric-bosc').catch(() => null); if (C) { const Q = []; for (const z of Z) for (let i = z === 'alps' ? 10 : -5; i < (z === 'alps' ? 34 : 7); i++) for (let j = z === 'alps' ? 87 : 83; j < (z === 'alps' ? 97 : 87); j++) Q.push(BOSC + i + '_' + j + '.webp'); let k = 0; await Promise.all([0, 1, 2, 3].map(async () => { while (k < Q.length) { const u = Q[k++]; if (!await C.match(u)) { const r = await fetch(u).catch(() => null); if (r && r.ok) await C.put(u, r); } } })); }
+    return {t: E.t, b};
+  }
   // omple V (1 sense neu, 2 neu) i D (de quin dia) i torna quants punts ja se saben
   async function prep(LA, LO, V, D, dies) {
     const E = await pEstat(); if (!E) return 0; const n = LA.length, M = 2048 * 512, T = new Map(); let fets = 0;
@@ -85,7 +95,7 @@ const NEU = (() => {
   }
   /* què s'hi veu en una llista de punts: es miren les imatges de la més nova a la més vella fins que gairebé no queda cap núvol */
   async function mira(LA, LO, g, max = 9, prou = .02) {
-    const n = LA.length, V = new Uint8Array(n), D = new Uint8Array(n), cels = new Map(), dies = []; let falten = n - await prep(LA, LO, V, D, dies).catch(() => 0); if (falten <= n * Math.max(prou, .12)) return {V, D, dies, t: PE.E.t};
+    const n = LA.length, V = new Uint8Array(n), D = new Uint8Array(n), cels = new Map(), dies = []; let falten = n - await prep(LA, LO, V, D, dies).catch(() => 0); if (falten <= n * Math.max(prou, .12) || !navigator.onLine && falten < n) return {V, D, dies, t: PE.E.t};
     for (let i = 0; i < n; i++) { const k = Math.floor(LO[i] * 2) * 1000 + Math.floor(LA[i] * 2); if (!cels.has(k)) cels.set(k, [LA[i], LO[i]]); }
     const E = new Map(); for (const L of await Promise.all([...cels.values()].map(([a, b]) => escenes(a, b)))) for (const e of L) E.set(e.id, e); const L = [...E.values()].sort((a, b) => a.t < b.t ? 1 : -1), xy = new Map(); if (!L.length) throw new Error('cap imatge');
     const pas = [...new Set(L.map(e => e.t.slice(0, 10)))]; let fets = 0;
@@ -218,5 +228,5 @@ const NEU = (() => {
     }
     return {S, H, arbres, t: M.t};
   }
-  return {capa, foto, jutge, ruta, mira, utm, quadre, escenes};
+  return {baixa, capa, foto, jutge, ruta, mira, utm, quadre, escenes};
 })();

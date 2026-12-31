@@ -30,11 +30,29 @@ const GX = (() => {
   // l'hora del model més propera a la que es vol; si no hi arriba (més de 3 hores), res
   async function url(m, t) {
     const L = await darrer(m); let b = null, bd = 1e18; for (const v of L.valid_times) { const d = Math.abs(Date.parse(v) - t); if (d < bd) { bd = d; b = v; } } if (bd > 108e5) return null; const r = L.reference_time;
-    return {u: `${U}data_spatial/${m.n}/${r.slice(0, 4)}/${r.slice(5, 7)}/${r.slice(8, 10)}/${r.slice(11, 13)}${r.slice(14, 16)}Z/${b.slice(0, 13)}${b.slice(14, 16)}.om`, r};
+    return {u: `${U}data_spatial/${m.n}/${r.slice(0, 4)}/${r.slice(5, 7)}/${r.slice(8, 10)}/${r.slice(11, 13)}${r.slice(14, 16)}Z/${b.slice(0, 13)}${b.slice(14, 16)}.om`, r, t: Date.parse(b)};
+  }
+  /* ---------- la graella desada al mòbil ----------
+     Tot el model d'una serralada, per a les properes 36 hores: així la capa surt a l'instant i també sense connexió. */
+  const ZN = {ch: null, eu: [[39.9, -2.6], [43.7, 3.9]]}, LO = {}, BUIT = 65535;
+  const local = k => LO[k] || (LO[k] = kvGet('gx:' + k).catch(() => null).then(x => x && x.L && x.L.length ? x : null));
+  async function baixa(K) {
+    const O = await lector(), R = {}; for (const k of K) {
+      const m = MOD[k]; let a = 0, b = 0, c = m.ny, d = m.nx; if (ZN[k]) { const [[la0, lo0], [la1, lo1]] = ZN[k], Q = []; for (let i = 0; i <= 8; i++) for (const [la, lo] of [[la0 + (la1 - la0) * i / 8, lo0], [la0 + (la1 - la0) * i / 8, lo1], [la0, lo0 + (lo1 - lo0) * i / 8], [la1, lo0 + (lo1 - lo0) * i / 8]]) Q.push(ij(m, la, lo)); a = Math.max(0, Math.floor(Math.min(...Q.map(q => q[0]))) - 5); c = Math.min(m.ny, Math.ceil(Math.max(...Q.map(q => q[0]))) + 6); b = Math.max(0, Math.floor(Math.min(...Q.map(q => q[1]))) - 5); d = Math.min(m.nx, Math.ceil(Math.max(...Q.map(q => q[1]))) + 6); }
+      const op = {type: O.OmDataType.FloatArray, ranges: [{start: a, end: c}, {start: b, end: d}]}, vell = await local(k), ara = Date.now(), L = [], dm = new Date(); dm.setDate(dm.getDate() + 1); dm.setHours(8, 0, 0, 0); let ref = '', h = vell && vell.a === a && vell.b === b && vell.h && vell.h.length === (c - a) * (d - b) ? vell.h : null;
+      for (const t of [...new Set([ara, ara + 6 * 36e5, ara + 12 * 36e5, ara + 18 * 36e5, ara + 24 * 36e5, ara + 30 * 36e5, +dm])].sort((x, y) => x - y)) { const f = await url(m, t); if (!f || L.some(q => q.u === f.u)) continue; ref = f.r; const g = await (await obre(f.u, 'snow_depth')).read(op), q = new Uint16Array(g.length); for (let i = 0; i < q.length; i++) q[i] = g[i] >= 0 ? Math.min(60000, Math.round(g[i] * 1000)) : BUIT; L.push({t: f.t, u: f.u, g: q}); }
+      if (!L.length) continue; if (!h) { const f = await (await obre(`${U}data/${m.n}/static/HSURF.om`, '')).read(op); h = new Int16Array(f.length); for (let i = 0; i < h.length; i++) h[i] = f[i] > -500 ? Math.round(f[i]) : -9999; }
+      const x = {t: ara, r: ref, a, b, n: c - a, w: d - b, h, L}; await kvSet('gx:' + k, x); LO[k] = Promise.resolve(x); R[k] = x.t; blocs.clear(); LL.clear(); }
+    return R;
+  }
+  // el tros que es demana, de la graella desada. Amb connexió, només si és d'avui; sense, fins a tres dies
+  async function delLocal(m, i0, i1, j0, j1, t) {
+    const k = m === MOD.ch ? 'ch' : 'eu', x = await local(k), on = navigator.onLine; if (!x || i0 < x.a || j0 < x.b || i1 > x.a + x.n || j1 > x.b + x.w || Date.now() - x.t > (on ? 8 : 72) * 36e5) return null; let l = null, bd = 1e18; for (const q of x.L) { const d = Math.abs(q.t - t); if (d < bd) { bd = d; l = q; } } if (bd > (on ? 3.1 : 48) * 36e5) return null;
+    const n = i1 - i0, w = j1 - j0, g = new Float32Array(n * w), h = new Float32Array(n * w); for (let i = 0; i < n; i++) for (let j = 0; j < w; j++) { const o = (i0 + i - x.a) * x.w + j0 + j - x.b, p = i * w + j; g[p] = l.g[o] === BUIT ? NaN : l.g[o] / 1000; h[p] = x.h[o]; } return {g, h, i0, j0, w, n, r: x.r};
   }
   // un rectangle de caselles: gruix i alçada de cadascuna
   async function finestra(m, i0, i1, j0, j1, t) {
-    i0 = Math.max(0, i0); j0 = Math.max(0, j0); i1 = Math.min(m.ny, i1); j1 = Math.min(m.nx, j1); const f = await url(m, t); if (!f) return null; const O = await lector(), R = [{start: i0, end: i1}, {start: j0, end: j1}], op = {type: O.OmDataType.FloatArray, ranges: R};
+    i0 = Math.max(0, i0); j0 = Math.max(0, j0); i1 = Math.min(m.ny, i1); j1 = Math.min(m.nx, j1); const loc = await delLocal(m, i0, i1, j0, j1, t); if (loc) return loc; const f = await url(m, t); if (!f) return null; const O = await lector(), R = [{start: i0, end: i1}, {start: j0, end: j1}], op = {type: O.OmDataType.FloatArray, ranges: R};
     const [g, h] = await Promise.all([obre(f.u, 'snow_depth').then(r => r.read(op)), obre(`${U}data/${m.n}/static/HSURF.om`, '').then(r => r.read(op))]); return {g, h, i0, j0, w: j1 - j0, n: i1 - i0, r: f.r};
   }
   /* gruix en un punt: de les caselles del voltant, manen les properes i, sobretot, les d'alçada semblant.
@@ -50,8 +68,8 @@ const GX = (() => {
   const ES = {cat: {on: (a, b) => a > 41.4 && a < 43.1 && b > .2 && b < 3, u: () => 'https://analisi.transparenciacatalunya.cat/resource/nzvn-apee.json?codi_variable=38&$order=data_lectura%20DESC&$limit=120', l: j => { const S = {}; for (const x of j) if (XE[x.codi_estacio] && !S[x.codi_estacio]) { const e = XE[x.codi_estacio]; S[x.codi_estacio] = {n: e[0], la: e[1], lo: e[2], e: e[3], h: +x.valor_lectura / 100, t: Date.parse(x.data_lectura + 'Z')}; } return Object.values(S); }},
     tir: {on: (a, b) => a > 46.5 && a < 47.8 && b > 9.9 && b < 13.1, u: () => 'https://static.avalanche.report/weather_stations/stations.geojson', l: j => j.features.filter(f => f.properties.HS != null).map(f => ({n: f.properties.name, la: f.geometry.coordinates[1], lo: f.geometry.coordinates[0], e: f.geometry.coordinates[2], h: f.properties.HS / 100, t: Date.parse(f.properties.date)}))}};
   const EM = new Map(); async function estacions(la, lo) {
-    const k = Object.keys(ES).find(k => ES[k].on(la, lo)); if (!k) return []; let h = EM.get(k); if (!h || Date.now() - h.t > 18e5) { h = {t: Date.now(), p: fetch(ES[k].u(), {signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined}).then(r => { if (!r.ok) throw new Error('estacions'); return r.json(); }).then(ES[k].l)}; EM.set(k, h); h.p.catch(() => EM.delete(k)); }
-    try { return (await h.p).filter(s => Date.now() - s.t < 12 * 36e5 && s.h >= 0 && s.h < 6 && s.e > 500); } catch (e) { return []; }
+    const k = Object.keys(ES).find(k => ES[k].on(la, lo)); if (!k) return []; let h = EM.get(k); if (!h || Date.now() - h.t > 18e5) { h = {t: Date.now(), p: fetch(ES[k].u(), {signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined}).then(r => { if (!r.ok) throw new Error('estacions'); return r.json(); }).then(ES[k].l)}; EM.set(k, h); h.p.then(S => kvSet('gxest:' + k, S)).catch(() => EM.delete(k)); }
+    try { return (await h.p.catch(async () => await kvGet('gxest:' + k) || [])).filter(s => Date.now() - s.t < 12 * 36e5 && s.h >= 0 && s.h < 6 && s.e > 500); } catch (e) { return []; }
   }
   const dKm = (a, b, c, d) => Math.hypot((a - c) * 111.2, (b - d) * 111.2 * Math.cos(a * rad));
   // quant s'equivoca el model a cada estació, i què toca corregir a un altre lloc: menys com més lluny i com més diferent l'alçada
@@ -87,5 +105,5 @@ const GX = (() => {
     function pinta(o, cm) { let c = null; for (const [l, q] of COL) if (cm >= l) c = q; if (c) { o *= 4; p[o] = c[0]; p[o + 1] = c[1]; p[o + 2] = c[2]; p[o + 3] = c[3]; } }
     return fi();
   }
-  return {ruta, capa};
+  return {ruta, capa, baixa};
 })();
