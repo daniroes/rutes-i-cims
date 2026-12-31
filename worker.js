@@ -60,16 +60,16 @@ const post = (ev, data, tr) => self.postMessage({ev, ...data}, tr || []);
 
 /* ---------- punts ---------- */
 // les dades es comencen a baixar tan bon punt arrenca el fil, sense esperar la pantalla
-const PRE = Promise.all([fetch('data/cims-v2.json').then(r => r.json()), fetch('data/llistes.json').then(r => r.json()), fetch('data/refugis.json').then(r => r.json()).catch(() => null), fetch('data/refugis-mes.json').then(r => r.json()).catch(() => null), fetch('data/formes.json').then(r => r.json()).catch(() => ({})), fetch('data/alies.json').then(r => r.json()).catch(() => ({}))]);
+const PRE = Promise.all([fetch('data/cims-v2.json').then(r => r.json()), fetch('data/llistes.json').then(r => r.json()), fetch('data/refugis.json').then(r => r.json()).catch(() => null), fetch('data/refugis-mes.json').then(r => r.json()).catch(() => null), fetch('data/formes.json').then(r => r.json()).catch(() => ({})), fetch('data/alies.json').then(r => r.json()).catch(() => ({})), fetch('data/ports.json').then(r => r.json()).catch(() => [])]);
 PRE.catch(() => {});
 async function loadPoints() {
   if (P.ids.length) return;
-  const [C, L, RI, RM, FO, AL] = await PRE; P.forma = FO || {}; P.al = AL || {};   // al: els altres noms de cada punt (castellà, francès, occità…)
+  const [C, L, RI, RM, FO, AL, PT] = await PRE; P.forma = FO || {}; P.al = AL || {};   // al: els altres noms de cada punt (castellà, francès, occità…)
   const SUBS = {r: 'road', p: 'path', t: 'track'}, names = C.nm.split('\n'), n0 = C.id.length;
   const lp = new Map(); for (const r of L.punts) lp.set(String(r[0]), r);
   if (RI) for (const r of RI.r) if (!r.id && !r.s) lp.set('ri' + r.ri, ['ri' + r.ri, r.n, 'r', r.e, r.la, r.lo, r.t]);   // les cabanes també compten com a fetes
   if (RM) { const TI = {g: 'guardat', l: 'lliure', t: 'gite'}; for (const r of RM.o) lp.set(r[0], [r[0], r[1] || 'Cabana', 'r', r[3], r[4], r[5], TI[r[2]]]); for (const r of RM.r) if (!r.s) lp.set('ri' + r.ri, ['ri' + r.ri, r.n, 'r', r.e, r.la, r.lo, r.t]); }
-  const cap = n0 + lp.size, ele = new Float32Array(cap), lat = new Float64Array(cap), lon = new Float64Array(cap);
+  const cap = n0 + lp.size + PT.length, ele = new Float32Array(cap), lat = new Float64Array(cap), lon = new Float64Array(cap);
   let a = 0, b = 0, i = 0;
   for (let q = 0; q < n0; q++) {
     a += C.lat[q]; b += C.lon[q];
@@ -77,6 +77,8 @@ async function loadPoints() {
     P.ids.push(id); P.name.push(names[q]); P.k.push(C.k[q]); ele[i] = C.ele[q]; lat[i] = a / 1e5; lon[i] = b / 1e5; P.sub.push(SUBS[C.sub[q]] || ''); P.idx.set(id, i); i++;
   }
   for (const [id, r] of lp) { P.ids.push(id); P.name.push(r[1]); P.k.push(r[2]); ele[i] = r[3] || 0; lat[i] = r[4]; lon[i] = r[5]; P.sub.push(r[6] || ''); P.idx.set(id, i); i++; }
+  // ports de bici: els que no hi eren s'hi afegeixen, i els que hi eren consten com a asfaltats
+  for (const q of PT) { const id = q[0], k = P.idx.get(id); if (q[7]) P.al[id] = [P.al[id], ...q[7], k != null && P.name[k] !== q[1] ? q[1] : ''].filter(Boolean).join('|'); if (k != null) { if (P.k[k] === 'c') P.sub[k] = 'road'; continue; } P.ids.push(id); P.name.push(q[1]); P.k.push('c'); ele[i] = q[2]; lat[i] = q[3]; lon[i] = q[4]; P.sub.push(q[5] & 1 ? 'road' : 'final'); P.idx.set(id, i); i++; }
   const n = i; P.ele = ele.subarray(0, n); P.lat = lat.subarray(0, n); P.lon = lon.subarray(0, n);
   P.noauto = new Set(L.noauto || []);   // colls que no sabem segur on són: només es marquen a mà
   for (const g of [...L.reptes, ...L.travesses]) { groupMode.set(g.id, g.mode); for (const it of g.items) { const id = String(it.id); if (!inList.has(id)) inList.set(id, []); inList.get(id).push(g.id); } }
@@ -84,7 +86,7 @@ async function loadPoints() {
   P.cells = new Map();
   for (let i = 0; i < n; i++) { const k = cellKey(P.lat[i], P.lon[i], .05); let a = P.cells.get(k); if (!a) P.cells.set(k, a = []); a.push(i); }
   const X = await kvGet('xpts').catch(() => null);
-  if (X && X.pts && X.pts.length) addRows(X.pts.filter(r => !P.idx.has(r[0]) && !(r[2] === 'r' && cobert(r[4], r[5]))));
+  if (X && X.pts && X.pts.length) addRows(X.pts.filter(r => !P.idx.has(r[0]) && !(String(r[0]).startsWith('on') && P.idx.has(r[0].slice(2))) && !(r[2] === 'r' && cobert(r[4], r[5]))));
 }
 /* ---------- cims, colls i refugis d'OpenStreetMap fora del Pirineu (Alps, etc.) ---------- */
 function addRows(rows) {
@@ -149,7 +151,7 @@ function xcell(key) {
     const J = await overpassJ(q), rows = [];
     for (const el of J.elements || []) {
       const t = el.tags || {}, la = el.lat ?? el.center?.lat, lo = el.lon ?? el.center?.lon; if (la == null) continue;
-      const id = 'o' + el.type[0] + el.id; if (P.idx.has(id)) continue;
+      const id = 'o' + el.type[0] + el.id; if (P.idx.has(id) || el.type === 'node' && P.idx.has(String(el.id))) continue;
       const ele = parseFloat(String(t.ele || '').replace(',', '.')) || 0, name = VT.nom(t);
       let k, sub = '';
       if (t.tourism === 'alpine_hut') { k = 'r'; sub = 'guardat'; }
@@ -202,7 +204,7 @@ function rivals() {
    encara que el punt marcat quedi lluny (fins a 80 m si el terreny és a menys de 6 m del més alt).
    Els 16 valors següents (o = 16) són la zona dubtosa, fins a 20 m per sota: allà l'app ho pregunta. */
 const dinsForma = (f, x, y, o) => { const k = (Math.round(Math.atan2(y, x) / Math.PI * 8) + 16) % 16 + o, r = (f.charCodeAt(k) - 48) * 2; return x * x + y * y <= r * r; };
-function ptObj(i) { const o = {id: P.ids[i], f: P.forma[P.ids[i]], k: P.k[i], ele: P.ele[i], lat: P.lat[i], lon: P.lon[i], road: P.k[i] === 'c' && P.sub[i] === 'road'}, r = P.rv[i]; if (r >= 0) { o.rlat = P.lat[r]; o.rlon = P.lon[r]; o.rd = P.rd[i]; } return o; }
+function ptObj(i) { const o = {id: P.ids[i], f: P.forma[P.ids[i]], k: P.k[i], ele: P.ele[i], lat: P.lat[i], lon: P.lon[i], road: P.k[i] === 'c' && (P.sub[i] === 'road' || P.sub[i] === 'final')}, r = P.rv[i]; if (r >= 0) { o.rlat = P.lat[r]; o.rlon = P.lon[r]; o.rd = P.rd[i]; } return o; }
 function allPoints() {   // punts de la base + propis
   const out = [];
   if (!P.rv || P.rv.length !== P.ids.length) rivals();
@@ -395,7 +397,7 @@ function suggest({mode, scope, bounds, pos}) {
     const gm = mode === 'esqui' ? 'peu' : mode, inMode = lists.some(l => groupMode.get(l) === gm);
     // «a prop meu» és a prop d'on ets: fins a 60 km (120 amb esquís o bici), i a tocar de casa també hi compten els turons baixos
     let lluny = 0; if (prop) { lluny = Math.hypot((lat - pos[0]) * 110.5, (lon - pos[1]) * kx); if (lluny > (mode === 'peu' ? 60 : 120)) return; }
-    const elig = inMode && (mode !== 'esqui' || k === 'p') || own || prop && mode === 'peu' && k === 'p' && lluny < 20 && ele >= 300 || (mode === 'bici' ? k === 'c' && sub === 'road' && ele >= 500 : mode === 'esqui' ? k === 'p' && ele >= 1500 : k === 'p' && ele >= 700);
+    const elig = inMode && (mode !== 'esqui' || k === 'p') || own || prop && mode === 'peu' && k === 'p' && lluny < 20 && ele >= 300 || (mode === 'bici' ? k === 'c' && (sub === 'road' || sub === 'final') && ele >= 500 : mode === 'esqui' ? k === 'p' && ele >= 1500 : k === 'p' && ele >= 700);
     if (!elig || isDone(id, mode)) return;
     if (scope === 'reptes' && !inMode) return;
     if (scope === 'zona' && (lat < s || lat > n || lon < w || lon > e)) return;
