@@ -2482,7 +2482,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 116;
+const VERSIO = 117;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -5070,7 +5070,7 @@ function terrainHtml(pl) {
   const av = regs.length ? `<ul class="avl">${regs.map(r => { const b = AV.data && AV.data[r.id], v = b ? b.max : -1; return `<li data-avr="${esc(r.id)}"><span class="lv" style="background:${v >= 0 ? AVC[v] : '#55606b'}">${v > 0 ? v : '–'}</span><div><div class="nm">${esc(r.name)}</div><div class="mt">${b ? esc([AVN[Math.max(0, v)], b.probs.map(p => p[0]).join(', ')].filter(Boolean).join(' · ')) : `No valid bulletin for ${avNom(AV.date || avDia(0))}`}</div></div><a class="bpal" href="${bpaUrl(bpaFor(r.id)[0], r.id) || '#'}" target="_blank" rel="noopener">AVY ↗</a></li>`; }).join('')}</ul><p class="hint">Bulletins for ${AV.date ? `${avNom(AV.date)}, ${fmtDate(AV.date)}` : '—'} (${[...new Set(regs.map(r => AV.data?.[r.id]?.src).filter(Boolean))].join(', ') || 'EAWS'}). Tap one to read it in full.</p>` : `<p class="hint">${AV.rings ? 'This route doesn\'t cross any zone with an avalanche bulletin.' : 'Loading the bulletins…'}</p>`;
   const sl = !T ? '<p class="hint">Calculating the slope…</p>' : `<div class="tstats"><div><b>${fmtN(T.cls[1] + T.cls[2] + T.cls[3], 1)}</b><small>km over 30°</small></div><div><b>${fmtN(T.cls[2] + T.cls[3], 1)}</b><small>km over 35°</small></div><div><b>${fmtN(T.max)}°</b><small>maximum slope</small></div></div>
     ${T.falta >= .02 ? `<p><b>Relief data missing for ${fmtN(T.falta, 1)} km</b> of the route: the numbers in this section fall short. Connect or download the route's map.</p>` : ''}${T.av && T.risk[2] >= .02 ? `<p><b>${fmtN(T.risk[2], 1)} km</b> cross avalanche slopes (over 30°) where <b>you have no valid bulletin</b> via ${avNom(AV.date)}.</p>` : ''}${T.av && AV.data && regs.some(r => AV.data[r.id]) ? `<p>According to the bulletin for ${avNom(AV.date)}: <b style="color:#ff5b5b">${fmtN(T.risk[1], 1)} km</b> on terrain above the slope limit and <b style="color:#ffa000">${fmtN(T.risk[0], 1)} km</b> close to the limit. It only counts the ground you walk on: also look at the slope above you, especially at level 3 or more.</p>` : ''}
-    ${T.cruxes.length ? cruxHtml(T.cruxes) : '<p>No section of the route crosses slopes over 35°.</p>'}
+    ${T.cruxes.length ? cruxHtml(T.cruxes) : Math.round(T.max) > 35 ? '<p>Only a very short stretch is over 35°.</p>' : '<p>No section of the route crosses slopes over 35°.</p>'}
     <p class="hint">Slope of the ground the route crosses (${T.fi ? 'elevation model of about 13 m' : '~30 m elevation model, less precise: connect to get the detailed one'}: short steep steps may not show). Turn on the «Slope» layer to see what's above you.</p>`;
   let steep = '', steepS = '';
   if (st.trek && st.trek.id === 'plan:' + pl.id && st.trek.t.hasEle) {
@@ -5098,7 +5098,7 @@ function terrainHtml(pl) {
   if (!bici && diaDe(pl)) F.push(filaOb('dia', diaRell, 'Your day', diaResum(pl), '', diaDetall(pl)));
   const camF = () => { if (df) { const mx = Math.max(...Object.keys(dk).filter(k => +k >= 1 && +k <= 6 && dk[k] >= .05).map(Number)); F.push(filaOb('camins', UI.grau, 'Path difficulty', mx > 0 ? `Up to T${mx}` : 'No difficulty data', '', df)); } };
   if (pl.mode !== 'esqui') camF();   // a peu, el camí mana; esquiant, va al final
-  if (!bici) F.push(filaOb('pendent', UI.pend, 'Slope angle', T ? `${T.cls[2] + T.cls[3] >= .05 ? `${fmtN(T.cls[2] + T.cls[3], 1)} km over 35° · ` : 'Nothing over 35° · '}maximum ${fmtN(T.max)}°` : pl._terrMal ? 'Could not calculate' : 'Calculating…', '', T || !pl._terrMal ? sl : `<p class="hint">Could not calculate the slope${navigator.onLine ? '' : ' offline (download the route\'s map to have it)'}.</p>`));
+  if (!bici) F.push(filaOb('pendent', UI.pend, 'Slope angle', T ? `${T.cls[2] + T.cls[3] >= .05 ? `${fmtN(T.cls[2] + T.cls[3], 1)} km over 35° · ` : Math.round(T.max) > 35 ? 'A short stretch over 35° · ' : 'Nothing over 35° · '}maximum ${fmtN(T.max)}°` : pl._terrMal ? 'Could not calculate' : 'Calculating…', '', T || !pl._terrMal ? sl : `<p class="hint">Could not calculate the slope${navigator.onLine ? '' : ' offline (download the route\'s map to have it)'}.</p>`));
   if (steep) F.push(filaOb('trams', UI.trams, 'Climbs and descents', steepS, '', steep + escala(pl.mode === 'bici') + '<p class="hint">Colours are the same on every route.</p>'));
   if (pl.mode === 'esqui') camF(); if (!nvTemps() && neuF) F.push(neuF);
   return F.join('');

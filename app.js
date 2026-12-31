@@ -2481,7 +2481,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const savePlans = () => DB.set('plans', st.plans.map(p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_'))));
-const VERSIO = 116;
+const VERSIO = 117;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -5069,7 +5069,7 @@ function terrainHtml(pl) {
   const av = regs.length ? `<ul class="avl">${regs.map(r => { const b = AV.data && AV.data[r.id], v = b ? b.max : -1; return `<li data-avr="${esc(r.id)}"><span class="lv" style="background:${v >= 0 ? AVC[v] : '#55606b'}">${v > 0 ? v : '–'}</span><div><div class="nm">${esc(r.name)}</div><div class="mt">${b ? esc([AVN[Math.max(0, v)], b.probs.map(p => p[0]).join(', ')].filter(Boolean).join(' · ')) : `Sense butlletí vàlid per ${avNom(AV.date || avDia(0))}`}</div></div><a class="bpal" href="${bpaUrl(bpaFor(r.id)[0], r.id) || '#'}" target="_blank" rel="noopener">BPA ↗</a></li>`; }).join('')}</ul><p class="hint">Butlletins per ${AV.date ? `${avNom(AV.date)}, ${fmtDate(AV.date)}` : '—'} (${[...new Set(regs.map(r => AV.data?.[r.id]?.src).filter(Boolean))].join(', ') || 'EAWS'}). Toca'n un per veure'l sencer.</p>` : `<p class="hint">${AV.rings ? 'Aquesta ruta no passa per cap zona amb butlletí d\'allaus.' : 'Carregant els butlletins…'}</p>`;
   const sl = !T ? '<p class="hint">Calculant el pendent del terreny…</p>' : `<div class="tstats"><div><b>${fmtN(T.cls[1] + T.cls[2] + T.cls[3], 1)}</b><small>km a més de 30°</small></div><div><b>${fmtN(T.cls[2] + T.cls[3], 1)}</b><small>km a més de 35°</small></div><div><b>${fmtN(T.max)}°</b><small>pendent màxim</small></div></div>
     ${T.falta >= .02 ? `<p><b>Falten dades del relleu de ${fmtN(T.falta, 1)} km</b> de la ruta: els números d'aquest apartat es queden curts. Connecta't o baixa el mapa de la ruta.</p>` : ''}${T.av && T.risk[2] >= .02 ? `<p><b>${fmtN(T.risk[2], 1)} km</b> passen per pendents d'allau (més de 30°) on <b>no tens butlletí vàlid</b> per ${avNom(AV.date)}.</p>` : ''}${T.av && AV.data && regs.some(r => AV.data[r.id]) ? `<p>Segons el butlletí per ${avNom(AV.date)}: <b style="color:#ff5b5b">${fmtN(T.risk[1], 1)} km</b> per terreny per sobre del límit de pendent i <b style="color:#ffa000">${fmtN(T.risk[0], 1)} km</b> a prop del límit. Només compta el terra que trepitges: mira també el vessant que tens a sobre, sobretot amb nivell 3 o més.</p>` : ''}
-    ${T.cruxes.length ? cruxHtml(T.cruxes) : '<p>Cap tram de la ruta passa per pendents de més de 35°.</p>'}
+    ${T.cruxes.length ? cruxHtml(T.cruxes) : Math.round(T.max) > 35 ? '<p>Només algun tram molt curt passa de 35°.</p>' : '<p>Cap tram de la ruta passa per pendents de més de 35°.</p>'}
     <p class="hint">Pendent del terreny per on passa la ruta (${T.fi ? 'model d\'elevació d\'uns 13 m' : 'model d\'elevació de ~30 m, menys precís: connecta\'t per tenir el detallat'}: els passos curts i drets poden no sortir). Activa la capa «Pendent» per veure què tens a sobre.</p>`;
   let steep = '', steepS = '';
   if (st.trek && st.trek.id === 'plan:' + pl.id && st.trek.t.hasEle) {
@@ -5097,7 +5097,7 @@ function terrainHtml(pl) {
   if (!bici && diaDe(pl)) F.push(filaOb('dia', diaRell, 'El teu dia', diaResum(pl), '', diaDetall(pl)));
   const camF = () => { if (df) { const mx = Math.max(...Object.keys(dk).filter(k => +k >= 1 && +k <= 6 && dk[k] >= .05).map(Number)); F.push(filaOb('camins', UI.grau, 'Dificultat dels camins', mx > 0 ? `Fins a T${mx}` : 'Sense dades de dificultat', '', df)); } };
   if (pl.mode !== 'esqui') camF();   // a peu, el camí mana; esquiant, va al final
-  if (!bici) F.push(filaOb('pendent', UI.pend, 'Pendent del terreny', T ? `${T.cls[2] + T.cls[3] >= .05 ? `${fmtN(T.cls[2] + T.cls[3], 1)} km a més de 35° · ` : 'Res a més de 35° · '}màxim ${fmtN(T.max)}°` : pl._terrMal ? 'No s\'ha pogut calcular' : 'Calculant…', '', T || !pl._terrMal ? sl : `<p class="hint">No s'ha pogut calcular el pendent${navigator.onLine ? '' : ' sense connexió (baixa el mapa de la ruta per tenir-lo)'}.</p>`));
+  if (!bici) F.push(filaOb('pendent', UI.pend, 'Pendent del terreny', T ? `${T.cls[2] + T.cls[3] >= .05 ? `${fmtN(T.cls[2] + T.cls[3], 1)} km a més de 35° · ` : Math.round(T.max) > 35 ? 'Un tram curt a més de 35° · ' : 'Res a més de 35° · '}màxim ${fmtN(T.max)}°` : pl._terrMal ? 'No s\'ha pogut calcular' : 'Calculant…', '', T || !pl._terrMal ? sl : `<p class="hint">No s'ha pogut calcular el pendent${navigator.onLine ? '' : ' sense connexió (baixa el mapa de la ruta per tenir-lo)'}.</p>`));
   if (steep) F.push(filaOb('trams', UI.trams, 'Pujades i baixades', steepS, '', steep + escala(pl.mode === 'bici') + '<p class="hint">Els colors són iguals a totes les rutes.</p>'));
   if (pl.mode === 'esqui') camF(); if (!nvTemps() && neuF) F.push(neuF);
   return F.join('');
