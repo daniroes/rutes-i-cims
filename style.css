@@ -1224,3 +1224,4 @@ i.o.r,.obm.r{background:#d3372c!important;color:#fff!important}i.o.t,.obm.t{back
 .vab{margin:0 0 14px}#vaG{margin-top:14px}#vaG+.sec,#vaE.sec{margin-top:16px}#vaE~.btn.block{margin:14px 0 10px}#vaR .grp{margin-top:12px}.idc{background:var(--sup);border-radius:14px;margin:2px 0 0}
 .vab{width:100%}[data-vasat] svg{width:21px;height:21px;margin-right:8px;vertical-align:-5px}
 @media (max-width:350px){#prof.rm #pObre{padding:0 11px}#prof.rm .ph{gap:3px}#prof.rm .pt b{font-size:17.5px}#prof.rm .pt span{font-size:13px;letter-spacing:-.2px}}
+.vag{display:flex;gap:6px;margin:10px 0 0;overflow-x:auto;scrollbar-width:none}.panel .vag .chip{flex:1 0 auto;border:0;margin:0;min-height:38px;padding:0 12px;border-radius:19px;background:var(--sup);color:var(--ink);font-size:14.5px;font-weight:600}.panel .vag .chip.on{background:var(--yel);color:var(--yel-ink)}.vas{margin:-4px 0 12px;font-size:15px;line-height:1.4;color:var(--mute)}#vaR+.grp{margin-top:12px}
