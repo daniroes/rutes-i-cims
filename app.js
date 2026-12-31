@@ -2699,7 +2699,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const senseTmp = p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_')), savePlans = () => DB.set('plans', st.plans.map(senseTmp));
-const VERSIO = 125;
+const VERSIO = 126;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -5601,7 +5601,7 @@ async function cdBaixa(ma) {
 }
 setTimeout(() => diaSol(), 25000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(diaSol, 8000); }); addEventListener('online', () => setTimeout(diaSol, 15000));
 // una sola fila per a tot: mapa, neu i satèl·lit
-const solHtmlA = () => `<div class="sec" id="cdS"><div class="fila tema cds"><span class="fi">${UI.sinc}</span><span class="ft"><b>Al dia, sols</b><small>Amb wifi, quan obres l'app</small></span><span class="seg"><button type="button" data-cds="1" class="${cdSol() ? 'on' : ''}">Sí</button><button type="button" data-cds="0" class="${cdSol() ? '' : 'on'}">No</button></span></div><p class="hint">Mapa i camins, cada mes. Neu, cada dia. Satèl·lit, cada quinze dies.</p></div>`;
+const solHtmlA = () => `<div class="sec" id="cdS"><div class="fila tema cds"><span class="fi">${UI.sinc}</span><span class="ft"><b>Al dia, sols</b><small>Amb wifi, quan obres l'app</small></span><span class="seg"><button type="button" data-cds="1" class="${cdSol() ? 'on' : ''}">Sí</button><button type="button" data-cds="0" class="${cdSol() ? '' : 'on'}">No</button></span></div><p class="hint">Mapa i camins, cada mes. Relleu, quan millora. Neu, cada dia. Satèl·lit, cada quinze dies.</p></div>`;
 function cdHtml() {
   const q = cdQuan(), n = Object.keys(satFix()).length; return `<div class="sec" id="cdB"><h3>Neu</h3><p>«Neu ara» i el gruix de tota la serralada${n ? `, i el satèl·lit de ${n === 1 ? `la ruta on l'has baixat` : `les ${n} rutes on l'has baixat`}` : ''}. Es veuen sense cobertura.</p>
     ${q ? `<p><b class="ja">✓ Baixada</b> ${avNomT(q.t)}${q.n ? '' : ' · només el gruix'}</p>` : ''}<button class="btn block" type="button" data-cdb${CD.on ? ' disabled' : ''}>${CD.on ? 'Baixant…' : q ? 'Actualitza-la ara' : 'Baixa-la ara'}</button></div>`;
@@ -5609,16 +5609,20 @@ function cdHtml() {
 const avNomT = t => { const d = ymd(new Date(t)); return `${d === avDia(-1) ? 'ahir' : avNom(d)} a les ${fmtHm(new Date(t))}`; };
 document.addEventListener('click', e => { const b = e.target.closest('[data-cds]'); if (b) { tic(); ls.set('capSol', b.dataset.cds === '1'); $('#cdS').outerHTML = solHtmlA(); if (cdSol()) diaSol(); return; } if (e.target.closest('[data-cdb]')) { tic(); cdBaixa(true); } });
 /* ---------- els mapes baixats, al dia ----------
-   Cada mes es refan a GitHub amb les dades noves d'OpenStreetMap. Al mòbil només s'hi canvia el mapa i els camins: el relleu és el mateix. */
+   Cada mes es refan a GitHub amb les dades noves d'OpenStreetMap. Al mòbil només s'hi canvia el mapa i els camins.
+   El relleu, quan Mapterhorn en publica un de millor: només els trossos que han canviat. */
 const MO = {u: 'https://daniroes.github.io/rutes-i-cims-mapes/', p: null}, MODES0 = Date.UTC(2026, 11, 23) / 1000, moC = () => ls.get('moC', null);
 async function moMira(ara) {
   if (!navigator.onLine || !ara && Date.now() - ls.get('moAt', 0) < 20 * 36e5) return moC(); if (MO.p) return MO.p;
-  MO.p = (async () => { try { const r = await fetch(MO.u + 'mapes.json?' + Math.floor(Date.now() / 6e5), {cache: 'no-store'}); if (r.status === 404) ls.set('moC', null); else if (r.ok) { const j = await r.json(); if (j.L && j.tall === 6 << 20) ls.set('moC', {v: j.v, L: j.L}); } ls.set('moAt', Date.now()); } catch (e) {} MO.p = null; return moC(); })(); return MO.p;
+  MO.p = (async () => { try { const r = await fetch(MO.u + 'mapes.json?' + Math.floor(Date.now() / 6e5), {cache: 'no-store'}); if (r.status === 404) ls.set('moC', null); else if (r.ok) { const j = await r.json(); if (j.L && j.tall === 6 << 20) ls.set('moC', {v: j.v, L: j.L, r: j.r}); } ls.set('moAt', Date.now()); } catch (e) {} MO.p = null; return moC(); })(); return MO.p;
 }
 // n'hi ha un de més nou que el que tens?
 const moNou = p => { const c = moC(), x = p && c && c.L[p.id]; return x && x.v > (p.v || MODES0) + 3 * 86400 ? x : null; }, moZ = (p, x) => ({id: p.id + '.o', nom: p.nom, bytes: x.bytes, v: x.v, web: [MO.u + p.id + '/'], tall: 1e6, sol: true});
 const moDia = d => /^\d{4}-\d\d-\d\d/.test(d) ? fmtDate(d.slice(0, 10)).replace(/ del? /g, ' ') : esc(d);
-async function moBaixa(p, callat) { const x = moNou(p); if (x && !PKB.on) await pkBaixa({...moZ(p, x), callat}); }
+// i el relleu? El d'Internet ha de ser fet per al mateix relleu que portes a dins
+const moRel = p => { const c = moC(), x = p && c && c.r && c.r.b === (p.hb || 1) && c.r.L[p.id]; return x && x.v > (p.h ? p.h.v : 0) ? x : null; }, moZr = (p, x) => ({id: p.id + '.h', nom: p.nom, bytes: x.bytes, v: x.v, web: [MO.u + p.id + '-h/'], tall: 1e6, sol: true, rel: true});
+const moPen = p => [[moNou(p), moZ], [moRel(p), moZr]].filter(q => q[0]).map(([x, f]) => f(p, x)), moVer = z => { const c = moC(), i = z.id.slice(0, -2); return ((z.rel ? c && c.r && c.r.L : c && c.L) || {})[i]?.v; };
+async function moBaixa(p, callat) { for (const z of moPen(p)) { if (PKB.on) return; await pkBaixa({...z, callat}); if (moPen(PK.L.find(q => q.id === p.id)).some(q => q.id === z.id)) return; } }
 /* ---------- el satèl·lit recent d'una serralada sencera ----------
    Els mateixos trossos de sempre, tots. En actualitzar, només es baixen els quadres que han canviat. */
 const SZ = {on: null, n: 0, m: 0, b: 0, stop: false}, SZN = {'pirineu-catalunya': 'Pirineu i Catalunya', alps: 'Alps'}, satZ = () => ls.get('satZ', {});
@@ -5648,7 +5652,7 @@ const DS = {on: false}; async function diaSol() {
   const pot = () => cdSol() && !document.hidden && !st.follow && wifi(); if (DS.on || !pot()) return; DS.on = true;
   try {
     const q = cdQuan(); if (nvTemps() && !CD.on && (!q || Date.now() - q.t > 10 * 36e5)) await cdBaixa();
-    await PK.carrega; await moMira(); for (const p of [...PK.L]) if (pot() && moNou(p)) await moBaixa(p, true);
+    await PK.carrega; await moMira(); for (const p of [...PK.L]) if (pot() && moPen(p).length) await moBaixa(p, true);
     for (const [z, x] of Object.entries(satZ())) if (pot() && x.fet && Date.now() - x.t > 14 * 864e5) await szBaixa(z, true);
   } catch (e) {} DS.on = false;
 }
@@ -6970,11 +6974,11 @@ async function pkBaixa(z) {
       while (o < z.bytes && Q.length < PKB.N) { const p = tros(o); p.catch(() => {}); Q.push([o, p]); o += S; }
       const [a, p] = Q.shift(), d = await p; B.fet = await ask2('pkescriu', {off: a, b: d}); pkPinta(z);
     }
-    if (z.sol) { ls.set('moAt', 0); const c = await moMira(true); if (c && c.L[z.id.slice(0, -2)]?.v !== z.v) throw new Error(`n'ha sortit un de més nou`); }   // si mentrestant n'han publicat un altre, les peces no casarien
-    fi = await ask2('pkacaba'); if (z.sol) await ask2('pkaprima', {pid: z.id.slice(0, -2)}).catch(() => {});
+    if (z.sol) { ls.set('moAt', 0); const c = await moMira(true); if (c && moVer(z) !== z.v) throw new Error(`n'ha sortit un de més nou`); }   // si mentrestant n'han publicat un altre, les peces no casarien
+    fi = await ask2('pkacaba'); if (z.sol && !z.rel) await ask2('pkaprima', {pid: z.id.slice(0, -2)}).catch(() => {});
   } catch (e) { if (!B.stop && !z.callat) toast('S\'ha aturat: ' + e.message + '. El que ja has baixat es conserva.', 7000); B.stop = true; await ask2('pkatura').catch(() => {}); }
   PKB.on = null; if (!st.follow) try { KA() && KA().allowSleep(); } catch (e) {}
-  await pkRefa(); invalidate('ajustos'); await pkVista(); if (fi && z.sol) toast(`Mapa «${fi.nom}» al dia`, 4000); else if (fi) toast(`«${fi.nom}» ja és al mòbil. Es veu també sense cobertura.`, 6000);
+  await pkRefa(); invalidate('ajustos'); await pkVista(); if (fi && z.sol) toast(z.rel ? `Relleu «${fi.nom}» al dia` : `Mapa «${fi.nom}» al dia`, 4000); else if (fi) toast(`«${fi.nom}» ja és al mòbil. Es veu també sense cobertura.`, 6000);
 }
 // una fila per zona, amb el que ja tens marcat. Curt = al panell de capes
 function pkFiles(curt) {
@@ -6985,10 +6989,10 @@ function pkFiles(curt) {
     const p = PK.L.find(q => q.id === z.id), on = PKB.on?.id === z.id, mig = !on && pkFet(z) > 0;
     const b = t => !base ? `<button class="btn ghost" type="button" data-pkadd>Afegeix</button>` : pkNatiu() || z.web ? `<button class="btn primary" type="button" data-pkbaixa="${esc(z.id)}">${st.pkSure === z.id ? 'Amb dades mòbils?' : t}</button>` : `<a class="btn primary" href="${esc(base + encodeURIComponent(z.fitxer))}" target="_blank" rel="noopener">${t}</a>`;
     if (on || (mig && base)) return `<li><div><div class="nm">${esc(z.nom)}</div><div data-pkb="${esc(z.id)}">${pkBarra(z)}</div></div><div class="rt mpb">${on ? `<button class="btn ghost" type="button" data-pkstop>Atura</button>` : b('Continua')}</div></li>`;
-    const mn = p && moNou(p), mo = mn && moZ(p, mn), mb = mo && PKB.on?.id === mo.id, mm = mo && !mb && pkFet(mo) > 0;
-    if (p) return `<li><div>${tinc(p)}${mb || mm ? `<div data-pkb="${esc(mo.id)}">${pkBarra(mo)}</div>` : ''}</div>${te(p, mb ? '<button class="btn ghost" type="button" data-pkstop>Atura</button>' : mo ? `<button class="btn primary" type="button" data-mob="${esc(p.id)}">${mm ? 'Continua' : `Actualitza (${fmtMB(mo.bytes)})`}</button>` : base && p.orig !== z.bytes ? b('Actualitza') : '')}</li>`;
+    const mp = p ? moPen(p) : [], mo = mp.find(q => q.id === PKB.on?.id) || mp[0], mb = mo && PKB.on?.id === mo.id, mm = mo && !mb && pkFet(mo) > 0;
+    if (p) return `<li><div>${tinc(p)}${mb || mm ? `<div data-pkb="${esc(mo.id)}">${pkBarra(mo)}</div>` : ''}</div>${te(p, mb ? '<button class="btn ghost" type="button" data-pkstop>Atura</button>' : mo ? `<button class="btn primary" type="button" data-mob="${esc(p.id)}">${mm ? 'Continua' : `Actualitza (${fmtMB(mp.reduce((a, q) => a + q.bytes, 0))})`}</button>` : base && p.orig !== z.bytes ? b('Actualitza') : '')}</li>`;
     return `<li><div><div class="nm">${esc(z.nom)}</div><div class="mt">${curt ? '' : esc(z.que) + ' · '}${fmtMB(z.bytes)}</div></div><div class="rt mpb">${b('Baixa')}</div></li>`;
-  }).concat(altres.map(p => { const mn = moNou(p), mo = mn && moZ(p, mn), mb = mo && PKB.on?.id === mo.id, mm = mo && !mb && pkFet(mo) > 0; return `<li><div>${tinc(p)}${mb || mm ? `<div data-pkb="${esc(mo.id)}">${pkBarra(mo)}</div>` : ''}</div>${te(p, mb ? '<button class="btn ghost" type="button" data-pkstop>Atura</button>' : mo ? `<button class="btn primary" type="button" data-mob="${esc(p.id)}">${mm ? 'Continua' : `Actualitza (${fmtMB(mo.bytes)})`}</button>` : '')}</li>`; })).join('');
+  }).concat(altres.map(p => { const mp = moPen(p), mo = mp.find(q => q.id === PKB.on?.id) || mp[0], mb = mo && PKB.on?.id === mo.id, mm = mo && !mb && pkFet(mo) > 0; return `<li><div>${tinc(p)}${mb || mm ? `<div data-pkb="${esc(mo.id)}">${pkBarra(mo)}</div>` : ''}</div>${te(p, mb ? '<button class="btn ghost" type="button" data-pkstop>Atura</button>' : mo ? `<button class="btn primary" type="button" data-mob="${esc(p.id)}">${mm ? 'Continua' : `Actualitza (${fmtMB(mp.reduce((a, q) => a + q.bytes, 0))})`}</button>` : '')}</li>`; })).join('');
   const falta = cat.some(z => !PK.L.some(p => p.id === z.id)), nota = !falta ? '' : !base ? 'La baixada directa encara no està activada: de moment, tria el fitxer de la zona.' : pkNatiu() || cat.some(z => z.web) ? 'Millor amb wifi. No tanquis l\'app mentre baixa; si es talla, continua per on anava.' : 'Es baixa amb el navegador. Quan acabi, afegeix el fitxer des d\'Ajustos › Mapes sense connexió.';
   return `<ul class="list mpl">${f}</ul><p class="hint">Font: camins, dificultat, cims i refugis d'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>; relleu i corbes de nivell de <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a>.</p>${nota ? `<p class="hint">${nota}</p>` : ''}`;
 }
@@ -7005,7 +7009,7 @@ const zones = () => PK.L.length, regsOff = () => Object.entries(OFF.idx);
 const mbZones = () => PK.L.reduce((a, p) => a + p.bytes, 0), mbRutes = () => regsOff().reduce((a, [, r]) => a + (r.bytes || 0), 0);
 function mapesHtml() {
   const regs = regsOff(), name = id => OFF.idx[id]?.name || planById(id.split('@')[0])?.name || 'Ruta esborrada';
-  moMira().then(c => { if (c && mapesHtml.v !== c.v) { mapesHtml.v = c.v; if (st.aj === 'mapes' && PK.L.some(moNou)) renderAjustos(); } }); FP.estat();
+  moMira().then(c => { if (c && mapesHtml.v !== c.v) { mapesHtml.v = c.v; if (st.aj === 'mapes' && PK.L.some(p => moPen(p).length)) renderAjustos(); } }); FP.estat();
   return `${solHtmlA()}<div class="sec" id="mapesB"><h3>Zones senceres</h3>
     <p>Tot un massís sense cobertura: camins, relleu, cims i refugis. Als mapes «OpenStreetMap» i «Suau».</p>
     ${pkFiles()}

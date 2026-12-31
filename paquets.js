@@ -17,22 +17,23 @@ PK.cap = async f => {
   const j = JSON.parse(await f.slice(10, 10 + n).text()), tot = 10 + n + j.parts.reduce((s, p) => s + p.len, 0);
   return f.size >= tot ? {...j, base: 10 + n, bytes: tot} : null;
 };
-/* Un paquet pot tenir el mapa en un fitxer a part (sol: 'o'), més nou que el de dins: cada mes només se'n canvia aquest. */
+/* Un paquet pot tenir el mapa en un fitxer a part (sol: 'o'), més nou que el de dins: cada mes només se'n canvia aquest.
+   I un altre amb el relleu nou (sol: 'h'): només hi ha els trossos que han canviat des del relleu de dins (hb: quin és), i passen al davant. */
 PK.quin = c => c.sol ? c.id + '.' + c.sol : c.id; PK.pre = id => id.replace(/[^\w-]/g, '') + '-';
 // el que hi havia l'última vegada, sense obrir cap fitxer: així el mapa surt de seguida. Els fitxers s'obren quan se'n demana un tros, i tot es repassa després
-PK.clau = () => PK.L.map(p => p.fitxer + p.bytes + p.data + (p.o ? p.o.fitxer : '')).join('|');
+PK.clau = () => PK.L.map(p => p.fitxer + p.bytes + p.data + (p.o ? p.o.fitxer : '') + (p.h ? p.h.fitxer : '')).join('|');
 // els trossos d'un paquet: cada part, del seu fitxer
-PK.munta = (c, f, fo) => {
-  const p = {id: c.id, nom: c.nom, data: c.o ? c.o.data : c.data, v: c.o ? c.o.v : c.v || 0, bb: c.bb, pol: c.pol, bytes: c.bytes + (c.o ? c.o.bytes : 0), orig: c.orig || c.bytes, fitxer: c.fitxer, o: c.o, T: {}}; let o = c.base;
-  for (const q of c.parts) { p.T[q.k] = new pmtiles.PMTiles(new PkTros(f, o, q.len, c.fitxer + q.k)); o += q.len; } if (c.o) p.T.o = new pmtiles.PMTiles(new PkTros(fo, c.o.base, c.o.len, c.o.fitxer + 'o')); return p;
+PK.munta = (c, f, fo, fh) => {
+  const p = {id: c.id, nom: c.nom, data: c.o ? c.o.data : c.data, v: c.o ? c.o.v : c.v || 0, bb: c.bb, pol: c.pol, bytes: c.bytes + (c.o ? c.o.bytes : 0) + (c.h ? c.h.bytes : 0), hb: c.hb || 1, h: c.h, orig: c.orig || c.bytes, fitxer: c.fitxer, o: c.o, T: {}}; let o = c.base;
+  for (const q of c.parts) { p.T[q.k] = new pmtiles.PMTiles(new PkTros(f, o, q.len, c.fitxer + q.k)); o += q.len; } if (c.o) p.T.o = new pmtiles.PMTiles(new PkTros(fo, c.o.base, c.o.len, c.o.fitxer + 'o')); if (c.h) p.T.H = new pmtiles.PMTiles(new PkTros(fh, c.h.base, c.h.len, c.h.fitxer + 'h')); return p;
 };
 PK.mandra = nom => { let F = null; return () => F || (F = PK.dir().then(d => d.getFileHandle(nom)).then(h => h.getFile()).catch(e => { F = null; throw e; })); };
 PK.rapid = () => {
   let R = null; try { R = JSON.parse(self.localStorage.getItem('ric-pk')); } catch (e) {} if (!R || !R.length) return false;
-  PK.L = R.map(c => PK.munta(c, PK.mandra(c.fitxer), c.o && PK.mandra(c.o.fitxer))); return true;
+  PK.L = R.map(c => PK.munta(c, PK.mandra(c.fitxer), c.o && PK.mandra(c.o.fitxer), c.h && PK.mandra(c.h.fitxer))); return true;
 };
 PK.obre = async (neteja) => {
-  const mig = {}, B = new Map(), O = new Map(), R = [], fora = []; let L = [], be = true;
+  const mig = {}, B = new Map(), O = new Map(), H = new Map(), R = [], fora = []; let L = [], be = true;
   try {
     const d = await PK.dir();
     for await (const [nom, h] of d.entries()) {
@@ -40,12 +41,13 @@ PK.obre = async (neteja) => {
       let c = null; const f = await h.getFile(); try { c = await PK.cap(f); } catch (e) {}
       if (!c && nom.endsWith('.part')) { mig[nom] = f.size; continue; }   // una baixada a mitges: es pot continuar
       if (!c) { fora.push(nom); continue; }   // una còpia que es va quedar a mitges
-      const q = {id: c.id, nom: c.nom, data: c.data, v: c.v || 0, bb: c.bb, pol: c.pol, bytes: c.bytes, orig: c.orig, fitxer: nom, base: c.base, parts: c.parts.map(q => ({k: q.k, len: q.len})), f}, M = c.sol ? O : B, a = M.get(c.id);
+      const q = {id: c.id, nom: c.nom, data: c.data, v: c.v || 0, bb: c.bb, pol: c.pol, hb: c.hb || 1, bytes: c.bytes, orig: c.orig, fitxer: nom, base: c.base, parts: c.parts.map(q => ({k: q.k, len: q.len})), f}, M = c.sol === 'h' ? H : c.sol ? O : B, a = M.get(c.id);
       // si n'hi ha dos d'iguals (es va tallar just al final), es queda el més nou o el que ja és aprimat
       if (!a || (c.sol ? q.v > a.v : !!q.orig && !a.orig)) { if (a) fora.push(a.fitxer); M.set(c.id, q); } else fora.push(nom);
     }
     for (const [id, o] of O) { const c = B.get(id); if (!c || o.v <= c.v) fora.push(o.fitxer); else c.o = {fitxer: o.fitxer, base: o.base, len: o.parts[0].len, bytes: o.bytes, v: o.v, data: o.data, f: o.f}; }
-    for (const [id, c] of B) { L.push(PK.munta(c, c.f, c.o && c.o.f)); R.push({...c, f: undefined, o: c.o && {...c.o, f: undefined}}); }
+    for (const [id, h] of H) { const c = B.get(id); if (!c || h.hb !== c.hb) fora.push(h.fitxer); else c.h = {fitxer: h.fitxer, base: h.base, len: h.parts[0].len, bytes: h.bytes, v: h.v, f: h.f}; }
+    for (const [id, c] of B) { L.push(PK.munta(c, c.f, c.o && c.o.f, c.h && c.h.f)); R.push({...c, f: undefined, o: c.o && {...c.o, f: undefined}, h: c.h && {...c.h, f: undefined}}); }
     if (neteja) for (const n of fora) await d.removeEntry(n).catch(() => {});
   } catch (e) { be = false; }
   const mida = (a, b) => a.bytes - b.bytes, abans = PK.clau(), vell = PK.L; PKM.clear(); PK.L = L.sort(mida); PK.mig = mig; if (PK.clau() === abans) PK.L = vell;
@@ -69,6 +71,7 @@ PK.tros_ = async (k, z, x, y) => {
   const N = 2 ** z, lo = X => X / N * 360 - 180, la = Y => Math.atan(Math.sinh(Math.PI * (1 - 2 * Y / N))) * 180 / Math.PI;
   const C = [[la(y), lo(x)], [la(y), lo(x + 1)], [la(y + 1), lo(x)], [la(y + 1), lo(x + 1)]], n = p => C.filter(c => PK.dins(p, ...c)).length;
   for (const p of PK.L.map(p => [n(p), p]).sort((a, b) => b[0] - a[0]).map(q => q[1])) {
+    if (k === 'h' && p.T.H) { const r = await p.T.H.getZxy(z, x, y).catch(() => { PK.mal = true; return null; }); if (r) return r.data; }
     if (!p.T[k]) continue; const r = await p.T[k].getZxy(z, x, y).catch(() => { PK.mal = true; return null; }); if (r) return r.data;
   }
   return null;
@@ -109,7 +112,7 @@ PK.acaba = async () => {
   for await (const [n, g] of d.entries()) if (n !== nom) { const x = await PK.cap(await g.getFile()).catch(() => null); if (x && PK.quin(x) === id) await d.removeEntry(n).catch(() => {}); }
   return {id, nom: c.nom, bytes};
 };
-PK.esborra = async id => { const p = PK.L.find(q => q.id === id), d = await PK.dir(); if (p) { if (p.o) await d.removeEntry(p.o.fitxer).catch(() => {}); await d.removeEntry(p.fitxer); } };
+PK.esborra = async id => { const p = PK.L.find(q => q.id === id), d = await PK.dir(); if (p) { for (const q of [p.o, p.h]) if (q) await d.removeEntry(q.fitxer).catch(() => {}); await d.removeEntry(p.fitxer); } };
 /* amb el mapa nou a part, el de dins del paquet ja no fa cap servei: es torna a escriure només amb el relleu. Si no hi ha prou espai, es queda com està */
 PK.aprima = async id => {
   await PK.obre(); const d = await PK.dir(), p = PK.L.find(q => q.id === id); if (!p || !p.o) return false; const f = await (await d.getFileHandle(p.fitxer)).getFile(), c = await PK.cap(f); if (!c || !c.parts.some(q => q.k === 'o')) return false;
