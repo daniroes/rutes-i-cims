@@ -344,7 +344,7 @@ async function importFiles(files, id, metes = {}, unir = false) {
       if (/\.json$/i.test(f.name)) {
         const j = JSON.parse(await f.text()); if (j.app !== 'rutes-i-cims') throw new Error('not a backup from this app');
         for (const d of j.tracks || []) if (d && d.id && d.poly) { if (T.has(d.id)) dup++; else { buf.push(d); ok++; } if (buf.length >= 200) await flush(); }
-        self.postMessage({id, ev: 'backup', marks: j.marks || {}, custom: j.custom || [], goals: j.goals || {}, plans: j.plans || [], deleted: j.deleted || [], ulists: j.ulists || [], listAdds: j.listAdds || {}, actsDone: j.actsDone || {}, ordre: j.ordre || null, cxCor: j.cxCor, gelNotes: j.gelNotes, gelEnl: j.gelEnl, obs: j.obs, obsF: j.obsF, trekgeo: j.trekgeo || {}});
+        self.postMessage({id, ev: 'backup', marks: j.marks || {}, custom: j.custom || [], goals: j.goals || {}, plans: j.plans || [], deleted: j.deleted || [], ulists: j.ulists || [], listAdds: j.listAdds || {}, actsDone: j.actsDone || {}, ordre: j.ordre || null, cxCor: j.cxCor, gelNotes: j.gelNotes, gelEnl: j.gelEnl, obs: j.obs, obsF: j.obsF, pvr: j.pvr, trekgeo: j.trekgeo || {}});
       } else if (/^g\d+\.zip$/.test(f.name)) {   // una sortida de Garmin: el FIT ve dins d'un zip
         const n = f.name.slice(0, -4), Z = fflate.unzipSync(new Uint8Array(await f.arrayBuffer())), k = Object.keys(Z).find(q => /\.fit$/i.test(q)); take(k ? RIC.fileToDoc(Z[k], n + '.fit', metes[n]) : null);
       } else if (/\.zip$/i.test(f.name)) {

@@ -282,6 +282,7 @@ async function restoreLists(d) {
   if (d.ordre && !Object.keys(st.ordre).length) { st.ordre = d.ordre; saveOrdre(); st.ulists = ordena('meves', st.ulists, l => 'ul:' + l.id); }
   st.actDone = Object.assign({}, d.actsDone || {}, st.actDone); if (Array.isArray(d.cxCor) && !ls.get('cxCor', []).length) ls.set('cxCor', d.cxCor);
   if (d.gelNotes && typeof d.gelNotes === 'object') { const N = ls.get('gelNotes', {}), V = new Set(['good', 'average', 'poor', 'no']); for (const [k, l] of Object.entries(d.gelNotes)) if (/^\d+$/.test(k) && Array.isArray(l)) { const te = N[k] = N[k] || []; for (const n of l) if (n && V.has(n.r) && /^\d{4}-\d\d-\d\d$/.test(n.d) && !te.some(x => x.d === n.d && x.r === n.r && x.t === n.t)) te.push({d: n.d, r: n.r, t: String(n.t || '').slice(0, 160)}); } ls.set('gelNotes', N); }
+  if (d.pvr && typeof d.pvr === 'object') { const L = PV(); for (const [k, x] of Object.entries(d.pvr)) if (!L[k] && x && ['gr', 'h', 't', 'a', 'b', 'km', 'up', 'rt', 'rm', 'rkm', 'rup', 'f'].every(q => typeof x[q] === 'number') && RKS.includes(x.k)) L[k] = x; ls.set('pvr', L); }
   if (Array.isArray(d.obs)) await obTorna(d.obs, d.obsF);
   if (Array.isArray(d.gelEnl)) { const L = ls.get('gelEnl', []); for (const x of d.gelEnl) if (x && okUrl(x.u) && !L.some(y => y.u === x.u)) L.push({n: String(x.n || '').slice(0, 40), u: x.u}); ls.set('gelEnl', L); }
   for (const [id, g] of Object.entries(d.trekgeo || {})) if (!st.ugeo[id]) { await DB.set('trekgeo:' + id, g); st.ugeo[id] = {km: g.km, up: g.up}; }
@@ -491,6 +492,7 @@ const dlSelect = () => `<select class="dlsrc" aria-label="Map to download">${Obj
 // sense connexió: el mapa de fons ha de ser un dels que s'han desat
 // el mapa baixat que té el lloc que mires; si cap no el té, res (abans agafava el primer de la llista, encara que fos d'una altra serralada)
 function offBase() {
+  if (st.base === 'sat') { const c = map.getCenter(); if (FP.te(c.lat, c.lng)) return 'sat'; }
   const have = [...new Set(Object.values(OFF.idx).filter(r => r.keys.length).map(regSrc))], N = 2 ** 13, c = map.getCenter(), q = Math.sin(c.lat * Math.PI / 180);
   const k = '|13/' + Math.floor((c.lng + 180) / 360 * N) + '/' + Math.floor((.5 - Math.log((1 + q) / (1 - q)) / (4 * Math.PI)) * N), te = have.filter(b => OFF.set.has(b + k));
   const pk = PK.te(c.lat, c.lng); if (pk && (st.base === 'camins' || st.base === 'suau')) return st.base;
@@ -1345,7 +1347,7 @@ function pintaAct() {
   const L = st.ulists.filter(l => ulHas(l, 'tr', m.id));
   const menu = st.actMenu === 'llista' ? `<div class="chips ulchips">${st.ulists.filter(l => !l.carp).map(l => `<button type="button" class="chip${ulHas(l, 'tr', m.id) ? ' on' : ''}" data-trul="${esc(l.id)}">${esc(l.nom)}</button>`).join('') || '<span class="hint">You have no lists yet: create one in Challenges.</span>'}</div>` : st.actMenu === 'esport' ? `<div class="chips ulchips">${['peu', 'corre', 'esqui', 'pistes', 'bici', 'nedar'].map(k => `<button type="button" class="chip${k === mA ? ' on' : ''}" data-trmode="${k}">${{peu: 'Walking', corre: 'Running', esqui: 'Ski touring', bici: 'Bike', pistes: 'Alpine skiing', nedar: 'Swimming'}[k]}</button>`).join('')}</div>` : '';
   el.innerHTML = `${P.length ? `<div class="pcap">${[pl(n('p'), 'summit', 'summits'), pl(n('c'), 'pass', 'passes'), pl(n('r'), 'hut', 'huts')].filter(Boolean).join(' · ')}</div><div class="pcs">${P.map(x => `<button type="button" data-pk="${esc(x.p.id)}"><span class="ico pk${done(x.p).any ? ' done' : ''}">${svgFor(x.p)}</span><span><b>${esc(x.p.name)}</b><small>${x.p.ele ? fmtN(x.p.ele) + ' m · ' : ''}km ${fmtN(x.km, 1)}</small></span></button>`).join('')}</div>` : '<p class="hint">You haven\'t passed any summit, pass or hut in the app.</p>'}
-    <button type="button" class="btn primary block compb" data-act2="comp">${UI.comparteix}Share it as an image</button>
+    <button type="button" class="btn primary block compb" data-act2="comp">${UI.comparteix}Share it as an image</button>${PV()[m.id] ? '<button type="button" class="btn block compb" data-act2="pv">Planned and actual</button>' : ''}
     ${m.unides ? `<div class="unid"><span>${UI.fet}Two recordings merged</span><button type="button" data-act2="separa">Split</button></div>` : ''}<div class="acc">${m.strava ? `<a href="https://www.strava.com/activities/${encodeURIComponent(m.strava)}" target="_blank" rel="noopener">${UI.strava}<span>Open in Strava</span></a>` : ''}<button type="button" data-act2="llista" class="${L.length ? 'on' : ''}">${UI.llistaMes}<span>${L.length ? esc(L.length === 1 ? L[0].nom : L.length + ' llistes') : 'List'}</span></button><button type="button" data-act2="gpx">${UI.gpx}<span>Send GPX</span></button><button type="button" data-act2="esport">${ICON[m.mode] || ICON.peu}<span>Change sport</span></button>${m.src === 'strava' ? '' : `<button type="button" data-act2="del" class="${st.confirmDel === m.id ? 'perillb' : ''}">${UI.paper}<span>${st.confirmDel === m.id ? 'Sure?' : 'Delete'}</span></button>`}</div>${menu}`;
 }
 $('#pAct').onclick = async e => {
@@ -1354,7 +1356,7 @@ $('#pAct').onclick = async e => {
   const u = q('[data-trul]'); if (u) { const l = st.ulists.find(x => x.id === u.dataset.trul); if (l) { if (ulHas(l, 'tr', id)) delFromList(l.id, 'tr', id); else addToList(l.id, 'tr', id, true); invalidate('reptes'); } return pintaAct(); }
   const g = q('[data-trmode]'); if (g) { st.actMenu = null; if (g.dataset.trmode === (menaAct(m) === 'trail' ? 'corre' : menaAct(m))) return pintaAct(); if (await ask('setmode', {tid: id, mode: g.dataset.trmode})) { clearTimeout(st.ritT); st.ritT = setTimeout(() => { calcRitme(); invalidate('perfer', 'ajustos'); }, 200); if (st.sel === id) { prof.m = st.meta.get(id); pintaAct(); } invalidate('rutes'); toast('Sport changed', 2000); } return; }
   const a = q('[data-act2]')?.dataset.act2; if (!a) return;
-  if (a === 'comp') return obreComp();
+  if (a === 'comp') return obreComp(); if (a === 'pv') return pvObre(PV()[id]);
   if (a === 'separa') { const q = await ask('separa', {tid: id}); if (q) { ls.set('noUnir', [...ls.get('noUnir', []), [...q].sort().join('|')].slice(-200)); toast('Split: now you have two', 3000); selectTrack(q[0]); } return; }
   if (a === 'del') { if (st.confirmDel !== id) { st.confirmDel = id; pintaAct(); setTimeout(() => { if (st.confirmDel === id) { st.confirmDel = null; if (actId() === id) pintaAct(); } }, 4000); return; } st.confirmDel = null; st.deleted.add(id); saveKV(); selectTrack(null); await ask('delete', {tid: id}); toast('Activity deleted'); return; }
   if (a === 'gpx') { try { await shareFile(new Blob([await ask('gpxact', {tid: id})], {type: 'application/gpx+xml'}), slug(m.name) + '.gpx', m.name); } catch (err) { toast('Could not create the GPX: ' + err.message, 5000); } return; }
@@ -2483,7 +2485,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const senseTmp = p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_')), savePlans = () => DB.set('plans', st.plans.map(senseTmp));
-const VERSIO = 118;
+const VERSIO = 119;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -2525,9 +2527,9 @@ const tempsTxt = (km, up, k) => tempsR(km, up, k) + (k === 'corre' ? ' corrent' 
 // ajust robust: cada sortida compta en proporció (errors relatius), les estranyes pesen poc i les dels dos últims anys pesen el doble
 function calcRitme() {
   for (const k of Object.keys(RITME)) delete RITME[k];
-  const ara = Date.now(), tot = {}; for (const k of RKS) tot[k] = [];
+  const ara = Date.now(), pv = PV(), tot = {}; for (const k of RKS) tot[k] = [];
   for (const m of st.meta.values()) {
-    const k = menaAct(m); if (!tot[k] || !m.mt || !(m.dist > 2000)) continue;
+    const k = menaAct(m); if (pv[m.id] && pv[m.id].gr > 1) continue; if (!tot[k] || !m.mt || !(m.dist > 2000)) continue;
     const h = m.mt / 3600, km = m.dist / 1000, up = m.gain || 0; if (h < (k === 'corre' || k === 'trail' ? .3 : .4) || km / h > {bici: 45, peu: 7.5, corre: 21, trail: 21, esqui: 14, pistes: 60}[k]) continue;
     tot[k].push({h, km, u: up / 100, w0: ara - Date.parse(m.date) < 63e9 ? 1 : .5, par: m.et > m.mt ? m.et / m.mt : 1});
   }
@@ -2818,11 +2820,11 @@ const diaRell = ic('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2
 const dHm = m => `${Math.floor(((m % 1440) + 1440) % 1440 / 60)}:${String(((m % 1440) + 1440) % 1440 % 60).padStart(2, '0')}`, d5 = (m, f = Math.round) => f(m / 5) * 5;
 // quant dura: [normal, llarg], en minuts i amb parades; i la part fins al punt més alt
 function diaRuta(p) {
-  if (p._dia && p._dia.k === menaDe(p) + (p.up || 0) + '/' + (p.km || 0)) return p._dia; const P = nvPunts(p), n = P.length; let t = 0; for (let i = 1; i < n; i++) if (P[i][2] > P[t][2]) t = i;
-  const k = quinR(p.km, p.up || 0, menaDe(p)), pr = parades(k), h = hoursFor(p.km, p.up || 0, k) * 60 * pr, km = n ? P[t][3] / 1000 : 0, tot = n ? P[n - 1][3] / 1000 : 0; let up = 0, r = n ? P[0][2] : 0; for (let i = 1; i <= t; i++) { const e = P[i][2]; if (e - r > 5) { up += e - r; r = e; } else if (r - e > 5) r = e; }
+  if (p._dia && p._dia.k === menaDe(p) + (p.up || 0) + '/' + (p.km || 0) + '/' + grDe(p)) return p._dia; const P = nvPunts(p), n = P.length; let t = 0; for (let i = 1; i < n; i++) if (P[i][2] > P[t][2]) t = i;
+  const k = quinR(p.km, p.up || 0, menaDe(p)), pr = parades(k) * grDe(p), h = hoursFor(p.km, p.up || 0, k) * 60 * pr, km = n ? P[t][3] / 1000 : 0, tot = n ? P[n - 1][3] / 1000 : 0; let up = 0, r = n ? P[0][2] : 0; for (let i = 1; i <= t; i++) { const e = P[i][2]; if (e - r > 5) { up += e - r; r = e; } else if (r - e > 5) r = e; }
   // la baixada: el que queda, però mai menys d'un quart del total si el cim no és al final
   const cim = t > n * .1 && t < n * .93 && tot ? Math.min(h * .8, hoursFor(km, up, k, 0) * 60 * pr) : 0;
-  return p._dia = {k: menaDe(p) + (p.up || 0) + '/' + (p.km || 0), h, llarg: h * Math.max(1.1, marge(k)[1]), cim};
+  return p._dia = {k: menaDe(p) + (p.up || 0) + '/' + (p.km || 0) + '/' + grDe(p), h, llarg: h * Math.max(1.1, marge(k)[1]), cim};
 }
 function diaDe(p) {
   const i = cxInici(p); if (!i || !p.km) return null; const r = diaRuta(p), x = cxDe(p), c = x && x.s < 6 * 3600 ? x.s / 60 : 0, ara = new Date(), am = ara.getHours() * 60 + ara.getMinutes();
@@ -2838,7 +2840,7 @@ function diaLim(p) {
 function diaDetall(p) {
   const d = diaDe(p); if (!d) return ''; const w = rxTres(p).find(x => x.d === avDia(d.n)), pl_ = w ? plouA(w) * 60 : 0, a = d.s + d.c, z0 = d5(a + d.h), z1 = d5(a + d.llarg), mulla = pl_ && z1 > pl_ && a < pl_ + 240, tard = d.fo != null && z1 > d.fo, L = [];
   if (d.c) L.push([dHm(d5(a)), 'You start', cxT(d.x) + ' by car']); if (d.cim) L.push(['~' + dHm(d5(a + d.cim)), 'Highest point', '']); L.push([`${dHm(z0)} – ${dHm(z1)}`, d.c ? 'Back at the car' : 'You finish', '', tard ? 'falta' : '']); if (d.c) L.push([`${dHm(d5(z0 + d.c))} – ${dHm(d5(z1 + d.c))}`, 'You\'re home', '']); if (pl_) { const k = L.findIndex(q => (+q[0].replace('~', '').split(':')[0]) * 60 + +q[0].replace('~', '').split(':')[1].slice(0, 2) > pl_); L.splice(k < 0 ? L.length : k, 0, [dHm(pl_), 'It may start ' + (cauNeu(w) ? 'snowing' : 'raining'), '', mulla ? 'falta' : '']); } if (d.fo != null) L.push([dHm(d.fo), 'It gets dark', '']);
-  return `<div class="diah"><button type="button" data-diah="-15" aria-label="15 minutes earlier">−</button><div><small>${d.c ? 'You leave' : 'You start'}${d.n ? ' tomorrow' : ''}</small><b>${dHm(d.s)}</b></div><button type="button" data-diah="15" aria-label="15 minutes later">+</button></div><ul class="dial">${L.map(([h, t, s, c]) => `<li class="${c || ''}"><b>${h}</b><span>${t}${s ? `<small>${s}</small>` : ''}</span></li>`).join('')}</ul>${mulla ? `<p class="falta">It may be ${cauNeu(w) ? 'snowing' : 'raining'} before you finish.</p>` : ''}${tard ? '<p class="falta">You might be back after dark.</p>' : ''}<p class="hint">With short breaks. Drive without traffic.</p>${solHtml(p, d.n)}<button type="button" class="btn block" data-avisa>Tell someone at home</button>`;
+  return `<div class="diah"><button type="button" data-diah="-15" aria-label="15 minutes earlier">−</button><div><small>${d.c ? 'You leave' : 'You start'}${d.n ? ' tomorrow' : ''}</small><b>${dHm(d.s)}</b></div><button type="button" data-diah="15" aria-label="15 minutes later">+</button></div><ul class="dial">${L.map(([h, t, s, c]) => `<li class="${c || ''}"><b>${h}</b><span>${t}${s ? `<small>${s}</small>` : ''}</span></li>`).join('')}</ul>${mulla ? `<p class="falta">It may be ${cauNeu(w) ? 'snowing' : 'raining'} before you finish.</p>` : ''}${tard ? '<p class="falta">You might be back after dark.</p>' : ''}<p class="hint">With short breaks. Drive without traffic.</p>${grHtml(p)}${solHtml(p, d.n)}<button type="button" class="btn block" data-full>Route sheet</button><button type="button" class="btn block" data-avisa>Tell someone at home</button>`;
 }
 /* gruix de la neu a la ruta: del model, corregit on el satèl·lit ha vist terra. Mana la pujada (de l'inici al punt més alt) */
 const GXMIN = 20;   // per sota d'això, amb esquís es toca pedra
@@ -3062,12 +3064,12 @@ function offlineHtml(pl) {
   const src = dlSrc(), regs = planRegs(pl.id), job = OFF.job && (OFF.job.id === pl.id || OFF.job.id.startsWith(pl.id + '@')) ? OFF.job : null;
   const have = regs.map(([id, r]) => `<li><div><div class="nm">${r.done ? '✓ ' : ''}${esc(DL[regSrc(r)]?.nom || 'Map')}</div><div class="mt">${fmtN(r.keys.length)} tiles · ${fmtMB(r.bytes || 0)}${r.done ? '' : ' · partial'}</div></div><div class="rt">${delMapa(id)}</div></li>`).join('');
   const list = have ? `<ul class="list">${have}</ul><p class="hint">Without coverage, pick this map in layers (automatic when offline). Visible up to zoom ${OFF.maxZ}.</p>` : '';
-  if (job) return list + `<p>Downloading… ${fmtN(job.done)} of ${fmtN(job.total)} tiles · ${fmtMB(job.bytes)}</p><div class="tr" style="margin-bottom:10px"><i style="width:${(100 * job.done / (job.total || 1)).toFixed(1)}%"></i></div><button class="btn ghost" type="button" data-offstop>Stop the download</button>`;
+  if (job) return list + `<p>Downloading… ${fmtN(job.done)} of ${fmtN(job.total)} tiles · ${fmtMB(job.bytes)}</p><div class="tr" style="margin-bottom:10px"><i style="width:${(100 * job.done / (job.total || 1)).toFixed(1)}%"></i></div><button class="btn ghost" type="button" data-offstop>Stop the download</button>` + satHtml(pl);
   const cur = OFF.idx[regId(pl.id, src)], z = planZona(pl);
   const E = pl._est && pl._est.src === src ? pl._est : null;
   return list + (z ? `<p>The whole route is inside the area <b>${esc(ambI(z))}</b>, which you already have on the phone: the «Soft» and «OpenStreetMap» maps, the relief and 3D work without coverage. You only need another one if you want it (satellite, for example).</p>` : '') + `<p>Download the map of the whole route and <b>${E ? fmtN(E.km) : 5} more km on each side</b>, in case you need to change path. ${E ? `It's ${fmtN(E.n)} tiles, about ${fmtMB(E.n * 40000)}. ` : ''}${E && E.km < 5 ? `This map has a size limit and 5 km don't fit. ` : ''}Better on wifi.</p>
     <div class="field"><label>Map to download</label>${dlSelect()}</div>
-    <button class="btn${z ? '' : ' primary'} block" type="button" data-offget>${z && !cur ? 'Download this other map' : cur && cur.done ? 'Download this map again' : cur ? 'Continue the download' : `Download the map${E ? ` (${fmtN(E.km)} km around)` : ''}`}</button>`;
+    <button class="btn${z ? '' : ' primary'} block" type="button" data-offget>${z && !cur ? 'Download this other map' : cur && cur.done ? 'Download this map again' : cur ? 'Continue the download' : `Download the map${E ? ` (${fmtN(E.km)} km around)` : ''}`}</button>` + satHtml(pl);
 }
 const delMapa = id => `<button class="btn${st.offSure === id ? ' danger' : ' ghost'}" type="button" data-offdel="${esc(id)}">${st.offSure === id ? 'Sure?' : 'Delete'}</button>`;   // es confirma amb un segon toc
 // files que s'obren al mateix lloc; st.plOb recorda quines són obertes
@@ -3174,11 +3176,12 @@ async function cxLlista(R) {
 }
 function renderPlan(pl) {
   if (!pl) { st.plan = null; return renderPlans(); }
+  if (st.full === pl.id) { const h = frHtml(pl); if (h) { $('#p-perfer').innerHTML = h; return; } st.full = null; toast('This route is too short for a route sheet', 3000); }
   { const src = dlSrc(planBB(pl)); if (!pl._est || pl._est.src !== src) { pl._est = pl._est || null; planKeys(pl, src).then(r => { pl._est = {n: r.keys.length, km: r.km, src}; if (st.plan === pl.id) { const el = $('#offBox'), t = $('#offTop'); if (el) el.innerHTML = offlineHtml(pl); if (t) t.outerHTML = offTop(pl); } }).catch(() => {}); } }
   if (PK.carrega && !PK.L.length && !st.pkEsp) { st.pkEsp = true; PK.carrega.then(() => { const t = $('#offTop'); if (st.plan === pl.id && t) { t.outerHTML = offTop(pl); $('#offBox').innerHTML = offlineHtml(pl); } }); }
   const c = st.planCover[pl.id], pc = c == null ? 0 : Math.round(c * 100), fol = st.follow && st.follow.id === pl.id, seg = st.confirmPlan === pl.id, nL = carps().filter(l => ulHas(l, 'pl', pl.id)), cM = carpOn();
   const B = (at, i, t, on) => `<button type="button" ${at} class="${on ? 'on' : ''}">${i}<span>${t}</span></button>`;
-  $('#p-perfer').innerHTML = `<div class="rcap"><button class="back" type="button" data-plans aria-label="Back to ${cM ? esc(cM.nom) : 'To do'}">‹</button><div class="rth">${st.canviaNom === pl.id ? `<input id="plName" class="nomg" type="text" value="${esc(pl.name)}" maxlength="80" enterkeyhint="done" aria-label="Route name">` : `<h2><button type="button" data-pnom aria-label="Rename: ${esc(pl.name)}"><span>${esc(pl.name)}</span>${UI.llapis}</button></h2>`}<p>${[fmtN(pl.km, 1) + ' km', pl.up ? '↑ ' + fmtN(pl.up) + ' m' : '', `<span>${tempsR(pl.km, pl.up || 0, menaDe(pl))}</span>`].filter(Boolean).join(' · ')}</p></div></div>
+  $('#p-perfer').innerHTML = `<div class="rcap"><button class="back" type="button" data-plans aria-label="Back to ${cM ? esc(cM.nom) : 'To do'}">‹</button><div class="rth">${st.canviaNom === pl.id ? `<input id="plName" class="nomg" type="text" value="${esc(pl.name)}" maxlength="80" enterkeyhint="done" aria-label="Route name">` : `<h2><button type="button" data-pnom aria-label="Rename: ${esc(pl.name)}"><span>${esc(pl.name)}</span>${UI.llapis}</button></h2>`}<p>${[fmtN(pl.km, 1) + ' km', pl.up ? '↑ ' + fmtN(pl.up) + ' m' : '', `<span>${tempsPl(pl)}</span>`].filter(Boolean).join(' · ')}</p></div></div>
     ${pc ? `<div class="prgr"><div class="tr"><i style="width:${pc}%"></i></div><span>${pc} % done</span></div>` : ''}
     <div class="segar"><button class="btn block gros${fol ? '' : ' primary'}" type="button" data-follow>${UI.nav}${fol ? 'Finish' : '<em>Follow<span> the route</span></em>'}</button><button class="arr act" type="button" data-mact aria-haspopup="listbox" aria-label="Activity: ${MENA[menaDe(pl)].n}">${ICON[menaDe(pl)]}<b>${MENA[menaDe(pl)].c || MENA[menaDe(pl)].n}${UI.avall}</b></button>${pl.polys && pl.polys.length ? cxBoto(pl) : ''}</div>
     <div class="acc">${B('data-pprof', UI.perfil, 'Profile', prof.trek === 'plan:' + pl.id && !$('#prof').hidden)}${B('data-ptria', UI.carpeta, nL.length ? esc(nL[0].nom) : 'Folder', nL.length)}${B('data-pedit', UI.llapis, 'Edit')}${B('data-penvia', UI.gpx, 'Send')}</div>
@@ -3192,7 +3195,7 @@ function enquadra(bb) { if (ape()) return map.fitBounds(bb, {...padding(), maxZo
 async function openPlan(id, keepTab) {
   const pl = planById(id); if (!pl) return;
   { const l = carpOn(); if (l && !ulHas(l, 'pl', id)) st.carp = null; } CP.sel = null; map.closePopup();
-  if (st.plan !== id) st.tl = null; st.plan = id; st.confirmPlan = null; if (pkTria.fi) pkTria.fi();
+  if (st.plan !== id) st.tl = null; st.full = null; st.plan = id; st.confirmPlan = null; if (pkTria.fi) pkTria.fi();
   if (tab !== 'perfer' && !keepTab) setTab('perfer'); else invalidate('perfer');
   body.scrollTop = 0; if (!ample() && (sheetState === 'ple' || sheetState === 'peek' && !keepTab)) setSheet('mig');
   if (pl.polys && pl.polys.length) { const c = pl.polys.flatMap(s => RIC.decode3(s)); if (c.length) enquadra(L.latLngBounds(c.map(p => [p[0], p[1]]))); }
@@ -3244,7 +3247,7 @@ async function deletePlan(pl) {
   const i = st.plans.indexOf(pl), F = [...st.plans]; st.plans = st.plans.filter(p => p !== pl); await savePlans(); const seu = prof.trek === 'plan:' + pl.id;
   st.plan = null; lineLayer.clearLayers(); if (seu) selectTrack(null); invalidate('perfer', 'reptes'); setTab('perfer');
   // els mapes baixats d'aquesta ruta no s'esborren fins que ja no es pot desfer
-  const t = setTimeout(async () => { ask('planGone', {gid: 'plan:' + pl.id}); for (const [id] of planRegs(pl.id)) await deleteOffline(id); requestCovers(); invalidate('perfer', 'reptes'); }, 6500);
+  const t = setTimeout(async () => { ask('planGone', {gid: 'plan:' + pl.id}); for (const [id] of planRegs(pl.id)) await deleteOffline(id); { const F = satFix(); delete F[pl.id]; ls.set('satFix', F); } requestCovers(); invalidate('perfer', 'reptes'); }, 6500);
   toastDesfes('Route deleted', async () => { clearTimeout(t); if (!st.plans.includes(pl)) st.plans.splice(Math.min(i, st.plans.length), 0, pl); await savePlans(); invalidate('perfer', 'reptes'); });
 }
 $('#p-perfer').addEventListener('click', async e => {
@@ -3269,7 +3272,7 @@ $('#p-perfer').addEventListener('click', async e => {
   if (q('[data-pnom]')) { st.canviaNom = pl.id; renderPlan(pl); const i = $('#plName'); i.focus(); i.select(); return; }
   const ar = q('[data-parriba]'); if (ar) { const i = cpLin(pl)[0][0]; return obreMenu(ar, [...MAPES(), ...(CX.p ? [['cor', 'Correct the time', UI.llapis]] : [])], '', v => v === 'cor' ? cxCorregeix(pl) : obreMaps({t: {lat: [i[0]], lon: [i[1]]}, name: pl.name, fix: LLOC.p ? {la: LLOC.p[0], lo: LLOC.p[1]} : null}, v), cxPeu(pl)); }
   if (q('[data-pprof]')) { if (!st.follow && prof.trek === 'plan:' + pl.id && !$('#prof').hidden) selectTrack(null); else await showPlanProfile(pl); q('[data-pprof]')?.classList.toggle('on', !$('#prof').hidden); return; }
-  const en = q('[data-penvia]'); if (en) return obreMenu(en, [['heat', 'Strava: this route\'s heatmap'], ['strava', 'Strava: create the route there'], ['app', 'Garmin, Suunto, Coros… (GPX)']], '', v => enviaPla(pl, v));
+  const en = q('[data-penvia]'); if (en) return obreMenu(en, [['full', 'Route sheet (PDF)'], ['heat', 'Strava: this route\'s heatmap'], ['strava', 'Strava: create the route there'], ['app', 'Garmin, Suunto, Coros… (GPX)']], '', v => v === 'full' ? obreFull(pl) : enviaPla(pl, v));
   if (q('[data-pedit]')) return openPlanner(pl);
   if (q('[data-ptria]')) return triaCarpeta({ara: (carps().find(l => l.carp && ulHas(l, 'pl', pl.id)) || {}).id, fet: l => { posaCarpeta([pl.id], l); renderPlans(); }});
   const cx = q('[data-crux]'); if (cx) { const [la, lo] = cx.dataset.crux.split(',').map(Number); map.setView([la, lo], 15); if (!OV.slope) { OV.slope = true; OV.aspect = OV.neu = OV.gruix = false; saveOV(); applyOV(); } if (!ample()) setSheet('peek'); return; }
@@ -3279,6 +3282,8 @@ $('#p-perfer').addEventListener('click', async e => {
   const dh = q('[data-diah]'); if (dh) { const pl = planById(st.plan), d = pl && diaDe(pl); if (d) { tic(); TDIA.h = Math.max(180, Math.min(1200, d5(d.s) + +dh.dataset.diah)); $('#terrBox').innerHTML = terrainHtml(pl); } return; }
   const rd = q('[data-rxh]'); if (rd) { st.plD = rd.dataset.rxh; const pl = planById(st.plan); if (pl) $('#terrBox').innerHTML = terrainHtml(pl); return; }
   const tl = q('[data-tl]'); if (tl) { tic(); const k = tl.dataset.tl, on = st.tl !== k; st.tl = on ? k : null; if (on && k === 'neu') { delete NV.mal[pl.id]; nvBaixa([pl]).then(() => nvPinta(pl)); } $('#terrBox').innerHTML = terrainHtml(pl); if (!e.detail) $(`[data-tl="${k}"]`)?.focus({preventScroll: true}); return; }
+  if (q('[data-full]')) { tic(); return obreFull(pl); } if (q('[data-frx]')) { st.full = null; renderPlan(pl); return; } if (q('[data-frpdf]')) { tic(); await frDesa(pl); return frEnvia(pl); } const gr = q('[data-gr]'); if (gr) { tic(); if (st.full) await frDesa(pl); return grPosa(pl, +gr.dataset.gr); }
+  if (q('[data-satb]')) { tic(); return satBaixa(pl); } if (q('[data-satx]')) { const F = satFix(); delete F[pl.id]; ls.set('satFix', F); $('#offBox').innerHTML = offlineHtml(pl); return; }
   if (q('[data-pkn]')) { tic(); return pkTria(pl); } if (q('[data-pkt]')) { st.pkT = pl.id; $('#terrBox').innerHTML = terrainHtml(pl); return; } const kx = q('[data-pkx]'); if (kx) { tic(); return pkTreu(pl, kx.dataset.pkx); }
   const kv = q('[data-pkv]'); if (kv) { tic(); if (!ample()) setSheet('peek'); map.setView(kv.dataset.pkv.split(',').map(Number), Math.max(15, map.getZoom())); return; }
   const po = q('[data-pob]'); if (po) {
@@ -3462,7 +3467,7 @@ async function startFollow(pl, resumed) {
   const t = !pl ? BUIDA() : st.trek && st.trek.id === gid && st.trek.t ? st.trek.t : await ask('trek', {gid, mode}); if (q !== folSeq) return;
   const E = resumed && ls.get('followE', null) || {}, vell = E.id === id ? E : {};
   document.body.classList.add('following'); setTimeout(applyMine, 0);
-  const F = st.follow = {id, gid, name: nom, mode, sub, lliure, t, ...acumula(t), i: null, km: 0, dist: 0, center: true, off: false, fix: null, rec: [], rk: [], recKm: 0, recUp: 0, recDn: 0, mou: 0, n: 0, hist: [], rev: false, vista: 'now', est: 'punt', pau: vell.pau || 0, pauDes: 0};
+  const F = st.follow = {id, gid, gr: grDe(pl), name: nom, mode, sub, lliure, t, ...acumula(t), i: null, km: 0, dist: 0, center: true, off: false, fix: null, rec: [], rk: [], recKm: 0, recUp: 0, recDn: 0, mou: 0, n: 0, hist: [], rev: false, vista: 'now', est: 'punt', pau: vell.pau || 0, pauDes: 0};
   followLayer.clearLayers();
   if (st.sel) selectTrack(null);
   selLayer.clearLayers(); prof.cursor = null; prof.dot = null;
@@ -3477,7 +3482,7 @@ async function startFollow(pl, resumed) {
   // si en 20 s no arriba cap posició, avisa (el GPS pot estar apagat encara que hi hagi permís)
   setTimeout(() => { if (st.follow === F && !F.fix) { F.gpsErr = 'No position arriving: is location (GPS) on?'; updateFollowUI(); } }, 20000);
   clearInterval(st.folT); st.folT = setInterval(() => { if (!document.hidden) updateFollowUI(); }, 30000);   // l'hora d'arribada avança encara que t'aturis
-  if (!navigator.onLine && pl) { const r = planRegs(pl.id).find(([, r]) => r.done); if (r && st.base !== regSrc(r[1])) { const a = baseAbans || st.base; setBase(regSrc(r[1]), true); baseAbans = a; applyOV(); } }
+  if (!navigator.onLine && pl && !(st.base === 'sat' && satFix()[pl.id])) { const r = planRegs(pl.id).find(([, r]) => r.done); if (r && st.base !== regSrc(r[1])) { const a = baseAbans || st.base; setBase(regSrc(r[1]), true); baseAbans = a; applyOV(); } }
   if (!lliure && !resumed) enquadraF(F);
   invalidate('perfer', 'rutes');
   if (lliure || resumed) await grava(F, resumed, vell);
@@ -3721,7 +3726,7 @@ function fosc(la, lo, d = new Date(), alt = -6) {
   return Math.abs(c) > 1 ? null : new Date(Date.UTC(2000, 0, 1, 12) + (J + Math.acos(c) / R / 360) * 864e5);
 }
 // com vas avui respecte del que tocaria: pesa més com més estona portes
-function ritmeAvui(F) { const e = hoursFor(F.recKm, F.recUp, F.sub, F.recDn), r = F.mou / 3600; if (e < .25) return 1; return 1 + Math.min(1, e / 1.5) * (Math.max(.6, Math.min(1.8, r / e)) - 1); }
+function ritmeAvui(F) { const e = hoursFor(F.recKm, F.recUp, F.sub, F.recDn), r = F.mou / 3600; const g = F.gr || 1; if (e < .25) return g; return g + Math.min(1, e / 1.5) * (Math.max(.6, Math.min(2.2, r / e)) - g); }
 function falta(F, fins) {   // el que queda fins a un punt de la ruta (o fins al final)
   const t = F.t, n = t.lat.length, D = t.d[n - 1] || 0; let j = n - 1; if (fins != null) { j = F.i; while (j < n - 1 && t.d[j] < fins) j++; }
   const km = Math.max(0, (fins ?? D) - F.km) + (F.off ? F.dist / 1000 : 0), up = Math.max(0, F.up[j] - F.up[F.i]), dn = Math.max(0, F.dn[j] - F.dn[F.i]);
@@ -3741,7 +3746,7 @@ function updateFollowUI() {
     
   } else if (!F.fix || F.est === 'punt') {
     const d = F.sort, on = !F.fix ? esc(F.gpsErr || 'Looking for GPS…') : F.dist < 60 ? (d < 100 ? 'You\'re at the start' : `You're on the route, ${fmtDist(d / 1000)} from the start`) : `Start at ${fmtDist(F.cam ? F.cam.queda / 1000 : d / 1000)}${F.cam ? ' along the path' : ' in a straight line'}`;
-    cap = `<b>${esc(F.name)}</b><small>${on}${F.fix ? ` · GPS ±${fmtN(F.fix.acc)} m` : ''}</small>`; cos = `<div class="fgrid">${seg(fmtN(t.d[n - 1], 1), 'km')}${seg(t.hasEle ? fmtN(F.up[n - 1]) : '—', 'm of ascent')}${seg(tempsR(t.d[n - 1], F.up[n - 1], F.sub, F.dn[n - 1]).replace(' – ', '–'), 'moving').replace('<div>', '<div class="rg">')}</div>`; }
+    cap = `<b>${esc(F.name)}</b><small>${on}${F.fix ? ` · GPS ±${fmtN(F.fix.acc)} m` : ''}</small>`; cos = `<div class="fgrid">${seg(fmtN(t.d[n - 1], 1), 'km')}${seg(t.hasEle ? fmtN(F.up[n - 1]) : '—', 'm of ascent')}${seg(forquilla(hoursFor(t.d[n - 1], F.up[n - 1], F.sub, F.dn[n - 1]) * (F.gr || 1), quinR(t.d[n - 1], F.up[n - 1], F.sub)).replace(' – ', '–'), 'moving').replace('<div>', '<div class="rg">')}</div>`; }
   else {
     const Q = falta(F), next = prof.peaks.find(x => x.km > F.km + .05), here = t.ele[F.i], arr = new Date(ara + Q.h * 36e5), fo = fosc(F.fix.la, F.fix.lo), tard = fo && arr > fo;
     if (next) { const q = falta(F, next.km); $('#fNi').innerHTML = `<span class="ico pk">${svgFor(next.p)}</span>`; cap = `<b>${esc(next.p.name)}</b><small>${fmtDist(q.km)}${t.hasEle && next.p.ele ? ` · ${next.p.ele - here >= 0 ? '+' : '−'}${fmtN(Math.abs(next.p.ele - here))} m` : ''} · around ${fmtHm(new Date(ara + q.h * 36e5))}</small>`; }
@@ -3798,7 +3803,7 @@ async function lrBusca(la, lo) {
     for (const [m, p] of T) { let c = null; if (R.length < 4) c = await Promise.race([ask2('cami', {a: [la, lo], b: [p.lat, p.lon], prof: 'peu'}).then(r => r && r.c.length > 1 ? r.c : null).catch(() => null), new Promise(f => setTimeout(f, 9000, null))]);
       let km = m / 1000, up = 0, dn = 0; if (c) { km = 0; for (let i = 1; i < c.length; i++) km += hav(c[i - 1][0], c[i - 1][1], c[i][0], c[i][1]) / 1000; if (km > m / 1000 * 6 + 3) { c = null; km = m / 1000; } }
       const q = c || [[la, lo], [p.lat, p.lon]], E = await ask2('ele', {pts: q.map(x => [x[0], x[1]])}).catch(() => null); if (E) { let r = null; for (const e of E) if (e > -100) { if (r == null) r = e; else if (e - r > 5) { up += e - r; r = e; } else if (r - e > 5) { dn += r - e; r = e; } } }
-      R.push({p, c: c && c.map(x => [x[0], x[1]]), km, up, dn, h: c ? hoursFor(km, up, sub, dn) * 1.1 : null}); }
+      R.push({p, c: c && c.map(x => [x[0], x[1]]), km, up, dn, h: c ? hoursFor(km, up, sub, dn) * 1.1 * (st.follow?.gr || 1) : null}); }
     if (s !== LR.seq) return; R.sort((a, b) => (a.h ?? a.km / 2 + 1) - (b.h ?? b.km / 2 + 1)); Object.assign(LR, {la, lo, L: R.slice(0, 4)});
   } finally { LR.on = false; } fPil(); if (FC.k === 'r') fCarta('r', true);
 }
@@ -3817,7 +3822,7 @@ function fCarta(k, refresca) {
   const el = $('#fCard'), F = st.follow; let h = '';
   if (k === 'g') { const g = F && gcDe(F); if (!g) return tancaCarta(); const df = Math.round((g.lim - g.dalt) / 6e4);
     h = `<div class="fch"><b>Turn-back time</b><button type="button" data-fc="x" aria-label="Close">✕</button></div><div class="diah"><button type="button" data-gch="-15" aria-label="15 minutes earlier">−</button><div><b>${fmtHm(new Date(g.lim))}</b></div><button type="button" data-gch="15" aria-label="15 minutes later">+</button></div><p class="${g.e ? 'falta' : ''}">At the top around ${fmtHm(new Date(g.dalt))}${df >= 0 ? `: ${fmtDur(df / 60)} to spare` : `, ${fmtDur(-df / 60)} late`}.</p><p class="hint">${g.meu ? 'You set it.' : `To be back at the start one hour before dark${g.fo ? ` (${fmtHm(g.fo)})` : ''}.`} It alerts while the screen is on.</p><div class="cbt">${g.meu ? '<button type="button" class="btn" data-fc="auto">Automatic</button>' : ''}<button type="button" class="btn" data-fc="amaga">Hide it</button></div>`;
-  } else { const Q = LR.L; h = `<div class="fch"><b>Huts nearby</b><button type="button" data-fc="x" aria-label="Close">✕</button></div>${!Q ? '<p class="hint">Searching…</p>' : Q.length ? `<ul class="frl">${Q.map((x, i) => `<li data-frp="${i}"><b>${esc(x.p.name)}</b><span>${x.h != null ? fmtDur(x.h) : fmtDist(x.km)}</span><small>${[HUTN[hutT(x.p)] || 'Hut', x.h != null ? fmtDist(x.km) : 'in a straight line', x.up >= 10 && '↑ ' + fmtN(Math.round(x.up / 10) * 10) + ' m', x.dn >= 10 && '↓ ' + fmtN(Math.round(x.dn / 10) * 10) + ' m'].filter(Boolean).join(' · ')}</small></li>`).join('')}</ul>` : '<p>No hut within 12 km.</p>'}${F && F.fix && !F.lliure && F.i != null && F.km > .1 ? (() => { const a = hoursFor(F.km, F.dn[F.i], F.sub, F.up[F.i]) * 1.1; return `<ul class="frl"><li data-frp="ini"><b>Start of the route</b><span>${fmtDur(a)}</span><small>The way you came · ${fmtDist(F.km)}</small></li></ul>`; })() : ''}<p class="hint">Staffed huts may be closed: tap one to check.</p>${F ? '<button type="button" class="btn block" data-fc="amaga">Hide it</button>' : ''}`;
+  } else { const Q = LR.L; h = `<div class="fch"><b>Huts nearby</b><button type="button" data-fc="x" aria-label="Close">✕</button></div>${!Q ? '<p class="hint">Searching…</p>' : Q.length ? `<ul class="frl">${Q.map((x, i) => `<li data-frp="${i}"><b>${esc(x.p.name)}</b><span>${x.h != null ? fmtDur(x.h) : fmtDist(x.km)}</span><small>${[HUTN[hutT(x.p)] || 'Hut', x.h != null ? fmtDist(x.km) : 'in a straight line', x.up >= 10 && '↑ ' + fmtN(Math.round(x.up / 10) * 10) + ' m', x.dn >= 10 && '↓ ' + fmtN(Math.round(x.dn / 10) * 10) + ' m'].filter(Boolean).join(' · ')}</small></li>`).join('')}</ul>` : '<p>No hut within 12 km.</p>'}${F && F.fix && !F.lliure && F.i != null && F.km > .1 ? (() => { const a = hoursFor(F.km, F.dn[F.i], F.sub, F.up[F.i]) * 1.1 * (F.gr || 1); return `<ul class="frl"><li data-frp="ini"><b>Start of the route</b><span>${fmtDur(a)}</span><small>The way you came · ${fmtDist(F.km)}</small></li></ul>`; })() : ''}<p class="hint">Staffed huts may be closed: tap one to check.</p>${F ? '<button type="button" class="btn block" data-fc="amaga">Hide it</button>' : ''}`;
     if (Q && !refresca || Q && !LR.ly.getLayers().length) { LR.ly.clearLayers().addTo(map); Q.forEach((x, i) => { const c = x.c || [[LR.la, LR.lo], [x.p.lat, x.p.lon]]; L.polyline(c, {color: '#0b0f13', weight: 6, opacity: .4, interactive: false}).addTo(LR.ly); L.polyline(c, {color: '#22c55e', weight: 4, dashArray: x.c ? null : '2 9', interactive: false}).addTo(LR.ly); }); }
   }
   FC.k = k; if (el._h !== h || el.hidden) el.innerHTML = el._h = h; el.hidden = false; document.body.classList.add('carta');
@@ -3930,11 +3935,11 @@ $('#recAs').onclick = async e => {
   const b = e.target.closest('[data-ra]'); if (!b) return; const F = st.follow; if (b.dataset.ra === 'drop' && !b.dataset.segur) { b.dataset.segur = '1'; b.textContent = 'Sure? It will be deleted'; return; } $('#recAs').hidden = true;
   if (!F) return; if (b.dataset.ra === 'cancel') return posaEst(F, 'grava');
   if (b.dataset.ra === 'save') {
-    const nom = $('#recNom').value.trim().slice(0, 100) || F.name, f = new File([recGpx(F, nom)], `${nom.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 60) || 'Route'} ${today()}.gpx`, {type: 'application/gpx+xml'}), R = F.nat && RASTRE();
+    const nom = $('#recNom').value.trim().slice(0, 100) || F.name, f = new File([recGpx(F, nom)], `${nom.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 60) || 'Route'} ${today()}.gpx`, {type: 'application/gpx+xml'}), R = F.nat && RASTRE(), X = pvFes(F);
     const r = await importFiles([f], true);
     if (!r || !(r.ok || r.dup)) { toast('Could not save. Nothing is lost: try again', 7000); return; }   // no s'atura ni s'esborra res fins que ja és a «Fetes»
     stopFollow(true); $('#prof').hidden = true; prof.trek = null;
-    if (R) R.atura({esborra: true}).catch(() => {}); toast('Saved to «Done»', 2500); if (r.imported && r.imported[0]) selectTrack(r.imported[0], true);
+    if (R) R.atura({esborra: true}).catch(() => {}); toast('Saved to «Done»', 2500); if (r.imported && r.imported[0]) { selectTrack(r.imported[0], true); if (X) { pvDesa(r.imported[0], X); setTimeout(() => pvObre(X), 1200); } }
   } else stopFollow();
   DB.set('followRec', null).catch(() => {});
 };
@@ -3997,7 +4002,8 @@ const FP = (() => {
     if (navigator.onLine) try { const r = await fetch(URL_ + k + '.webp?' + v, esp(9000)); if (r.status === 404) return null; if (r.ok) { const b = await r.arrayBuffer(); if (C) { C.put(c, new Response(b.slice(0), {headers: {'x-v': String(v)}})).catch(() => {}); if (++n % 200 === 0) poda(C); } return b; } } catch (e) {}
     return h ? h.arrayBuffer() : null;
   }
-  async function poda(C) { const K = (await C.keys()).filter(k => k.url.includes('/g1/')); for (const k of K.slice(0, Math.max(0, K.length - 2500))) await C.delete(k); }
+  // el que has baixat per a una ruta no s'esborra mai sol
+  async function poda(C) { const T = new Set(Object.values(satFix()).flatMap(x => x.k)), K = (await C.keys()).filter(k => k.url.includes('/g1/') && !T.has(k.url.split('/g1/')[1])); for (const k of K.slice(0, Math.max(0, K.length - 2500))) await C.delete(k); }
   const bytes = (k, v) => { let p = vol.get(k); if (!p) { p = baixa(k, v).finally(() => vol.delete(k)); vol.set(k, p); } return p; };
   const clau = (E, z, x, y) => { const m = E.k && z >= 13 ? E.k[`${x >> z - 10}/${y >> z - 10}`] >> ((y >> z - 11 & 1) * 2 + (x >> z - 11 & 1)) & 1 : 1, q = Math.max(0, z - (m ? E.z[1] : 12)); return [`${z - q}/${x >> q}/${y >> q}`, q]; };
   async function imatge(k, v) { const d = dec.get(k); if (d) { lru(dec, k, d, 40); return d; } const b = await bytes(k, v); if (!b) return null; const H = dates(b); if (!H) return null; const m = await createImageBitmap(new Blob([b], {type: 'image/webp'})), r = {m, H}; lru(dec, k, r, 40); return r; }
@@ -4008,6 +4014,10 @@ const FP = (() => {
     // el mateix lloc en un zoom més allunyat que ja és a la memòria: surt borrós, però a l'instant
     pare(z, x, y) { for (let q = 0; q < 5 && z - q >= 10; q++) { const r = dec.get(`${z - q}/${x >> q}/${y >> q}`); if (r) return {m: r.m, q, a: x & (1 << q) - 1, b: y & (1 << q) - 1}; } return null; },
     talla,
+    v: () => E ? E.v : 0,
+    claus(p) { if (!E) return []; const S = new Set(), R = nvPunts(p); for (let z = 10; z <= E.z[1]; z++) { const n = 2 ** z; for (let i = 0; i < R.length; i += 8) { const [la, lo] = R[i], dy = 2 / 111.2, dx = dy / Math.cos(la * Math.PI / 180); for (let x = Math.floor(mx(lo - dx) * n); x <= Math.floor(mx(lo + dx) * n); x++) for (let y = Math.floor(my(la + dy) * n); y <= Math.floor(my(la - dy) * n); y++) if (dins(E, z, x, y)) S.add(clau(E, z, x, y)[0]); } } return [...S]; },
+    async desa(k) { const b = await bytes(k, E.v); if (b) return b.byteLength; const r = await fetch(URL_ + k + '.webp?' + E.v, esp(9000)); return r.status === 404 ? 0 : -1; },
+    te(la, lo) { if (!E) return false; const T = Object.values(satFix()); return T.length > 0 && [13, 12].some(z => { const k = `${z}/${Math.floor(mx(lo) * 2 ** z)}/${Math.floor(my(la) * 2 ** z)}`; return T.some(x => x.k.includes(k)); }); },
     // per al 3D, tal com ve
     async webp(z, x, y) { const E = await estat(); if (!E || !dins(E, z, x, y)) return null; const [k, q] = clau(E, z, x, y); if (!q) { const b = await bytes(k, E.v); return b && b.slice(0); } const r = await imatge(k, E.v); if (!r) return null; const cv = document.createElement('canvas'); cv.width = cv.height = 512; talla(cv.getContext('2d'), r.m, q, x & (1 << q) - 1, y & (1 << q) - 1); const b = await new Promise(f => cv.toBlob(f, 'image/webp', .85)); return b && b.arrayBuffer(); },
     // quan el mapa està quiet: el zoom de fora, el de dins i el voltant, perquè el proper gest ja ho trobi fet
@@ -5203,6 +5213,104 @@ function obObre(la, lo) {
 const obLlista = () => `<div class="sec"><p>${OB.L.length ? 'What you noted in the mountains. It stays on the map for two weeks; springs and trails, a year.' : `While following a route, tap the eye. Also from the blue dot on the map.`}</p></div>${OB.L.length ? `<ul class="list obl">${OB.L.map(o => `<li data-obv="${esc(o.id)}"><i class="o ${OBK[o.k][1]}">${UI.ull}</i><div><div class="nm">${OBK[o.k][0]}</div><div class="mt">${[obFa(o), obOn(o), o.f ? 'foto' : ''].filter(Boolean).join(' · ')}${o.tx ? '<br>' + esc(o.tx) : ''}</div></div></li>`).join('')}</ul>` : ''}`;
 const obVes = id => { const o = OB.L.find(x => x.id === id); if (!o) return; if (!ample()) setSheet('peek'); map.setView([o.la, o.lo], Math.max(15, map.getZoom()), {animate: false}); obVeu(o); };
 document.addEventListener('click', e => { const b = e.target.closest('[data-obv]'); if (b) { tic(); obVes(b.dataset.obv); } });
+/* ---------- ritme del grup, i previst i real ----------
+   pl.gr: quantes vegades el teu temps. Canvia la durada, l'hora de sortir, la de girar cua i el full de ruta. */
+const grDe = p => p && p.gr > 1 ? p.gr : 1, grTx = g => g > 1 ? `+${Math.round((g - 1) * 100)}\u00a0%` : 'Mine', PV = () => ls.get('pvr', {});
+const tempsPl = p => { const k = menaDe(p), g = grDe(p); return forquilla(hoursFor(p.km, p.up || 0, k) * g, quinR(p.km, p.up || 0, k)) + (g > 1 ? ` · group ${grTx(g)}` : ''); };
+const grHtml = p => { const u = ls.get('grUlt', 0), O = [...new Set([1, 1.15, 1.3, 1.5, ...(u > 1 ? [u] : []), grDe(p)])].sort((a, b) => a - b); return `<div class="gpr"><span>Group pace</span><div class="gpc">${O.map(g => `<button type="button" data-gr="${g}" class="${g === grDe(p) ? 'on' : ''}" aria-pressed="${g === grDe(p)}">${grTx(g)}</button>`).join('')}</div>${u > 1 ? `<p class="hint">${grTx(u)}: how you went last time.</p>` : ''}</div>`; };
+async function grPosa(p, g) { if (g > 1) p.gr = g; else delete p.gr; delete p._dia; await savePlans(); if (st.plan === p.id) renderPlan(p); }
+// en acabar: el que deia l'app abans de sortir contra el que ha estat
+function pvFes(F) {
+  if (!F || F.lliure || !F.rec.length || !F.t.lat.length) return null; const n = F.t.lat.length - 1, D = F.t.d[n] || 0, up = F.up[n] || 0, dn = F.dn[n] || 0; if (!D || F.recKm < D * .7 || F.recKm > D * 1.6 || F.mou < 900) return null;
+  const k = quinR(D, up, F.sub), g = F.gr || 1, h = hoursFor(D, up, F.sub, dn) * g, jo = hoursFor(F.recKm, F.recUp, F.sub, F.recDn), [a, b] = marge(k); return {d: today(), n: F.name.slice(0, 80), gr: g, h, t: h * parades(k), a, b, k, km: D, up: Math.round(up), rt: durF(F), rm: F.mou / 3600, rkm: F.recKm, rup: F.recUp, f: jo > .2 ? F.mou / 3600 / jo : 1};
+}
+function pvDesa(id, x) { const L = {...PV(), [id]: x}, K = Object.keys(L); for (const k of K.slice(0, Math.max(0, K.length - 300))) delete L[k]; ls.set('pvr', L); }
+function pvObre(x) {
+  const e = $('#openAs'), k = $('#openAs .card'), q = x.rt / x.t, fi = q < x.a - .02 ? `About ${Math.round((1 - q) * 100)} % faster than planned.` : q > x.b + .02 ? `About ${Math.round((q - 1) * 100)} % slower than planned.` : 'As planned.', f = Math.min(2, Math.round(x.f * 20) / 20), T = [['Time with breaks', forquilla(x.t, x.k), fmtDur(x.rt)], ['Moving', forquilla(x.h, x.k), fmtDur(x.rm)], ['Distance', fmtN(x.km, 1) + ' km', fmtN(x.rkm, 1) + ' km'], ['Ascent', fmtN(x.up) + ' m', fmtN(x.rup) + ' m']];
+  k.onsubmit = null; k.innerHTML = `<b>Planned and actual</b><p>${fi}</p><table class="pvt"><tr><th></th><th>Planned</th><th>Actual</th></tr>${T.map(([n, a, b]) => `<tr><th>${n}</th><td>${a}</td><td><b>${b}</b></td></tr>`).join('')}</table>${x.gr > 1 && f > 1 && f !== ls.get('grUlt', 0) ? `<p>The group took about ${Math.round((f - 1) * 100)} % longer than you alone.</p><button type="button" class="btn block" data-pvg>Keep it for next time</button>` : x.gr > 1 ? '' : `<p class="hint">Your pace adjusts itself with every outing.</p>`}<button type="button" class="btn primary block" data-oa="no">Done</button>`;
+  const b = k.querySelector('[data-pvg]'); if (b) b.onclick = ev => { ev.stopPropagation(); tic(); ls.set('grUlt', f); e.hidden = true; toast('You\'ll find it in «Group pace»', 3000); }; e.hidden = false;
+}
+/* ---------- full de ruta ----------
+   La ruta per trams: als teus punts clau, als cims i colls i al punt més alt. Rumbs respecte del nord geogràfic. */
+function frTrams(p) {
+  const P = nvPunts(p), n = P.length - 1; if (n < 3) return null; let top = 0; for (let i = 1; i <= n; i++) if (P[i][2] > P[top][2]) top = i; const prop = (la, lo) => { let b = 0, m = 1e9; P.forEach((q, i) => { const d = hav(la, lo, q[0], q[1]); if (d < m) { m = d; b = i; } }); return b; }, akm = km => { let i = 0; while (i < n && P[i][3] / 1000 < km) i++; return i; };
+  const C = [{i: 0, p: 9, n: 'Start'}, {i: n, p: 9, n: hav(P[0][0], P[0][1], P[n][0], P[n][1]) < 400 ? 'Start' : 'End'}]; for (const x of p.pk || []) C.push({i: prop(x.la, x.lo), p: 8, n: x.n, k: 1});
+  const T = st.trek && st.trek.id === 'plan:' + p.id ? st.trek.t : null; for (const x of T ? T.peaks : []) { const q = st.pts.get(x.id); if (q && q.name && significant(q)) C.push({i: akm(x.km), p: q.k === 'p' ? 6 : 5, n: q.name}); } if (top > 0 && top < n) C.push({i: top, p: 4, n: 'Highest point'});
+  const Q = []; for (const c of C.sort((a, b) => b.p - a.p)) if (!Q.some(q => Math.abs(P[q.i][3] - P[c.i][3]) < (c.p === 8 ? 60 : 300))) Q.push(c); Q.sort((a, b) => a.i - b.i);
+  // els trams massa llargs es parteixen, amb l'altitud com a nom
+  const R = [Q[0]]; for (let j = 1; j < Q.length; j++) { const a = Q[j - 1].i, b = Q[j].i, m = Math.min(6, Math.ceil(Math.max((P[b][3] - P[a][3]) / 3500, Math.abs(P[b][2] - P[a][2]) / 500))); for (let z = 1; z < m; z++) { const i = akm((P[a][3] + (P[b][3] - P[a][3]) * z / m) / 1000); if (i > a && i < b) R.push({i, n: '', p: 0}); } R.push(Q[j]); }
+  const k = quinR(p.km, p.up || 0, menaDe(p)), X = (p._terr && p._terr.cruxes) || [], L = []; let s = 0;
+  for (let j = 1; j < R.length; j++) { const a = R[j - 1].i, b = R[j].i; let up = 0, dn = 0, r = P[a][2]; for (let i = a + 1; i <= b; i++) { const e = P[i][2]; if (e - r > 5) { up += e - r; r = e; } else if (r - e > 5) { dn += r - e; r = e; } } const km = (P[b][3] - P[a][3]) / 1000, h = hoursFor(km, up, k, dn), g = rumbA(P[a][0], P[a][1], P[b][0], P[b][1]), rec = hav(P[a][0], P[a][1], P[b][0], P[b][1]) / 1000 / (km || 1); s += h;
+    L.push({n: R[j].n, k: R[j].k, el: P[b][2], km, up, dn, h, g: Math.round(g / 5) * 5 % 360, torta: rec < .6, max: Math.max(0, ...X.filter(c => c.k0 >= P[a][3] / 1000 - .05 && c.k0 < P[b][3] / 1000).map(c => c.max)), i: b}); }
+  // les mateixes hores que «El teu dia»: fins a dalt i, després, la baixada
+  const d = diaDe(p), D = diaRuta(p), tot = D.h, dalt = L.findIndex(l => l.i >= top), su = L.slice(0, dalt + 1).reduce((a, l) => a + l.h, 0), par = D.cim && dalt >= 0 && dalt < L.length - 1 && Math.abs(P[L[dalt].i][3] - P[top][3]) < 400; let t = d ? d.s + d.c : 480; const t0 = t; L.forEach((l, i) => { l.m = !par ? l.h / (s || 1) * tot : i <= dalt ? l.h / (su || 1) * D.cim : l.h / (s - su || 1) * (tot - D.cim); t += l.m; l.t = d5(t); }); return {P, L, d, t0, tot, el0: P[0][2]};
+}
+const frRumb = l => `${l.torta ? '~' : ''}${ORN[Math.round(l.g / 45) % 8]} ${l.g}°`, frNom = l => l.n || `${fmtN(Math.round(l.el / 10) * 10)} m`, frMin = m => fmtDur(Math.max(5, d5(m)) / 60);
+// el que cal saber aquell dia, en línies
+function frDades(p, R) {
+  const d = R.d, dia = d ? avDia(d.n) : avDia(0), O = [], a = menaDe(p) === 'bici' || !bpaHiHa() ? null : planAval(p), w = rxTres(p).find(x => x.d === dia), c = cxInici(p), reg = c && regionAt(c[0], c[1]), pais = reg ? String(reg.r.id).slice(0, 2) : '';
+  if (d) O.push(['Leave', `${d.c ? `${dHm(d.s)} · you start at ${dHm(d5(R.t0))}` : dHm(d.s)}`]); if (d && d.fo != null) { if (d.cim) O.push(['Turn back', `to be back in daylight, by ${dHm(d5(d.fo - 60 - (d.h - d.cim), Math.floor))}`]); O.push(['It gets dark', dHm(d.fo)]); }
+  if (a && a.v > 0 && AV.date) O.push([`Avalanches ${avNom(AV.date)}`, `${AVN[a.v]}${a.b.probs.length ? ' · ' + ambI([...new Set(a.b.probs.map(x => x[0].toLowerCase()))].slice(0, 3)) : ''}`]);
+  if (w) O.push([`Weather ${rxNom(w.d).toLowerCase()}`, [rxT(w), w.v != null && `${fmtN(w.v)} km/h`, w.mm >= .1 ? `${cauNeu(w) ? 'snow' : 'rain'}${plouA(w) ? ` at ${plouA(w)} h` : ''}` : 'no rain'].filter(Boolean).join(' · ')]);
+  if (c) O.push(['Trailhead', `${c[0].toFixed(5)}, ${c[1].toFixed(5)}`]); O.push(['Emergency', pais === 'AT' ? '112 · mountain rescue: 140' : pais === 'CH' ? '112 · Rega: 1414 (in Valais, 144)' : '112']); return {O, dia};
+}
+function frHtml(p) {
+  const R = frTrams(p); if (!R) return ''; const {O, dia} = frDades(p, R), f = p.fr || {};
+  return `<div class="rcap"><button class="back" type="button" data-frx aria-label="Back to the route">‹</button><div class="rth"><h2>Route sheet</h2><p>${esc(p.name)} · ${fmtDate(dia)}</p></div></div>
+    <div class="row2 frb"><button type="button" class="btn primary" data-frpdf>${UI.gpx}Send the PDF</button><label class="btn frn"><span>People</span><input id="frN" type="number" inputmode="numeric" min="1" max="99" value="${f.n || ''}" placeholder="—"></label></div>
+    <div class="grp frg"><ul class="frt"><li><div><b>Start</b><small>${fmtN(Math.round(R.el0 / 10) * 10)} m</small></div><span>${dHm(d5(R.t0))}</span></li>${R.L.map(l => `<li><p>${[fmtN(l.km, 1) + ' km', l.up >= 10 && '↑ ' + fmtN(Math.round(l.up / 10) * 10), l.dn >= 10 && '↓ ' + fmtN(Math.round(l.dn / 10) * 10), frRumb(l), frMin(l.m)].filter(Boolean).join(' · ')}${l.max >= 35 ? ` · <span class="falta">${fmtN(l.max)}°</span>` : ''}</p><div><b>${l.k ? UI.band : ''}${esc(frNom(l))}</b>${l.n ? `<small>${fmtN(Math.round(l.el / 10) * 10)} m</small>` : ''}</div><span>${dHm(l.t)}</span></li>`).join('')}</ul></div>
+    <div class="grp frg"><dl class="frd">${O.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl></div>
+    <div class="grp frg">${grHtml(p)}<label class="frl"><span>Notes for the sheet</span><textarea id="frT" rows="3" maxlength="600" placeholder="Phones, gear, plan B…">${esc(f.tx || '')}</textarea></label></div>
+    <p class="hint">Times with short breaks. Straight-line bearings from true north; with «~», the trail winds a lot.</p>`;
+}
+// A4 dibuixat al mòbil: no surt res cap a fora fins que l'envies
+async function frPdf(p) {
+  const R = frTrams(p), {O, dia} = frDades(p, R), f = p.fr || {}, W = 1240, H = 1754, M = 84, FT = (w, s, c) => `${w} ${s}px ${c ? '"Barlow Condensed"' : 'Barlow'}, system-ui, sans-serif`; await Promise.all([document.fonts.load(FT(700, 40, 1)), document.fonts.load(FT(600, 24)), document.fonts.load(FT(400, 24)), document.fonts.load(FT(700, 24))]).catch(() => {}); const full = []; let x, y;
+  const nou = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic'; full.push(c); y = M; }, t = (s, a, b, fo, col = '#11181e', al = 'left') => { x.font = fo; x.fillStyle = col; x.textAlign = al; x.fillText(s, a, b); }, parteix = (s, w, fo) => { x.font = fo; const O_ = []; for (const l of String(s).split('\n')) { let c = ''; for (const m of l.split(/\s+/)) { const q = c ? c + ' ' + m : m; if (c && x.measureText(q).width > w) { O_.push(c); c = m; } else c = q; } O_.push(c); } return O_; }, curt = (s, w, fo) => { x.font = fo; if (x.measureText(s).width <= w) return s; while (s.length > 1 && x.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+  nou(); y += 30; for (const l of parteix(p.name, W - 2 * M, FT(700, 62, 1)).slice(0, 2)) { t(l, M, y + 20, FT(700, 62, 1)); y += 64; } const G = grDe(p); t([new Date(dia + 'T12:00').toLocaleDateString(LLENGUA === 'ca' ? 'ca' : 'en-GB', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}), MENA[menaDe(p)].n, f.n ? (f.n > 1 ? `${f.n} people` : '1 person') : ''].filter(Boolean).join(' · '), M, y + 6, FT(400, 27), '#53606c'); y += 40; t(`${fmtN(p.km, 1)} km · ↑ ${fmtN(p.up || 0)} m · ${frMin(R.tot)} with breaks${G > 1 ? ` · group pace ${grTx(G)}` : ''}`, M, y + 8, FT(600, 29)); y += 44;
+  { // el perfil, amb els punts del full
+    const P = R.P, D = P[P.length - 1][3], E = P.map(q => q[2]), a = Math.min(...E), b = Math.max(a + 50, ...E), h = 210, X = d => M + d / D * (W - 2 * M), Y = e => y + 34 + h - (e - a) / (b - a) * h; x.beginPath(); x.moveTo(X(0), y + 34 + h); for (const q of P) x.lineTo(X(q[3]), Y(q[2])); x.lineTo(X(D), y + 34 + h); x.closePath(); x.fillStyle = '#dbe7f3'; x.fill(); x.beginPath(); P.forEach((q, i) => i ? x.lineTo(X(q[3]), Y(q[2])) : x.moveTo(X(q[3]), Y(q[2]))); x.strokeStyle = '#1d5fa8'; x.lineWidth = 4; x.lineJoin = 'round'; x.stroke();
+    R.L.slice(0, -1).forEach((l, i) => { const q = P[l.i], cx = X(q[3]), cy = Y(q[2]); x.beginPath(); x.arc(cx, cy, 15, 0, 7); x.fillStyle = l.k ? '#e0a800' : '#11181e'; x.fill(); t(String(i + 1), cx, cy + 7, FT(700, 20), '#fff', 'center'); }); t(`${fmtN(Math.round(b))} m`, W - M, y + 24, FT(400, 22), '#53606c', 'right'); y += h + 78; }
+  const cols = [M, 470, 620, 740, 850, 960, W - M], cap = () => { ['', 'Km', '↑ m', '↓ m', 'Bearing', 'Duration', 'Time'].forEach((s, i) => t(s, i === 0 ? M : i === 6 ? cols[6] : cols[i] + 70, y, FT(600, 22), '#53606c', i ? 'right' : 'left')); y += 14; x.fillStyle = '#11181e'; x.fillRect(M, y, W - 2 * M, 3); y += 40; };
+  cap(); t('Start', M, y, FT(700, 27)); t(`${fmtN(Math.round(R.el0 / 10) * 10)} m`, M + 90, y, FT(400, 24), '#53606c'); t(dHm(d5(R.t0)), cols[6], y, FT(700, 27), '#11181e', 'right'); y += 20;
+  R.L.forEach((l, i) => { if (y > H - 200) { nou(); y += 20; cap(); } x.fillStyle = '#d5dce3'; x.fillRect(M, y, W - 2 * M, 1.5); y += 36; const n = `${i + 1}. ${frNom(l)}`, s = [l.n ? `${fmtN(Math.round(l.el / 10) * 10)} m` : '', l.max >= 35 ? `slope of ${fmtN(l.max)}°` : ''].filter(Boolean).join(' · '); t(curt(n, 430, FT(l.k ? 700 : 600, 27)), M, y, FT(l.k ? 700 : 600, 27), l.k ? '#8a6500' : '#11181e'); if (s) t(s, M, y + 29, FT(400, 22), l.max >= 35 ? '#b3261e' : '#53606c');
+    [fmtN(l.km, 1), l.up >= 10 ? fmtN(Math.round(l.up / 10) * 10) : '–', l.dn >= 10 ? fmtN(Math.round(l.dn / 10) * 10) : '–', frRumb(l), frMin(l.m)].forEach((v, j) => t(v, cols[j + 1] + 70, y, FT(400, 25), '#11181e', 'right')); t(dHm(l.t), cols[6], y, FT(700, 27), '#11181e', 'right'); y += s ? 46 : 20; });
+  y += 30; const N = f.tx ? parteix(f.tx, W - 2 * M, FT(400, 25)) : [], cal = O.length * 38 + 60; if (y + cal > H - M && y > 500) { nou(); y += 20; } x.fillStyle = '#eef2f5'; x.fillRect(M, y, W - 2 * M, O.length * 38 + 34); y += 46; for (const [a, b] of O) { t(a, M + 22, y, FT(600, 25)); t(curt(b, W - 2 * M - 300, FT(400, 25)), M + 270, y, FT(400, 25)); y += 38; } y += 24;
+  if (N.length) { t('Notes', M, y + 10, FT(700, 27)); y += 48; for (const l of N) { if (y > H - 110) { nou(); y += 20; } t(l, M, y, FT(400, 25)); y += 34; } }
+  full.forEach((c, i) => { x = c.getContext('2d'); t('Times with short breaks. Bearings from true north. Made with Rutes i cims.', M, H - 56, FT(400, 20), '#53606c'); if (full.length > 1) t(`${i + 1}/${full.length}`, W - M, H - 56, FT(400, 20), '#53606c', 'right'); });
+  return pdfDe(await Promise.all(full.map(c => new Promise(r => c.toBlob(b => b.arrayBuffer().then(r), 'image/jpeg', .9)))), W, H);
+}
+function pdfDe(J, W, H) {
+  const E = new TextEncoder(), B = [], O = []; let n = 0; const p = q => { const b = typeof q === 'string' ? E.encode(q) : new Uint8Array(q); B.push(b); n += b.length; }, ob = (k, f) => { O[k] = n; p(`${k} 0 obj\n`); f(); p('\nendobj\n'); }; p('%PDF-1.4\n'); p(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  ob(1, () => p('<</Type/Catalog/Pages 2 0 R>>')); ob(2, () => p(`<</Type/Pages/Count ${J.length}/Kids[${J.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}]>>`));
+  J.forEach((j, i) => { const a = 3 + i * 3, c = 'q 595 0 0 842 0 0 cm /I Do Q'; ob(a, () => p(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I ${a + 1} 0 R>>>>/Contents ${a + 2} 0 R>>`)); ob(a + 1, () => { p(`<</Type/XObject/Subtype/Image/Width ${W}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.byteLength}>>\nstream\n`); p(j); p('\nendstream'); }); ob(a + 2, () => p(`<</Length ${c.length}>>\nstream\n${c}\nendstream`)); });
+  const x0 = n, k = O.length; p(`xref\n0 ${k}\n0000000000 65535 f \n${O.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${k}/Root 1 0 R>>\nstartxref\n${x0}\n%%EOF`); return new Blob(B, {type: 'application/pdf'});
+}
+const obreFull = p => { st.full = p.id; renderPlan(p); body.scrollTop = 0; };
+async function frEnvia(p) { try { const b = await frPdf(p); await shareFile(b, `Route sheet ${p.name.normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, ' ').replace(/ +/g, ' ').trim().slice(0, 60) || 'ruta'}.pdf`, 'Route sheet: ' + p.name); } catch (e) { toast(`Couldn't make the PDF: ${e.message}`, 5000); } }
+function frDesa(p) { const n = Math.max(0, Math.min(99, parseInt($('#frN')?.value) || 0)), tx = ($('#frT')?.value || '').trim(); if (n || tx) p.fr = {...(n ? {n} : {}), ...(tx ? {tx} : {})}; else delete p.fr; return savePlans(); }
+$('#p-perfer').addEventListener('change', e => { if (e.target.id === 'frN' || e.target.id === 'frT') { const p = planById(st.plan); if (p) frDesa(p); } });
+/* ---------- còpia automàtica ----------
+   Un cop per setmana, a la carpeta de documents del mòbil: dos fitxers que s'alternen. Si el mòbil es perd, es perden amb ell: per això l'app també deixa enviar-la. */
+async function copiaSola() {
+  if (!NATIVE || st.follow || document.hidden || ls.get('noSola', false)) return; const u = ls.get('copiaSola', null); if (u && Date.now() - u.t < 7 * 864e5) return; if (!st.meta.size && !st.plans.length) return;
+  try { const b = await fesCopia(), n = u && u.n === 1 ? 2 : 1, N = ls.get('copiaNoms', {}), nom = N[n] || `copia-automatica-${n}.json`, {on} = await desaFitxer(b, nom); PLUG('Filesystem').deleteFile({path: nom, directory: 'CACHE'}).catch(() => {}); if (on) { ls.set('copiaNoms', {...N, [n]: on}); ls.set('copiaSola', {t: Date.now(), n, f: on, b: b.size}); st.dirty.ajustos = true; } } catch (e) {}
+}
+setTimeout(copiaSola, 45000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(copiaSola, 20000); });
+/* ---------- satèl·lit sense connexió ----------
+   Els trossos de la foto preparada que toca la ruta, i uns 2 km més a cada costat. */
+const satFix = () => ls.get('satFix', {});
+function satHtml(p) {
+  const x = satFix()[p.id], B = ST.on === p.id; if (B) return `<div class="sato"><p>Downloading satellite… ${ST.n} of ${ST.m}</p></div>`; const n = FP.claus(p).length; if (!x && !n) return ''; const nova = x && FP.v() > x.v + 86400 && navigator.onLine;
+  return `<div class="sato"><div><b>${x ? '✓ ' : ''}Recent satellite</b><small>${x ? `Downloaded ${fmtDate(x.d)} · ${fmtMB(x.b)}` : `About ${fmtMB(n * 27000)}, to see it offline`}</small></div>${x ? `<button type="button" class="btn ghost" data-satx>Delete</button>` : ''}${!x || nova ? `<button type="button" class="btn" data-satb>${x ? 'Update' : 'Download'}</button>` : ''}</div>`;
+}
+const ST = {on: null, n: 0, m: 0};
+async function satBaixa(p) {
+  if (ST.on) return; if (!navigator.onLine) return toast('No connection right now', 3000); const K = FP.claus(p), v = FP.v(); Object.assign(ST, {on: p.id, n: 0, m: K.length}); const pinta = () => { const el = st.plan === p.id && $('#offBox'); if (el) el.innerHTML = offlineHtml(p); }; pinta(); let b = 0, mal = 0, i = 0, u = 0;
+  // abans de baixar res, la llista queda guardada: així la neteja no n'esborra cap
+  const run = async () => { while (i < K.length && mal < 8) { const s = await FP.desa(K[i++]).catch(() => -1); if (s < 0) mal++; else b += s; ST.n++; if (Date.now() - u > 400) { u = Date.now(); pinta(); } } }; ls.set('satFix', {...satFix(), [p.id]: {v, k: K, b: 0, d: today()}}); await Promise.all([run(), run(), run(), run()]); ST.on = null;
+  const F = satFix(); if (mal) delete F[p.id]; else F[p.id] = {v, k: K, b, d: today()}; ls.set('satFix', F); pinta(); toast(mal ? `Couldn't download all the satellite: try again` : `Satellite saved (${fmtMB(b)})`, 4000);
+}
 async function fillTerrain(pl) {
   const pinta = () => { const el = st.plan === pl.id && $('#terrBox'); if (el) el.innerHTML = terrainHtml(pl); return !!el; };
   pinta(); rxBaixa([pl]); if (nvVol(pl) || (NV.m && NV.m[pl.id]) || st.tl === 'neu' || obert('neu')) nvBaixa([pl]).then(() => { if (!NV.on.has(pl.id)) pinta(); }); if (pl.mode === 'bici') return;
@@ -5508,12 +5616,14 @@ async function importFiles(files, unir) {
     return r;
   } catch (err) { toast('Error reading the files: ' + err.message, 6000); }
 }
-async function makeBackup() {
-  toast('Preparing the backup…', 0);
-  let docs; const trekgeo = {}; try { docs = await ask('export'); } catch (e) { return toast('Could not make the backup: ' + e.message, 8000); }
+async function fesCopia() {
+  const trekgeo = {}, docs = await ask('export');
   for (const id of Object.keys(st.ugeo)) { const g = await DB.get('trekgeo:' + id).catch(() => null); if (g) trekgeo[id] = g; }
   const obsF = {}; for (const o of OB.L) if (o.f) { const f = await DB.get('obsf:' + o.id).catch(() => null); if (f) obsF[o.id] = f; }
-  const blob = new Blob([JSON.stringify({app: 'rutes-i-cims', v: 3, at: new Date().toISOString(), tracks: docs, marks: st.marks, custom: st.custom, deleted: [...st.deleted], goals: st.goals, plans: st.plans.map(senseTmp), ulists: st.ulists, listAdds: st.listAdds, actsDone: st.actDone, ordre: st.ordre, cxCor: ls.get('cxCor', []), gelNotes: ls.get('gelNotes', {}), gelEnl: ls.get('gelEnl', []), obs: OB.L, obsF, trekgeo})], {type: 'application/json'});
+  return new Blob([JSON.stringify({app: 'rutes-i-cims', v: 3, at: new Date().toISOString(), tracks: docs, marks: st.marks, custom: st.custom, deleted: [...st.deleted], goals: st.goals, plans: st.plans.map(senseTmp), ulists: st.ulists, listAdds: st.listAdds, actsDone: st.actDone, ordre: st.ordre, cxCor: ls.get('cxCor', []), gelNotes: ls.get('gelNotes', {}), gelEnl: ls.get('gelEnl', []), obs: OB.L, obsF, pvr: PV(), trekgeo})], {type: 'application/json'});
+}
+async function makeBackup() {
+  toast('Preparing the backup…', 0); let blob; try { blob = await fesCopia(); } catch (e) { return toast('Could not make the backup: ' + e.message, 8000); }
   $('#toast').hidden = true;
   if (await shareFile(blob, `rutes-i-cims-${today()}.json`, 'Rutes i cims backup')) { ls.set('copiaAt', today()); invalidate('ajustos'); }
 }
@@ -6602,7 +6712,7 @@ async function renderAjustos() {
       <button class="btn primary block" type="button" data-pick>Choose the zip or files</button></div>
       <div class="sec"><h3>Where to request it</h3><ul class="fonts"><li><b>Garmin</b> <a href="https://www.garmin.com/account/datamanagement/exportdata" target="_blank" rel="noopener">garmin.com</a> › Export your data. It arrives by email.</li><li><b>Coros</b> from a computer, at <a href="https://t.coros.com" target="_blank" rel="noopener">Training Hub</a> › Activity List › Export Data, as FIT. It arrives by email.</li><li><b>Suunto</b> in its app: Settings › Account settings › Export data. It arrives by email.</li><li><b>Strava</b> on the website: Settings › My Account › Download or Delete Your Account › Request Your Archive.</li></ul></div>
       <div class="sec"><p>It also reads single GPX, FIT and TCX files.</p></div>`],
-    copia: ['Backup', () => `<div class="sec"><p>The data is only on this phone: back it up from time to time. Maps aren't included.</p>${ls.get('copiaAt') ? `<p>Last backup made here: <b>${fmtDate(ls.get('copiaAt'))}</b></p>` : ''}
+    copia: ['Backup', () => `<div class="sec"><p>Your data is only on this phone${NATIVE ? '' : ': back it up now and then'}. Maps are not included.</p>${NATIVE ? `<p>One is saved every week to Documents › Rutes i cims${ls.get('copiaSola') ? `: latest, <b>${fmtDate(ymd(new Date(ls.get('copiaSola').t)))}</b>` : ''}. If you lose the phone, it's lost too: send yourself one now and then.</p>` : ''}${ls.get('copiaAt') ? `<p>Last one you sent: <b>${fmtDate(ls.get('copiaAt'))}</b></p>` : ''}
       <button class="btn primary block" id="bk" type="button">Export a backup</button><button class="btn block" type="button" data-pick style="margin-top:8px">Restore a backup</button></div>`],
     sobre: ['About the app', () => `<div class="sec"><div class="gran"><b>Rutes i cims</b><span>version ${VERSIO}</span></div></div><div class="sec"><h3>Where the data comes from</h3><ul class="fonts"><li><b>Summits and passes</b> © OpenStreetMap contributors (ODbL)</li><li><b>100 Cims, 3000ers and county high points</b> according to <a href="https://mirador.cat" target="_blank" rel="noopener">mirador.cat</a></li><li><b>Trek huts</b> from each trek's website</li><li><b>Trek tracks</b> OpenStreetMap relations or, if none, calculated with <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a>; elevations from the EU-DEM model via OpenTopoData</li><li><b>Driving time</b> <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">OSRM · FOSSGIS</a>, amb carreteres d'OpenStreetMap (<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">fix the map</a>)</li><li><b>Snow depth</b> MeteoSwiss ICON-CH1 and KNMI HARMONIE, via Open-Meteo (CC BY 4.0), corrected with Meteocat and LWD Tirol stations. Read with om-file-format (GPL-2.0)</li><li><b>Snow</b> contains Copernicus Sentinel-2 data (via Element 84 and AWS); forests © <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0)</li><li><b>Hut opening and places</b> checked when you open the card: hut-reservation.org, entrepyr.eu, refuges.info, camptocamp.org and OpenStreetMap</li><li><b>Hut photos</b> links to refuges.info, camptocamp.org, escursionismo.it, capanneti.ch, Pyrénées Refuges and Refugis Lliures; the app stores none</li><li><b>Huts and shelters</b> <a href="https://www.refuges.info" target="_blank" rel="noopener">refuges.info</a> (CC BY-SA 2.0)</li><li><b>Bike passes</b> list from<a href="https://www.altimetrias.net" target="_blank" rel="noopener">APM · Altimetrías</a> (names and figures of each climb, with a link to its page; we don't use their images or tracks)</li><li><b>Towns</b> <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0)</li><li><b>Whole areas</b> OpenStreetMap map; relief from <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a></li></ul></div>`]};
   const con = !!c.refresh_token, el = $('#p-ajustos');

@@ -60,11 +60,35 @@ const NEU = (() => {
     const m = await createImageBitmap(await r.blob(), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}), cv = new OffscreenCanvas(BN, BN), x = cv.getContext('2d', {willReadFrequently: true}); x.drawImage(m, 0, 0); m.close && m.close(); const d = x.getImageData(0, 0, BN, BN).data, o = new Uint8Array(BN * BN); for (let k = 0; k < o.length; k++) o[k] = d[k * 4] > 127 ? 1 : d[k * 4 + 1] > 127 ? 2 : 0; return o;
   });
   const boscA = async (la0, lo0, la1, lo1) => { const M = new Map(); for (let i = Math.floor(lo0 * 2); i <= Math.floor(lo1 * 2); i++) for (let j = Math.floor(la0 * 2); j <= Math.floor(la1 * 2); j++) M.set(i * 1000 + j, await bosc(i, j).catch(() => null)); return (la, lo) => { const i = Math.floor(lo * 2), j = Math.floor(la * 2), m = M.get(i * 1000 + j); return m ? m[Math.min(BN - 1, Math.floor((j / 2 + .5 - la) * 2 * BN)) * BN + Math.min(BN - 1, Math.floor((lo - i / 2) * 2 * BN))] : 3; }; };
+  /* ---------- la neu ja preparada a GitHub ----------
+     El mateix càlcul, fet un cop al dia amb les imatges originals: trossos de zoom 11 amb, a cada píxel (uns 26 m), si hi ha neu i de quin dia és.
+     On no arriba, o si fa massa dies que no s'actualitza, es mira directament a les imatges com sempre. */
+  const PU = 'https://daniroes.github.io/rutes-i-cims-satellit/', PE = {t: 0, E: null, p: null}, prp = new Map(), curt = ms => self.AbortSignal && AbortSignal.timeout ? {signal: AbortSignal.timeout(ms)} : {};
+  function pEstat() {
+    if (!PE.p || Date.now() - PE.t > 18e5) { PE.t = Date.now(); PE.p = (async () => {
+      if (navigator.onLine) try { const r = await fetch(PU + 'estat.json?' + Math.floor(Date.now() / 18e5), curt(5000)), j = r.ok ? await r.json() : null; PE.E = j && j.neu && j.k && Date.now() / 1000 - j.v < 6 * 86400 ? j : null; kvSet('neuprep', PE.E).catch(() => {}); return; } catch (e) { PE.t = Date.now() - 15e5; }
+      if (!PE.E) PE.E = await kvGet('neuprep').catch(() => null) || null; })(); }
+    return PE.p.then(() => PE.E);
+  }
+  const pTros = (E, x, y) => cau(prp, x + '/' + y + '/' + E.v, 16, async () => {
+    if (!(`${x >> 1}/${y >> 1}` in E.k)) return null; const c = 'https://neu.local/p1/' + x + '/' + y, C = await caches.open(DESAT).catch(() => null), h = C && await C.match(c).catch(() => null); let b = null;
+    if (h && (h.headers.get('x-v') === String(E.v) || !navigator.onLine)) b = await h.arrayBuffer(); else { const r = await fetch(PU + 'n/' + x + '/' + y + '.webp?' + E.v, curt(9000)); if (r.status === 404) return null; if (!r.ok) throw new Error('neu ' + r.status); b = await r.arrayBuffer(); if (C) C.put(c, new Response(b.slice(0), {headers: {'x-v': String(E.v)}})).catch(() => {}); }
+    let dies = null; const v = new DataView(b); for (let p = 12; p + 8 <= b.byteLength;) { const l = v.getUint32(p + 4, true); if (v.getUint32(p) === 0x584d5020) dies = JSON.parse(new TextDecoder().decode(new Uint8Array(b, p + 8, l))).d; p += 8 + l + (l & 1); } if (!Array.isArray(dies)) return null;
+    const m = await createImageBitmap(new Blob([b], {type: 'image/webp'}), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}), cv = new OffscreenCanvas(512, 512), q = cv.getContext('2d', {willReadFrequently: true}); q.drawImage(m, 0, 0); m.close && m.close(); return {d: q.getImageData(0, 0, 512, 512).data, dies};
+  });
+  // omple V (1 sense neu, 2 neu) i D (de quin dia) i torna quants punts ja se saben
+  async function prep(LA, LO, V, D, dies) {
+    const E = await pEstat(); if (!E) return 0; const n = LA.length, M = 2048 * 512, T = new Map(); let fets = 0;
+    for (let i = 0; i < n; i++) { const X = Math.floor(mx(LO[i]) * M), Y = Math.floor(my(LA[i]) * M), k = (X >> 9) * 4096 + (Y >> 9); let q = T.get(k); if (!q) T.set(k, q = []); q.push(i, ((Y & 511) * 512 + (X & 511)) * 4); }
+    await Promise.all([...T].map(async ([k, q]) => { const t = await pTros(E, k >> 12, k & 4095).catch(() => null); if (!t) return; const J = t.dies.map(d => { let j = dies.indexOf(d); if (j < 0) j = dies.push(d) - 1; return j + 1; }); for (let i = 0; i < q.length; i += 2) { const v = t.d[q[i + 1]]; if (v === 1 || v === 2) { V[q[i]] = v; D[q[i]] = J[t.d[q[i + 1] + 1] - 1] || 0; fets++; } else V[q[i]] = 3; } }));
+    return fets;
+  }
   /* què s'hi veu en una llista de punts: es miren les imatges de la més nova a la més vella fins que gairebé no queda cap núvol */
   async function mira(LA, LO, g, max = 9, prou = .02) {
-    const n = LA.length, V = new Uint8Array(n), D = new Uint8Array(n), cels = new Map(); for (let i = 0; i < n; i++) { const k = Math.floor(LO[i] * 2) * 1000 + Math.floor(LA[i] * 2); if (!cels.has(k)) cels.set(k, [LA[i], LO[i]]); }
-    const E = new Map(); for (const L of await Promise.all([...cels.values()].map(([a, b]) => escenes(a, b)))) for (const e of L) E.set(e.id, e); const L = [...E.values()].sort((a, b) => a.t < b.t ? 1 : -1), dies = [], xy = new Map(); if (!L.length) throw new Error('cap imatge');
-    const pas = [...new Set(L.map(e => e.t.slice(0, 10)))]; let falten = n, fets = 0;
+    const n = LA.length, V = new Uint8Array(n), D = new Uint8Array(n), cels = new Map(), dies = []; let falten = n - await prep(LA, LO, V, D, dies).catch(() => 0); if (falten <= n * Math.max(prou, .12)) return {V, D, dies, t: PE.E.t};
+    for (let i = 0; i < n; i++) { const k = Math.floor(LO[i] * 2) * 1000 + Math.floor(LA[i] * 2); if (!cels.has(k)) cels.set(k, [LA[i], LO[i]]); }
+    const E = new Map(); for (const L of await Promise.all([...cels.values()].map(([a, b]) => escenes(a, b)))) for (const e of L) E.set(e.id, e); const L = [...E.values()].sort((a, b) => a.t < b.t ? 1 : -1), xy = new Map(); if (!L.length) throw new Error('cap imatge');
+    const pas = [...new Set(L.map(e => e.t.slice(0, 10)))]; let fets = 0;
     for (const d of pas) {
       if (falten <= n * prou || fets >= max) break; const abans = falten, di = dies.push(d);
       for (const e of L.filter(e => e.t.slice(0, 10) === d)) {
