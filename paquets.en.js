@@ -48,7 +48,7 @@ PK.obre = async (neteja) => {
     for (const [id, c] of B) { L.push(PK.munta(c, c.f, c.o && c.o.f)); R.push({...c, f: undefined, o: c.o && {...c.o, f: undefined}}); }
     if (neteja) for (const n of fora) await d.removeEntry(n).catch(() => {});
   } catch (e) { be = false; }
-  const mida = (a, b) => a.bytes - b.bytes, abans = PK.clau(), vell = PK.L; PK.L = L.sort(mida); PK.mig = mig; if (PK.clau() === abans) PK.L = vell;
+  const mida = (a, b) => a.bytes - b.bytes, abans = PK.clau(), vell = PK.L; PKM.clear(); PK.L = L.sort(mida); PK.mig = mig; if (PK.clau() === abans) PK.L = vell;
   if (be) try { self.localStorage && self.localStorage.setItem('ric-pk', JSON.stringify(R.sort(mida))); } catch (e) {}
   return PK.L;
 };
@@ -69,7 +69,7 @@ PK.tros_ = async (k, z, x, y) => {
   const N = 2 ** z, lo = X => X / N * 360 - 180, la = Y => Math.atan(Math.sinh(Math.PI * (1 - 2 * Y / N))) * 180 / Math.PI;
   const C = [[la(y), lo(x)], [la(y), lo(x + 1)], [la(y + 1), lo(x)], [la(y + 1), lo(x + 1)]], n = p => C.filter(c => PK.dins(p, ...c)).length;
   for (const p of PK.L.map(p => [n(p), p]).sort((a, b) => b[0] - a[0]).map(q => q[1])) {
-    if (!p.T[k]) continue; const r = await p.T[k].getZxy(z, x, y).catch(() => null); if (r) return r.data;
+    if (!p.T[k]) continue; const r = await p.T[k].getZxy(z, x, y).catch(() => { PK.mal = true; return null; }); if (r) return r.data;
   }
   return null;
 };
@@ -122,10 +122,10 @@ PK.aprima = async id => {
   const n = await PK.cap(await (await d.getFileHandle(nom)).getFile()).catch(() => null); if (!n || n.bytes !== tot) { await d.removeEntry(nom).catch(() => {}); return false; } await d.removeEntry(p.fitxer).catch(() => {}); return true;
 };
 if (self.addProtocol && !self.document && !PK.carrega) {   // als fils de MapLibre
-  PK.carrega = PK.obre(); let vist = Date.now();
+  PK.carrega = PK.obre(); let vist = Date.now(), ob = null, gen = 0;
   self.addProtocol('pk', async p => {
-    const [, k, z, x, y] = /pk:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/.exec(p.url); let d = await PK.tros(k, +z, +x, +y);
-    if (!d && Date.now() - vist > 3000) { vist = Date.now(); PK.carrega = PK.obre(); d = await PK.tros(k, +z, +x, +y); }   // potser hi ha un paquet nou o n'han tret un
+    const [, k, z, x, y] = /pk:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/.exec(p.url), g = gen; let d = await PK.tros(k, +z, +x, +y);
+    if (!d && (PK.mal || ob || gen !== g || Date.now() - vist > 3000)) { if (!ob && gen === g) { vist = Date.now(); PK.mal = false; ob = PK.carrega = PK.obre(); ob.finally(() => { gen++; ob = null; }); } if (ob) await ob; d = await PK.tros_(k, +z, +x, +y); }   // potser hi ha un paquet nou o n'han tret un
     if (!d) { if (k === 'h') throw new Error('no relief'); return {data: new ArrayBuffer(0)}; } return {data: d};
   });
 }

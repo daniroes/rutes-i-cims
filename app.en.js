@@ -2621,7 +2621,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const senseTmp = p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_')), savePlans = () => DB.set('plans', st.plans.map(senseTmp));
-const VERSIO = 122;
+const VERSIO = 123;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -5536,7 +5536,7 @@ async function moMira(ara) {
 }
 // n'hi ha un de més nou que el que tens?
 const moNou = p => { const c = moC(), x = p && c && c.L[p.id]; return x && x.v > (p.v || MODES0) + 3 * 86400 ? x : null; }, moZ = (p, x) => ({id: p.id + '.o', nom: p.nom, bytes: x.bytes, v: x.v, web: [MO.u + p.id + '/'], tall: 1e6, sol: true});
-const moDia = d => /^\d{4}-\d\d-\d\d/.test(d) ? fmtDate(d.slice(0, 10)) : esc(d.replace(' gen. ', ' Jan ').replace(' des. ', ' Dec '));
+const moDia = d => /^\d{4}-\d\d-\d\d/.test(d) ? fmtDate(d.slice(0, 10)).replace(/ del? /g, ' ') : esc(d);
 async function moBaixa(p, callat) { const x = moNou(p); if (x && !PKB.on) await pkBaixa({...moZ(p, x), callat}); }
 /* ---------- el satèl·lit recent d'una serralada sencera ----------
    Els mateixos trossos de sempre, tots. En actualitzar, només es baixen els quadres que han canviat. */
@@ -6907,7 +6907,7 @@ function pkFiles(curt) {
     const mn = p && moNou(p), mo = mn && moZ(p, mn), mb = mo && PKB.on?.id === mo.id, mm = mo && !mb && pkFet(mo) > 0;
     if (p) return `<li><div>${tinc(p)}${mb || mm ? `<div data-pkb="${esc(mo.id)}">${pkBarra(mo)}</div>` : ''}</div>${te(p, mb ? '<button class="btn ghost" type="button" data-pkstop>Stop</button>' : mo ? `<button class="btn primary" type="button" data-mob="${esc(p.id)}">${mm ? 'Continue' : `Update (${fmtMB(mo.bytes)})`}</button>` : base && p.orig !== z.bytes ? b('Update') : '')}</li>`;
     return `<li><div><div class="nm">${esc(z.nom)}</div><div class="mt">${curt ? '' : esc(z.que) + ' · '}${fmtMB(z.bytes)}</div></div><div class="rt mpb">${b('Download')}</div></li>`;
-  }).concat(altres.map(p => `<li><div>${tinc(p)}</div>${te(p)}</li>`)).join('');
+  }).concat(altres.map(p => { const mn = moNou(p), mo = mn && moZ(p, mn), mb = mo && PKB.on?.id === mo.id, mm = mo && !mb && pkFet(mo) > 0; return `<li><div>${tinc(p)}${mb || mm ? `<div data-pkb="${esc(mo.id)}">${pkBarra(mo)}</div>` : ''}</div>${te(p, mb ? '<button class="btn ghost" type="button" data-pkstop>Stop</button>' : mo ? `<button class="btn primary" type="button" data-mob="${esc(p.id)}">${mm ? 'Continue' : `Update (${fmtMB(mo.bytes)})`}</button>` : '')}</li>`; })).join('');
   const falta = cat.some(z => !PK.L.some(p => p.id === z.id)), nota = !falta ? '' : !base ? 'Direct download isn\'t enabled yet: for now, choose the area\'s file.' : pkNatiu() || cat.some(z => z.web) ? 'Better on wifi. Don\'t close the app while it downloads; if it\'s cut off, it resumes.' : 'It downloads with the browser. When done, add the file in Settings › Offline maps.';
   return `<ul class="list mpl">${f}</ul><p class="hint">Source: paths, difficulty, summits and huts from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>; relief and contours from <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a>.</p>${nota ? `<p class="hint">${nota}</p>` : ''}`;
 }
