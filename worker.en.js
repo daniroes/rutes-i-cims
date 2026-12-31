@@ -53,7 +53,7 @@ function prepare(d) {
   const {lat, lon, ele} = dec3(d.poly), n = lat.length, xs = new Float64Array(n), ys = new Float64Array(n);
   let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
   for (let i = 0; i < n; i++) { const x = mx(lon[i]), y = my(lat[i]); xs[i] = x; ys[i] = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  T.set(d.id, {id: d.id, poly: d.poly, lat, lon, ele, xs, ys, bb: [x0, y0, x1, y1], hasEle: !!d.ele, mode: d.mode, date: d.date || '', year: (d.date || '').slice(0, 4), lowres: !!d.lowres, time: d.time, dist: d.dist, unides: d.unides});
+  T.set(d.id, {id: d.id, poly: d.poly, lat, lon, ele, xs, ys, bb: [x0, y0, x1, y1], hasEle: !!d.ele, mode: d.mode, date: d.date || '', year: (d.date || '').slice(0, 4), lowres: !!d.lowres, time: d.time, dist: d.dist, unides: d.unides, tt: d.tt, strava: d.strava});
   return {id: d.id, bb: [x0, y0, x1, y1]};
 }
 const post = (ev, data, tr) => self.postMessage({ev, ...data}, tr || []);
@@ -324,6 +324,36 @@ async function putDocs(docs, opts = {}) {
   await sendAuto();
 }
 
+/* ---------- els temps a cada port ----------
+   S: vessants [{km, P: punts al 0, 3, 6, 10, 30, 50, 70, 90 i 100 % de la distància, amb la part del desnivell feta}].
+   Per a cada sortida de bici que arriba a dalt venint de baix, els segons de la pujada. Si s'hi entra una mica més amunt de l'inici (fins al 10 %), g diu quina part en falta. */
+function visites(t, la, lo, R) {
+  const kx = 111320 * Math.cos(la * Math.PI / 180), n = t.lat.length, O = []; let b = null;
+  for (let i = 0; i < n - 1; i++) { const ax = (t.lon[i] - lo) * kx, ay = (t.lat[i] - la) * 110540, bx = (t.lon[i + 1] - lo) * kx, by = (t.lat[i + 1] - la) * 110540, dx = bx - ax, dy = by - ay, u = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1e-9))), d = Math.hypot(ax + u * dx, ay + u * dy); if (d < R) { if (!b || d < b.d) b = {p: i + u, d}; } else if (b && Math.hypot(bx, by) > R * 1.5) { O.push(b.p); b = null; } }
+  if (b) O.push(b.p); return O;
+}
+function poTemps(S) {
+  const O = S.map(() => []);
+  for (const t of T.values()) {
+    if (t.mode !== 'bici' || t.lowres) continue; const [x0, y0, x1, y1] = t.bb, dins = (la, lo) => { const x = mx(lo), y = my(la); return x > x0 - 3e-6 && x < x1 + 3e-6 && y > y0 - 3e-6 && y < y1 + 3e-6; };
+    S.forEach((s, i) => {
+      const P_ = s.P, D = P_[P_.length - 1]; if (!dins(D[0], D[1]) || !dins(P_[4][0], P_[4][1])) return; const dalt = visites(t, D[0], D[1], 90); if (!dalt.length) return; const V = P_.slice(0, -1).map(p => visites(t, p[0], p[1], 60)); let min = -1;
+      for (const z of dalt) for (let k = 0; k < 4; k++) {
+        let q = z; for (let j = V.length - 1; j >= 4 && q != null; j--) q = V[j].filter(v => v < q).pop(); if (q == null) break; const a = V[k].filter(v => v < q && v > min).pop(); if (a == null) continue;
+        let m = 0; for (let j = Math.floor(a); j < z; j++) { const f = Math.min(z, j + 1) - Math.max(a, j); m += f * Math.hypot((t.lat[j + 1] - t.lat[j]) * 110.54, (t.lon[j + 1] - t.lon[j]) * 111.32 * Math.cos(t.lat[j] * Math.PI / 180)); } const km = s.km * (1 - [0, .03, .06, .1][k]); if (m > km * 1.25 || m < km * .8) continue;
+        if (t.tt && !t.hr) t.hr = RIC.decT(t.tt); const h = t.hr, H = p => { const j = Math.min(h.length - 2, Math.floor(p)); return h[j] + (p - j) * (h[j + 1] - h[j]); };
+        O[i].push({id: t.id, date: t.date, s: h && h.length === t.lat.length ? Math.round(H(z) - H(a)) || null : null, g: P_[k][2], strava: t.strava || null}); min = z; break;
+      }
+    });
+  }
+  return O;
+}
+// les hores d'una sortida que ja hi era: cada punt desat agafa la del punt de Strava més proper, sempre endavant
+async function posaTT({tid, ll, tm}) {
+  const d = await dbGet(tid), t = T.get(tid); if (!d || !t) return false; const n = t.lat.length, H = []; let j = 0;
+  for (let i = 0; i < n; i++) { let b = j, m = 1e9, k = j; const kx = Math.cos(t.lat[i] * Math.PI / 180); for (; k < ll.length; k++) { const q = ((ll[k][0] - t.lat[i]) ** 2 + ((ll[k][1] - t.lon[i]) * kx) ** 2) * 1.2364e10; if (q < m) { m = q; b = k; if (q < 2) break; } else if (m < 60 && q > 4e4) break; } if (i === n - 1) b = ll.length - 1; H.push(tm[b]); j = b; }
+  d.tt = RIC.encT(H); await dbPut([d]); t.tt = d.tt; delete t.hr; return true;
+}
 /* ---------- importar ---------- */
 async function importFiles(files, id, metes = {}, unir = false) {
   const byTime = new Map();
@@ -701,6 +731,8 @@ self.onmessage = async e => {
       case 'suggest': r = suggest(e.data); break;
       case 'view': r = view(e.data); break;
       case 'track': r = profile(e.data.tid); break;
+      case 'poTemps': r = poTemps(e.data.S); break;
+      case 'posaTT': r = await posaTT(e.data); break;
       case 'trek': r = await trek(e.data.gid, e.data.mode); break;
       case 'covers': r = await covers(e.data.items); break;
       case 'tiles': r = await tilesOf(e.data.gid); break;

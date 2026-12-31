@@ -110,7 +110,10 @@ function modeOf(kind, dist, secs, gain) {
   return 'bici';
 }
 
-/* Converteix punts [lat, lon, ele] en el document que es desa */
+/* Els segons de cada punt des del primer: diferències, en base 64 */
+function encT(T) { let s = '', u = T[0]; for (const t of T) { let v = Math.max(0, Math.round((t ?? u) - u)); u += v; while (v >= 32) { s += String.fromCharCode((32 | (v & 31)) + 63); v >>= 5; } s += String.fromCharCode(v + 63); } return s; }
+function decT(s) { const O = []; let t = 0; for (let i = 0; i < s.length;) { let r = 0, h = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << h; h += 5; } while (b >= 32); O.push(t += r); } return O; }
+/* Converteix punts [lat, lon, ele, segons] en el document que es desa */
 function toDoc(id, name, time, mode, pts, src, extra) {
   const s = stats(pts);
   let tol = 4, simp = simplify(pts, tol);
@@ -118,7 +121,7 @@ function toDoc(id, name, time, mode, pts, src, extra) {
   return Object.assign({
     id, name: name || 'Route', time: time || '', date: (time || '').slice(0, 10), mode, src, lowres: false,
     dist: Math.round(s.dist), gain: Math.round(s.gain), maxEle: s.maxEle == null ? null : Math.round(s.maxEle),
-    ele: s.hasEle, n: simp.length, poly: encode(simp),
+    ele: s.hasEle, n: simp.length, poly: encode(simp), ...(mode === 'bici' && simp[0][3] != null ? {tt: encT(simp.map(p => p[3]))} : {}),
   }, extra || {});
 }
 
@@ -143,7 +146,7 @@ function parseGPX(text, fname) {
     const body = m[2] || '', e = first(RE_ELE, body), tm = first(RE_TIME, body);
     if (tm) { t0 = t0 || tm; t1 = tm; const t = Date.parse(tm) / 1000; if (pp && t > tp) { const dt = t - tp, v = hav(pp, [lat, lon]) / dt; if (v > .15) mov += dt <= 180 ? dt : 45; } tp = t; pp = [lat, lon]; }
     const ev = e == null ? NaN : parseFloat(e);
-    pts.push([lat, lon, isFinite(ev) ? ev : null]);
+    pts.push([lat, lon, isFinite(ev) ? ev : null, tm ? Date.parse(tm) / 1000 : null]);
   }
   const trk = first(new RegExp('<' + NS + '(?:trk|rte)\\b[^>]*>([\\s\\S]*?)<' + NS + '(?:trkseg|rtept)\\b', 'i'), text) || '';
   const name = unxml(first(RE_NAME, trk) || first(RE_NAME, text.slice(0, 4000))) || fname.replace(/\.[^.]+$/, '');
@@ -160,7 +163,7 @@ function parseTCX(text, fname) {
     if (la == null || lo == null) continue;
     const al = first(rAl, b), tm = first(rT, b);
     if (tm) { t0 = t0 || tm; t1 = tm; mt.punt(Date.parse(tm) / 1000, +la, +lo); }
-    pts.push([+la, +lo, al == null ? null : +al]);
+    pts.push([+la, +lo, al == null ? null : +al, tm ? Date.parse(tm) / 1000 : null]);
   }
   const sport = (/<(?:[A-Za-z0-9_]+:)?Activity\b[^>]*Sport\s*=\s*["']([^"']+)/i.exec(text) || [])[1];
   const notes = unxml(first(reTag('Notes'), text));
@@ -197,7 +200,7 @@ function parseFIT(u8, fname) {
       const la = get(d, q, 0), lo = get(d, q, 1);
       if (la != null && lo != null) {
         const e78 = get(d, q, 78), e2 = e78 != null ? null : get(d, q, 2), alt = e78 != null ? e78 / 5 - 500 : e2 != null ? e2 / 5 - 500 : null;
-        pts.push([la * 180 / 2147483648, lo * 180 / 2147483648, alt]);
+        pts.push([la * 180 / 2147483648, lo * 180 / 2147483648, alt, ts ?? null]);
         if (ts != null) { if (firstTs == null) firstTs = ts; mt.punt(ts, la * 180 / 2147483648, lo * 180 / 2147483648); }
       }
     } else {
@@ -254,7 +257,7 @@ function fileToDoc(u8, fname, meta) {
   const s = stats(r.pts);
   const mode = modeOf(meta?.type || r.kind || r.name, s.dist, r.secs, s.gain);
   const sid = meta?.id || (fname.match(/(?:^|\/)(\d{6,})\.(?:fit|gpx|tcx)/i) || [])[1];
-  const id = sid ? 's' + sid : 'g' + hash(`${r.name}|${r.time}|${r.pts.length}|${r.pts[0]}`);
+  const id = sid ? 's' + sid : 'g' + hash(`${r.name}|${r.time}|${r.pts.length}|${r.pts[0].slice(0, 3)}`);
   return toDoc(id, meta?.name || r.name, r.time, mode, r.pts, sid ? 'strava' : 'fitxer', {...(sid ? {strava: +sid} : {}), kind: meta?.type || r.kind || '', ...(r.app ? {app: 1} : {}), ...(r.mov > 60 ? {mt: Math.round(r.mov), et: Math.round(r.secs)} : {})});
 }
 
@@ -366,5 +369,5 @@ function concat(chunks) {
   return out;
 }
 
-self.RIC = {hav, stats, simplify, encode, decode2, decode3, modeOf, toDoc, fileToDoc, readStravaZip, parseFIT, parseGPX, parseTCX, hash};
+self.RIC = {hav, stats, simplify, encT, decT, encode, decode2, decode3, modeOf, toDoc, fileToDoc, readStravaZip, parseFIT, parseGPX, parseTCX, hash};
 })();
