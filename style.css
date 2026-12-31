@@ -1207,3 +1207,6 @@ i.o.r,.obm.r{background:#d3372c!important;color:#fff!important}i.o.t,.obm.t{back
 
 /* v120 */
 .frn{display:flex;align-items:center;justify-content:space-between;padding:10px 0 2px;color:var(--mute);font-size:15px}.cds{margin:4px 0 10px;padding-left:0!important;padding-right:0!important}#frM{font-size:14.5px;line-height:1.4}
+
+/* v121 */
+#cdS .hint{margin:2px 0 0}#cdS .cds{margin:0}

@@ -640,6 +640,7 @@ self.onmessage = async e => {
       case 'pkcomenca': r = await PK.comenca(e.data.pid, e.data.bytes); break;
       case 'pkescriu': r = PK.escriu(e.data.off, e.data.b); break;
       case 'pkatura': r = PK.atura(); break;
+      case 'pkaprima': r = await PK.aprima(e.data.pid); break;
       case 'pkacaba': r = await PK.acaba(); break;
       case 'pkimporta': { let u = 0; r = await PK.importa(e.data.f, (a, b) => { if (Date.now() - u > 300) { u = Date.now(); self.postMessage({ev: 'paquet', a, b}); } }); break; }
       case 'trails': r = await trails(e.data.keys, e.data.force); break;

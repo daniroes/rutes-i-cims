@@ -17,29 +17,36 @@ PK.cap = async f => {
   const j = JSON.parse(await f.slice(10, 10 + n).text()), tot = 10 + n + j.parts.reduce((s, p) => s + p.len, 0);
   return f.size >= tot ? {...j, base: 10 + n, bytes: tot} : null;
 };
+/* Un paquet pot tenir el mapa en un fitxer a part (sol: 'o'), més nou que el de dins: cada mes només se'n canvia aquest. */
+PK.quin = c => c.sol ? c.id + '.' + c.sol : c.id; PK.pre = id => id.replace(/[^\w-]/g, '') + '-';
 // el que hi havia l'última vegada, sense obrir cap fitxer: així el mapa surt de seguida. Els fitxers s'obren quan se'n demana un tros, i tot es repassa després
-PK.clau = () => PK.L.map(p => p.fitxer + p.bytes + p.data).join('|');
+PK.clau = () => PK.L.map(p => p.fitxer + p.bytes + p.data + (p.o ? p.o.fitxer : '')).join('|');
+// els trossos d'un paquet: cada part, del seu fitxer
+PK.munta = (c, f, fo) => {
+  const p = {id: c.id, nom: c.nom, data: c.o ? c.o.data : c.data, v: c.o ? c.o.v : c.v || 0, bb: c.bb, pol: c.pol, bytes: c.bytes + (c.o ? c.o.bytes : 0), orig: c.orig || c.bytes, fitxer: c.fitxer, o: c.o, T: {}}; let o = c.base;
+  for (const q of c.parts) { p.T[q.k] = new pmtiles.PMTiles(new PkTros(f, o, q.len, c.fitxer + q.k)); o += q.len; } if (c.o) p.T.o = new pmtiles.PMTiles(new PkTros(fo, c.o.base, c.o.len, c.o.fitxer + 'o')); return p;
+};
+PK.mandra = nom => { let F = null; return () => F || (F = PK.dir().then(d => d.getFileHandle(nom)).then(h => h.getFile()).catch(e => { F = null; throw e; })); };
 PK.rapid = () => {
   let R = null; try { R = JSON.parse(self.localStorage.getItem('ric-pk')); } catch (e) {} if (!R || !R.length) return false;
-  PK.L = R.map(c => {
-    let F = null; const f = () => F || (F = PK.dir().then(d => d.getFileHandle(c.fitxer)).then(h => h.getFile()).catch(e => { F = null; throw e; }));
-    const p = {id: c.id, nom: c.nom, data: c.data, bb: c.bb, pol: c.pol, bytes: c.bytes, fitxer: c.fitxer, T: {}}; let o = c.base;
-    for (const q of c.parts) { p.T[q.k] = new pmtiles.PMTiles(new PkTros(f, o, q.len, c.fitxer + q.k)); o += q.len; } return p;
-  }); return true;
+  PK.L = R.map(c => PK.munta(c, PK.mandra(c.fitxer), c.o && PK.mandra(c.o.fitxer))); return true;
 };
 PK.obre = async (neteja) => {
-  const L = [], mig = {}, R = []; let be = true;
+  const mig = {}, B = new Map(), O = new Map(), R = [], fora = []; let L = [], be = true;
   try {
     const d = await PK.dir();
     for await (const [nom, h] of d.entries()) {
       if (h.kind !== 'file') continue;
       let c = null; const f = await h.getFile(); try { c = await PK.cap(f); } catch (e) {}
       if (!c && nom.endsWith('.part')) { mig[nom] = f.size; continue; }   // una baixada a mitges: es pot continuar
-      if (!c) { if (neteja) await d.removeEntry(nom).catch(() => {}); continue; }   // una còpia que es va quedar a mitges
-      const p = {id: c.id, nom: c.nom, data: c.data, bb: c.bb, pol: c.pol, bytes: c.bytes, fitxer: nom, T: {}}; let o = c.base;
-      for (const q of c.parts) { p.T[q.k] = new pmtiles.PMTiles(new PkTros(f, o, q.len, nom + q.k + f.lastModified)); o += q.len; }
-      L.push(p); R.push({...p, T: undefined, base: c.base, parts: c.parts.map(q => ({k: q.k, len: q.len}))});
+      if (!c) { fora.push(nom); continue; }   // una còpia que es va quedar a mitges
+      const q = {id: c.id, nom: c.nom, data: c.data, v: c.v || 0, bb: c.bb, pol: c.pol, bytes: c.bytes, orig: c.orig, fitxer: nom, base: c.base, parts: c.parts.map(q => ({k: q.k, len: q.len})), f}, M = c.sol ? O : B, a = M.get(c.id);
+      // si n'hi ha dos d'iguals (es va tallar just al final), es queda el més nou o el que ja és aprimat
+      if (!a || (c.sol ? q.v > a.v : !!q.orig && !a.orig)) { if (a) fora.push(a.fitxer); M.set(c.id, q); } else fora.push(nom);
     }
+    for (const [id, o] of O) { const c = B.get(id); if (!c || o.v <= c.v) fora.push(o.fitxer); else c.o = {fitxer: o.fitxer, base: o.base, len: o.parts[0].len, bytes: o.bytes, v: o.v, data: o.data, f: o.f}; }
+    for (const [id, c] of B) { L.push(PK.munta(c, c.f, c.o && c.o.f)); R.push({...c, f: undefined, o: c.o && {...c.o, f: undefined}}); }
+    if (neteja) for (const n of fora) await d.removeEntry(n).catch(() => {});
   } catch (e) { be = false; }
   const mida = (a, b) => a.bytes - b.bytes, abans = PK.clau(), vell = PK.L; PK.L = L.sort(mida); PK.mig = mig; if (PK.clau() === abans) PK.L = vell;
   if (be) try { self.localStorage && self.localStorage.setItem('ric-pk', JSON.stringify(R.sort(mida))); } catch (e) {}
@@ -70,21 +77,21 @@ PK.tros_ = async (k, z, x, y) => {
 PK.importa = async (f, avis) => {
   const c = await PK.cap(f); if (!c) throw new Error('this file isn\'t a map pack, or wasn\'t fully downloaded');
   const est = await navigator.storage.estimate().catch(() => null); if (est && est.quota - est.usage < c.bytes * 1.05) throw new Error('there isn\'t enough space on the phone');
-  const d = await PK.dir(), nom = c.id.replace(/[^\w-]/g, '') + '-' + Date.now().toString(36) + '.ricmapa', h = await (await d.getFileHandle(nom, {create: true})).createSyncAccessHandle();
+  const d = await PK.dir(), nom = PK.pre(PK.quin(c)) + Date.now().toString(36) + '.ricmapa', h = await (await d.getFileHandle(nom, {create: true})).createSyncAccessHandle();
   try {
     const S = 8 << 20;
     for (let o = 0; o < c.bytes; o += S) { const b = new Uint8Array(await f.slice(o, Math.min(o + S, c.bytes)).arrayBuffer()); if (!o) b.fill(0, 0, 6); if (h.write(b, {at: o}) !== b.length) throw new Error('there isn\'t enough space on the phone'); avis && avis(Math.min(o + S, c.bytes), c.bytes); }
     h.flush(); h.write(new TextEncoder().encode(PK.MAGIC), {at: 0}); h.flush(); h.close();
   } catch (e) { try { h.close(); } catch (x) {} await d.removeEntry(nom).catch(() => {}); throw e; }
-  for await (const [n, g] of d.entries()) if (n !== nom) { const x = await PK.cap(await g.getFile()).catch(() => null); if (x && x.id === c.id) await d.removeEntry(n).catch(() => {}); }   // la versió antiga del mateix paquet
+  for await (const [n, g] of d.entries()) if (n !== nom) { const x = await PK.cap(await g.getFile()).catch(() => null); if (x && PK.quin(x) === PK.quin(c)) await d.removeEntry(n).catch(() => {}); }   // la versió antiga del mateix paquet
   return {id: c.id, nom: c.nom, bytes: c.bytes};
 };
 // baixada des d'Internet, a trossos i en ordre: la mida del fitxer diu per on anava. La marca del començament es posa al final
 let DL = null;
-PK.nomPart = (id, bytes) => id.replace(/[^\w-]/g, '') + '-' + bytes + '.part';
+PK.nomPart = (id, bytes) => PK.pre(id) + bytes + '.part';
 PK.comenca = async (id, bytes) => {
   if (DL) { DL.h.close(); DL = null; }
-  const d = await PK.dir(), nom = PK.nomPart(id, bytes); for await (const [n, g] of d.entries()) if (n !== nom && n.startsWith(id + '-') && n.endsWith('.part') && !await PK.cap(await g.getFile()).catch(() => null)) await d.removeEntry(n).catch(() => {});   // restes a mitges d'una altra versió; el que ja és sencer es queda fins que hi hagi el nou
+  const d = await PK.dir(), nom = PK.nomPart(id, bytes); for await (const [n, g] of d.entries()) if (n !== nom && n.startsWith(PK.pre(id)) && n.endsWith('.part') && !await PK.cap(await g.getFile()).catch(() => null)) await d.removeEntry(n).catch(() => {});   // restes a mitges d'una altra versió; el que ja és sencer es queda fins que hi hagi el nou
   const h = await (await d.getFileHandle(nom, {create: true})).createSyncAccessHandle(); let fet = h.getSize(); if (fet > bytes) { h.truncate(0); fet = 0; }
   const est = await navigator.storage.estimate().catch(() => null); if (est && est.quota - est.usage < (bytes - fet) * 1.05) { if (est.quota < 1.1e9 && bytes > 1e9) { h.close(); throw new Error('a map this big needs iOS 17 or newer'); } h.close(); if (!fet) await d.removeEntry(nom).catch(() => {}); throw new Error('there isn\'t enough space on the phone'); }
   DL = {h, id, nom, bytes, fet}; return fet;
@@ -98,11 +105,22 @@ PK.atura = () => { if (DL) { DL.h.flush(); DL.h.close(); DL = null; } return tru
 PK.acaba = async () => {
   const {h, id, nom, bytes, fet} = DL; if (fet !== bytes) throw new Error('a part of the file is missing'); h.flush(); h.write(new TextEncoder().encode(PK.MAGIC), {at: 0}); h.flush(); h.close(); DL = null;
   const d = await PK.dir(), c = await PK.cap(await (await d.getFileHandle(nom)).getFile()).catch(() => null);
-  if (!c || c.id !== id || c.bytes !== bytes) { await d.removeEntry(nom).catch(() => {}); throw new Error('the file arrived damaged; try again'); }
-  for await (const [n, g] of d.entries()) if (n !== nom) { const x = await PK.cap(await g.getFile()).catch(() => null); if (x && x.id === id) await d.removeEntry(n).catch(() => {}); }
+  if (!c || PK.quin(c) !== id || c.bytes !== bytes) { await d.removeEntry(nom).catch(() => {}); throw new Error('the file arrived damaged; try again'); }
+  for await (const [n, g] of d.entries()) if (n !== nom) { const x = await PK.cap(await g.getFile()).catch(() => null); if (x && PK.quin(x) === id) await d.removeEntry(n).catch(() => {}); }
   return {id, nom: c.nom, bytes};
 };
-PK.esborra = async id => { const p = PK.L.find(q => q.id === id); if (p) await (await PK.dir()).removeEntry(p.fitxer); };
+PK.esborra = async id => { const p = PK.L.find(q => q.id === id), d = await PK.dir(); if (p) { if (p.o) await d.removeEntry(p.o.fitxer).catch(() => {}); await d.removeEntry(p.fitxer); } };
+/* amb el mapa nou a part, el de dins del paquet ja no fa cap servei: es torna a escriure només amb el relleu. Si no hi ha prou espai, es queda com està */
+PK.aprima = async id => {
+  await PK.obre(); const d = await PK.dir(), p = PK.L.find(q => q.id === id); if (!p || !p.o) return false; const f = await (await d.getFileHandle(p.fitxer)).getFile(), c = await PK.cap(f); if (!c || !c.parts.some(q => q.k === 'o')) return false;
+  let o = c.base; const P = []; for (const q of c.parts) { if (q.k !== 'o') P.push([o, q]); o += q.len; } if (!P.length) return false; const {base, bytes, ...j} = c, t = new TextEncoder().encode(JSON.stringify({...j, orig: c.orig || c.bytes, parts: P.map(q => q[1])})), tot = 10 + t.length + P.reduce((a, q) => a + q[1].len, 0);
+  const est = await navigator.storage.estimate().catch(() => null); if (est && est.quota - est.usage < tot * 1.05) return false; const nom = PK.pre(id) + 'r' + Date.now().toString(36) + '.ricmapa', h = await (await d.getFileHandle(nom, {create: true})).createSyncAccessHandle();
+  try {
+    const cap = new Uint8Array(10 + t.length); new DataView(cap.buffer).setUint32(6, t.length, true); cap.set(t, 10); let w = 0; const esc = b => { if (h.write(b, {at: w}) !== b.length) throw new Error('there isn\'t enough space on the phone'); w += b.length; }; esc(cap);
+    for (const [a, q] of P) for (let i = 0; i < q.len; i += 8 << 20) esc(new Uint8Array(await f.slice(a + i, a + Math.min(i + (8 << 20), q.len)).arrayBuffer())); h.flush(); h.write(new TextEncoder().encode(PK.MAGIC), {at: 0}); h.flush(); h.close();
+  } catch (e) { try { h.close(); } catch (x) {} await d.removeEntry(nom).catch(() => {}); return false; }
+  const n = await PK.cap(await (await d.getFileHandle(nom)).getFile()).catch(() => null); if (!n || n.bytes !== tot) { await d.removeEntry(nom).catch(() => {}); return false; } await d.removeEntry(p.fitxer).catch(() => {}); return true;
+};
 if (self.addProtocol && !self.document && !PK.carrega) {   // als fils de MapLibre
   PK.carrega = PK.obre(); let vist = Date.now();
   self.addProtocol('pk', async p => {

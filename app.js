@@ -2484,7 +2484,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const senseTmp = p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_')), savePlans = () => DB.set('plans', st.plans.map(senseTmp));
-const VERSIO = 120;
+const VERSIO = 121;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -3481,7 +3481,7 @@ async function startFollow(pl, resumed) {
   // si en 20 s no arriba cap posició, avisa (el GPS pot estar apagat encara que hi hagi permís)
   setTimeout(() => { if (st.follow === F && !F.fix) { F.gpsErr = 'No arriba cap posició: tens la ubicació (GPS) activada?'; updateFollowUI(); } }, 20000);
   clearInterval(st.folT); st.folT = setInterval(() => { if (!document.hidden) updateFollowUI(); }, 30000);   // l'hora d'arribada avança encara que t'aturis
-  if (!navigator.onLine && pl && !(st.base === 'sat' && satFix()[pl.id])) { const r = planRegs(pl.id).find(([, r]) => r.done); if (r && st.base !== regSrc(r[1])) { const a = baseAbans || st.base; setBase(regSrc(r[1]), true); baseAbans = a; applyOV(); } }
+  if (!navigator.onLine && pl && !(st.base === 'sat' && (satFix()[pl.id] || FP.zona(...cxInici(pl))))) { const r = planRegs(pl.id).find(([, r]) => r.done); if (r && st.base !== regSrc(r[1])) { const a = baseAbans || st.base; setBase(regSrc(r[1]), true); baseAbans = a; applyOV(); } }
   if (!lliure && !resumed) enquadraF(F);
   invalidate('perfer', 'rutes');
   if (lliure || resumed) await grava(F, resumed, vell);
@@ -3991,18 +3991,21 @@ const FP = (() => {
   const lru = (m, k, v, max) => { m.delete(k); m.set(k, v); if (m.size > max) { const q = m.keys().next().value, w = m.get(q); m.delete(q); w.m && w.m.close && w.m.close(); } };
   // l'última que se sap serveix de seguida i es mira de fons si n'hi ha una de nova
   function estat() {
-    if (!vo && navigator.onLine && Date.now() - t > (E ? 30 : 5) * 6e4) vo = fetch(URL_ + 'estat.json?' + Math.floor(Date.now() / 18e5), esp(5000)).then(async r => { t = Date.now(); if (r.status === 404) { E = null; ls.set('satE', null); } else if (r.ok) { const j = await r.json(), a = E; if (j.v && j.z && j.bb) { E = {v: j.v, z: j.z, bb: j.bb, k: j.k}; ls.set('satE', E); if (a && a.v !== E.v) { dec.clear(); const l = ftCapa(); if (l && l._map) l.redraw(); } } } }).catch(() => { t = Date.now() - (E ? 28 : 4) * 6e4; }).finally(() => { vo = null; });
+    if (!vo && navigator.onLine && Date.now() - t > (E ? 30 : 5) * 6e4) vo = fetch(URL_ + 'estat.json?' + Math.floor(Date.now() / 18e5), esp(5000)).then(async r => { t = Date.now(); if (r.status === 404) { E = null; ls.set('satE', null); } else if (r.ok) { const j = await r.json(), a = E; if (j.v && j.z && j.bb) { E = {v: j.v, z: j.z, bb: j.bb, k: j.k, kv: j.kv, zb: j.zb}; ls.set('satE', E); if (a && a.v !== E.v) { dec.clear(); const l = ftCapa(); if (l && l._map) l.redraw(); } } } }).catch(() => { t = Date.now() - (E ? 28 : 4) * 6e4; }).finally(() => { vo = null; });
     return E || vo && Promise.race([vo, espera(900)]).then(() => E);
   }
   const dins = (E, z, x, y) => { const s = 2 ** z, lo = (x + .5) / s * 360 - 180, la = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / s))) * 180 / Math.PI, B = E.bb; if (E.k && !(z >= 10 && `${x >> z - 10}/${y >> z - 10}` in E.k)) return false; return z >= E.z[0] && lo > B[0] && lo < B[2] && la > B[1] && la < B[3] && !(navigator.onLine && Date.now() / 1000 - E.v > 6 * 86400); };
   function dates(b) { const v = new DataView(b), n = b.byteLength; for (let p = 12; p + 8 <= n;) { const l = v.getUint32(p + 4, true); if (v.getUint32(p) === 0x584d5020) try { return JSON.parse(new TextDecoder().decode(new Uint8Array(b, p + 8, l))); } catch (e) { return null; } p += 8 + l + (l & 1); } return null; }
-  async function baixa(k, v) {
-    const c = 'https://sat.local/g1/' + k, C = await cau(), h = C && await C.match(c).catch(() => null); if (h && h.headers.get('x-v') === String(v)) return h.arrayBuffer();
-    if (navigator.onLine) try { const r = await fetch(URL_ + k + '.webp?' + v, esp(9000)); if (r.status === 404) return null; if (r.ok) { const b = await r.arrayBuffer(); if (C) { C.put(c, new Response(b.slice(0), {headers: {'x-v': String(v)}})).catch(() => {}); if (++n % 200 === 0) poda(C); } return b; } } catch (e) {}
+  // de quan és el quadre d'un tros: si no ha canviat, el que ja tens al mòbil és bo
+  const ver = k => { const [z, x, y] = k.split('/').map(Number); return E.kv && E.kv[`${x >> z - 10}/${y >> z - 10}`] || E.v; }, cl = k => 'https://sat.local/g1/' + k, cauZ = () => caches.open('ric-satz').catch(() => null), bo = (h, k) => h && +h.headers.get('x-v') >= ver(k);
+  async function mira(k) { const C = await cau(), a = C && await C.match(cl(k)).catch(() => null); if (bo(a, k)) return {h: a, C}; const Z = Object.keys(satZ()).length && await cauZ(), z = Z && await Z.match(cl(k)).catch(() => null); return z ? {h: z, C: Z} : {h: a, C}; }
+  async function baixa(k) {
+    const {h, C} = await mira(k); if (bo(h, k)) return h.arrayBuffer();
+    if (navigator.onLine) try { const r = await fetch(URL_ + k + '.webp?' + ver(k), esp(9000)); if (r.status === 404) return null; if (r.ok) { const b = await r.arrayBuffer(); if (C) { C.put(cl(k), new Response(b.slice(0), {headers: {'x-v': String(E.v)}})).catch(() => {}); if (++n % 200 === 0) poda(await cau()); } return b; } } catch (e) {}
     return h ? h.arrayBuffer() : null;
   }
   // el que has baixat per a una ruta no s'esborra mai sol
-  async function poda(C) { const T = new Set(Object.values(satFix()).flatMap(x => x.k)), K = (await C.keys()).filter(k => k.url.includes('/g1/') && !T.has(k.url.split('/g1/')[1])); for (const k of K.slice(0, Math.max(0, K.length - 2500))) await C.delete(k); }
+  async function poda(C) { if (!C) return; const T = new Set(Object.values(satFix()).flatMap(x => x.k)), K = (await C.keys()).filter(k => k.url.includes('/g1/') && !T.has(k.url.split('/g1/')[1])); for (const k of K.slice(0, Math.max(0, K.length - 2500))) await C.delete(k); }
   const bytes = (k, v) => { let p = vol.get(k); if (!p) { p = baixa(k, v).finally(() => vol.delete(k)); vol.set(k, p); } return p; };
   const clau = (E, z, x, y) => { const m = E.k && z >= 13 ? E.k[`${x >> z - 10}/${y >> z - 10}`] >> ((y >> z - 11 & 1) * 2 + (x >> z - 11 & 1)) & 1 : 1, q = Math.max(0, z - (m ? E.z[1] : 12)); return [`${z - q}/${x >> q}/${y >> q}`, q]; };
   async function imatge(k, v) { const d = dec.get(k); if (d) { lru(dec, k, d, 40); return d; } const b = await bytes(k, v); if (!b) return null; const H = dates(b); if (!H) return null; const m = await createImageBitmap(new Blob([b], {type: 'image/webp'})), r = {m, H}; lru(dec, k, r, 40); return r; }
@@ -4015,8 +4018,18 @@ const FP = (() => {
     talla,
     v: () => E ? E.v : 0,
     claus(p) { if (!E) return []; const S = new Set(), R = nvPunts(p); for (let z = 10; z <= E.z[1]; z++) { const n = 2 ** z; for (let i = 0; i < R.length; i += 8) { const [la, lo] = R[i], dy = 2 / 111.2, dx = dy / Math.cos(la * Math.PI / 180); for (let x = Math.floor(mx(lo - dx) * n); x <= Math.floor(mx(lo + dx) * n); x++) for (let y = Math.floor(my(la + dy) * n); y <= Math.floor(my(la - dy) * n); y++) if (dins(E, z, x, y)) S.add(clau(E, z, x, y)[0]); } } return [...S]; },
-    async desa(k) { const b = await bytes(k, E.v); if (b) return b.byteLength; const r = await fetch(URL_ + k + '.webp?' + E.v, esp(9000)); return r.status === 404 ? 0 : -1; },
-    te(la, lo) { if (!E) return false; const T = Object.values(satFix()); return T.length > 0 && [13, 12].some(z => { const k = `${z}/${Math.floor(mx(lo) * 2 ** z)}/${Math.floor(my(la) * 2 ** z)}`; return T.some(x => x.k.includes(k)); }); },
+    async desa(k) { const b = await bytes(k, E.v); if (b) return b.byteLength; const r = await fetch(URL_ + k + '.webp?' + ver(k), esp(9000)); return r.status === 404 ? 0 : -1; },
+    zb: z => E && E.zb && E.zb[z] ? E.zb[z][0] : 0,
+    // tots els trossos d'una serralada, dels zooms de fora cap a dins
+    clausZ(z) { if (!E || !E.k) return []; const L = [[], [], [], []]; for (const [q, m] of Object.entries(E.k)) { const [x, y] = q.split('/').map(Number); if (((x + .5) / 1024 * 360 - 180 > 4.4) !== (z === 'alps')) continue; for (let d = 0; d < 4; d++) { const s = 1 << d; for (let i = 0; i < s; i++) for (let j = 0; j < s; j++) if (d < 3 || m >> ((j >> 2) * 2 + (i >> 2)) & 1) L[d].push(`${10 + d}/${x * s + i}/${y * s + j}`); } } return L.flat(); },
+    // un tros per a la serralada: si ja és bo no es baixa; torna la mida, o -1 si no ha pogut
+    async desaZ(k) {
+      const Z = await cauZ(); if (!Z) return -1; const a = await Z.match(cl(k)); if (bo(a, k)) return +a.headers.get('x-b') || (await a.arrayBuffer()).byteLength; const C = await cau(), c = C && await C.match(cl(k)).catch(() => null); let b = bo(c, k) ? await c.arrayBuffer() : null;
+      if (!b) { const r = await fetch(URL_ + k + '.webp?' + ver(k), esp(20000)); if (r.status === 404) return 0; if (!r.ok) return -1; b = await r.arrayBuffer(); } await Z.put(cl(k), new Response(b, {headers: {'x-v': String(E.v), 'x-b': String(b.byteLength)}})); return b.byteLength;
+    },
+    async treuZ(z) { const Z = await cauZ(); if (!Z) return; if (!Object.keys(satZ()).length) return caches.delete('ric-satz'); for (const k of await Z.keys()) { const [q, x] = k.url.split('/g1/')[1].split('/').map(Number); if (((x + .5) / 2 ** q * 360 - 180 > 4.4) === (z === 'alps')) await Z.delete(k); } },
+    zona(la, lo) { const x = satZ()[lo > 4.4 ? 'alps' : 'pirineu-catalunya']; return !!(x && x.fet && E && E.k && `${Math.floor(mx(lo) * 1024)}/${Math.floor(my(la) * 1024)}` in E.k); },
+    te(la, lo) { if (!E) return false; if (FP.zona(la, lo)) return true; const T = Object.values(satFix()); return T.length > 0 && [13, 12].some(z => { const k = `${z}/${Math.floor(mx(lo) * 2 ** z)}/${Math.floor(my(la) * 2 ** z)}`; return T.some(x => x.k.includes(k)); }); },
     // per al 3D, tal com ve
     async webp(z, x, y) { const E = await estat(); if (!E || !dins(E, z, x, y)) return null; const [k, q] = clau(E, z, x, y); if (!q) { const b = await bytes(k, E.v); return b && b.slice(0); } const r = await imatge(k, E.v); if (!r) return null; const cv = document.createElement('canvas'); cv.width = cv.height = 512; talla(cv.getContext('2d'), r.m, q, x & (1 << q) - 1, y & (1 << q) - 1); const b = await new Promise(f => cv.toBlob(f, 'image/webp', .85)); return b && b.arrayBuffer(); },
     // quan el mapa està quiet: el zoom de fora, el de dins i el voltant, perquè el proper gest ja ho trobi fet
@@ -5300,7 +5313,7 @@ setTimeout(copiaSola, 45000); document.addEventListener('visibilitychange', () =
    Els trossos de la foto preparada que toca la ruta, i uns 2 km més a cada costat. */
 const satFix = () => ls.get('satFix', {});
 function satHtml(p) {
-  const x = satFix()[p.id], B = ST.on === p.id; if (B) return `<div class="sato"><p>Baixant el satèl·lit… ${ST.n} de ${ST.m}</p></div>`; const n = FP.claus(p).length; if (!x && !n) return ''; const nova = x && FP.v() > x.v + 86400 && navigator.onLine;
+  { const c = cxInici(p); if (c && FP.zona(c[0], c[1])) return '<div class="sato"><div><b>✓ Satèl·lit recent</b><small>El tens de tota la serralada</small></div></div>'; } const x = satFix()[p.id], B = ST.on === p.id; if (B) return `<div class="sato"><p>Baixant el satèl·lit… ${ST.n} de ${ST.m}</p></div>`; const n = FP.claus(p).length; if (!x && !n) return ''; const nova = x && FP.v() > x.v + 86400 && navigator.onLine;
   return `<div class="sato"><div><b>${x ? '✓ ' : ''}Satèl·lit recent</b><small>${x ? `Baixat el ${fmtDate(x.d)} · ${fmtMB(x.b)}` : `Uns ${fmtMB(n * 27000)}, per veure'l sense connexió`}</small></div>${x ? `<button type="button" class="btn ghost" data-satx>Esborra</button>` : ''}${!x || nova ? `<button type="button" class="btn" data-satb>${x ? 'Actualitza' : 'Baixa'}</button>` : ''}</div>`;
 }
 const ST = {on: null, n: 0, m: 0};
@@ -5329,15 +5342,59 @@ async function cdBaixa(ma) {
   await FP.estat(); if (ma || wifi()) for (const [id, x] of Object.entries(satFix())) { const p = planById(id); if (p && !p.fet && FP.v() > x.v + 36e3) await satBaixa(p, true); }
   CD.on = false; pinta(); if (ma) toast(mal ? `No s'ha pogut baixar tot: torna-ho a provar` : 'Neu al dia', 3000);
 }
-const cdMira = () => { const q = cdQuan(); if (cdSol() && !CD.on && !document.hidden && !st.follow && wifi() && nvTemps() && (!q || Date.now() - q.t > 10 * 36e5)) cdBaixa().catch(() => { CD.on = false; }); };
-setTimeout(cdMira, 25000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(cdMira, 8000); }); addEventListener('online', () => setTimeout(cdMira, 15000));
+setTimeout(() => diaSol(), 25000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(diaSol, 8000); }); addEventListener('online', () => setTimeout(diaSol, 15000));
+// una sola fila per a tot: mapa, neu i satèl·lit
+const solHtmlA = () => `<div class="sec" id="cdS"><div class="fila tema cds"><span class="fi">${UI.sinc}</span><span class="ft"><b>Al dia, sols</b><small>Amb wifi, quan obres l'app</small></span><span class="seg"><button type="button" data-cds="1" class="${cdSol() ? 'on' : ''}">Sí</button><button type="button" data-cds="0" class="${cdSol() ? '' : 'on'}">No</button></span></div><p class="hint">Mapa i camins, cada mes. Neu, cada dia. Satèl·lit, cada quinze dies.</p></div>`;
 function cdHtml() {
   const q = cdQuan(), n = Object.keys(satFix()).length; return `<div class="sec" id="cdB"><h3>Neu</h3><p>«Neu ara» i el gruix de tota la serralada${n ? `, i el satèl·lit de ${n === 1 ? `la ruta on l'has baixat` : `les ${n} rutes on l'has baixat`}` : ''}. Es veuen sense cobertura.</p>
-    ${q ? `<p><b>✓ Baixada ${avNomT(q.t)}</b>${q.n ? '' : ' · només el gruix'}</p>` : ''}<div class="fila tema cds"><span class="fi">${UI.sinc}</span><span class="ft"><b>Al dia, sola</b><small>Amb wifi, quan obres l'app</small></span><span class="seg"><button type="button" data-cds="1" class="${cdSol() ? 'on' : ''}">Sí</button><button type="button" data-cds="0" class="${cdSol() ? '' : 'on'}">No</button></span></div>
-    <button class="btn block" type="button" data-cdb${CD.on ? ' disabled' : ''}>${CD.on ? 'Baixant…' : q ? 'Actualitza-la ara' : 'Baixa-la ara'}</button></div>`;
+    ${q ? `<p><b class="ja">✓ Baixada</b> ${avNomT(q.t)}${q.n ? '' : ' · només el gruix'}</p>` : ''}<button class="btn block" type="button" data-cdb${CD.on ? ' disabled' : ''}>${CD.on ? 'Baixant…' : q ? 'Actualitza-la ara' : 'Baixa-la ara'}</button></div>`;
 }
 const avNomT = t => { const d = ymd(new Date(t)); return `${d === avDia(-1) ? 'ahir' : avNom(d)} a les ${fmtHm(new Date(t))}`; };
-document.addEventListener('click', e => { const b = e.target.closest('[data-cds]'); if (b) { tic(); ls.set('capSol', b.dataset.cds === '1'); $('#cdB').outerHTML = cdHtml(); if (cdSol()) cdMira(); return; } if (e.target.closest('[data-cdb]')) { tic(); cdBaixa(true); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-cds]'); if (b) { tic(); ls.set('capSol', b.dataset.cds === '1'); $('#cdS').outerHTML = solHtmlA(); if (cdSol()) diaSol(); return; } if (e.target.closest('[data-cdb]')) { tic(); cdBaixa(true); } });
+/* ---------- els mapes baixats, al dia ----------
+   Cada mes es refan a GitHub amb les dades noves d'OpenStreetMap. Al mòbil només s'hi canvia el mapa i els camins: el relleu és el mateix. */
+const MO = {u: 'https://daniroes.github.io/rutes-i-cims-mapes/', p: null}, MODES0 = Date.UTC(2026, 11, 23) / 1000, moC = () => ls.get('moC', null);
+async function moMira(ara) {
+  if (!navigator.onLine || !ara && Date.now() - ls.get('moAt', 0) < 20 * 36e5) return moC(); if (MO.p) return MO.p;
+  MO.p = (async () => { try { const r = await fetch(MO.u + 'mapes.json?' + Math.floor(Date.now() / 6e5), {cache: 'no-store'}); if (r.status === 404) ls.set('moC', null); else if (r.ok) { const j = await r.json(); if (j.L && j.tall === 6 << 20) ls.set('moC', {v: j.v, L: j.L}); } ls.set('moAt', Date.now()); } catch (e) {} MO.p = null; return moC(); })(); return MO.p;
+}
+// n'hi ha un de més nou que el que tens?
+const moNou = p => { const c = moC(), x = p && c && c.L[p.id]; return x && x.v > (p.v || MODES0) + 3 * 86400 ? x : null; }, moZ = (p, x) => ({id: p.id + '.o', nom: p.nom, bytes: x.bytes, v: x.v, web: [MO.u + p.id + '/'], tall: 1e6, sol: true});
+const moDia = d => /^\d{4}-\d\d-\d\d/.test(d) ? fmtDate(d.slice(0, 10)) : esc(d);
+async function moBaixa(p, callat) { const x = moNou(p); if (x && !PKB.on) await pkBaixa({...moZ(p, x), callat}); }
+/* ---------- el satèl·lit recent d'una serralada sencera ----------
+   Els mateixos trossos de sempre, tots. En actualitzar, només es baixen els quadres que han canviat. */
+const SZ = {on: null, n: 0, m: 0, b: 0, stop: false}, SZN = {'pirineu-catalunya': 'Pirineu i Catalunya', alps: 'Alps'}, satZ = () => ls.get('satZ', {});
+async function szBaixa(z, callat) {
+  if (SZ.on) return; if (!navigator.onLine) return callat ? null : toast('Ara no hi ha connexió', 3000); await FP.estat(); const K = FP.clausZ(z), v = FP.v(); if (!K.length) return;
+  const abans = satZ()[z], est = await navigator.storage?.estimate?.().catch(() => null), cal = FP.zb(z); if (!abans && est && est.quota - est.usage < cal * 1.1) return toast('No hi ha prou espai al mòbil', 5000); try { navigator.storage?.persist?.(); } catch (e) {}
+  Object.assign(SZ, {on: z, n: 0, m: K.length, b: 0, stop: false}); szPinta(true); if (!callat) try { KA() && await KA().keepAwake(); } catch (e) {} let i = 0, mal = 0, u = 0;
+  const run = async () => { while (i < K.length && !SZ.stop) { const k = K[i++]; let s = -1; for (let q = 0; q < 4 && s < 0 && !SZ.stop; q++) { if (q) await espera(1500 * q); s = await FP.desaZ(k).catch(() => -1); } if (s < 0) { if (++mal > 30) SZ.stop = true; } else SZ.b += s; SZ.n++; if (Date.now() - u > 400) { u = Date.now(); szPinta(); } } };
+  await Promise.all(Array.from({length: 10}, run)); const fet = !SZ.stop && !mal, S = satZ(), t = SZ.b; S[z] = {t: fet ? Date.now() : abans && abans.t || 0, v: fet ? v : abans && abans.v || 0, b: fet ? t : Math.max(t, abans && abans.b || 0), fet: fet || !!(abans && abans.fet), p: fet ? 100 : Math.floor(100 * SZ.n / SZ.m)}; ls.set('satZ', S);
+  const atur = SZ.stop && mal <= 30; SZ.on = null; if (!callat && !st.follow) try { KA() && KA().allowSleep(); } catch (e) {} szPinta(true); if (!callat) toast(fet ? 'Satèl·lit desat. Es veu també sense cobertura.' : atur ? 'Aturat. Pots continuar quan vulguis.' : `No s'ha pogut baixar tot: toca «Continua»`, 5000);
+}
+const szBar = () => `<div class="tr"><i style="width:${Math.floor(100 * SZ.n / (SZ.m || 1))}%"></i></div><div class="mt">${Math.floor(100 * SZ.n / (SZ.m || 1))} % · ${fmtMB(SZ.b)}</div>`;
+function szPinta(tot) { if (st.aj !== 'mapes' || tab !== 'ajustos') return; const b = $('#szB [data-szbar]'); if (!tot && b) b.innerHTML = szBar(); else { const e = $('#szB'); if (e) e.outerHTML = szHtml(); } }
+function szHtml() {
+  const S = satZ(), Z = Object.keys(SZN).filter(z => FP.zb(z) || S[z]); if (!Z.length) return '<div id="szB"></div>';
+  return `<div class="sec" id="szB"><h3>Satèl·lit recent</h3><p>La foto de fa pocs dies: neu, glaceres, roca i bosc. Serveix tot l'any.</p><ul class="list mpl">${Z.map(z => { const x = S[z], on = SZ.on === z, b = (at, t, c) => `<button class="btn ${c}" type="button" ${at}="${z}">${t}</button>`;
+    return `<li><div><div class="nm">${SZN[z]}</div>${on ? `<div data-szbar>${szBar()}</div>` : x && x.fet ? `<div class="mt"><b class="ja">✓ Ja el tens</b> · ${fmtMB(x.b)} · ${avNomT(x.t)}</div>` : `<div class="mt">${x ? `A mitges, ${x.p} % · ` : ''}${fmtMB(FP.zb(z))}</div>`}</div><div class="rt mpb">${on ? b('data-szstop', 'Atura', 'ghost') : x && x.fet ? (FP.v() > x.v + 36e3 && navigator.onLine ? b('data-szbaixa', 'Actualitza', 'primary') : '') + b('data-szx', st.offSure === 'sz:' + z ? 'Segur?' : 'Esborra', st.offSure === 'sz:' + z ? 'danger' : 'ghost') : b('data-szbaixa', x ? 'Continua' : st.szSure === z ? 'Amb dades mòbils?' : 'Baixa', 'primary') + (x ? b('data-szx', 'Esborra', 'ghost') : '')}</div></li>`; }).join('')}</ul></div>`;
+}
+document.addEventListener('click', async e => {
+  const q = s => e.target.closest(s); let b; if (q('[data-szstop]')) { SZ.stop = true; return; }
+  if (b = q('[data-szbaixa]')) { const z = b.dataset.szbaixa; tic(); if (navigator.connection?.type === 'cellular' && st.szSure !== z) { st.szSure = z; return szPinta(true); } st.szSure = null; return szBaixa(z); }
+  if (b = q('[data-szx]')) { const z = b.dataset.szx; if (st.offSure !== 'sz:' + z) { st.offSure = 'sz:' + z; return szPinta(true); } st.offSure = null; const S = satZ(); delete S[z]; ls.set('satZ', S); szPinta(true); await FP.treuZ(z); toast('Satèl·lit esborrat', 2500); }
+});
+/* ---------- tot al dia, sol ----------
+   Amb wifi i l'app oberta: la neu, cada dia; el mapa, quan surt el del mes; el satèl·lit d'una serralada, cada quinze dies. D'un en un. */
+const DS = {on: false}; async function diaSol() {
+  const pot = () => cdSol() && !document.hidden && !st.follow && wifi(); if (DS.on || !pot()) return; DS.on = true;
+  try {
+    const q = cdQuan(); if (nvTemps() && !CD.on && (!q || Date.now() - q.t > 10 * 36e5)) await cdBaixa();
+    await PK.carrega; await moMira(); for (const p of [...PK.L]) if (pot() && moNou(p)) await moBaixa(p, true);
+    for (const [z, x] of Object.entries(satZ())) if (pot() && x.fet && Date.now() - x.t > 14 * 864e5) await szBaixa(z, true);
+  } catch (e) {} DS.on = false;
+}
 /* ---------- el full de ruta, en un missatge ---------- */
 function frText(p) {
   const R = frTrams(p), {O, dia} = frDades(p, R), f = p.fr || {}, G = grDe(p), c = cxInici(p), D = new Date(dia + 'T12:00').toLocaleDateString(LLENGUA === 'ca' ? 'ca' : 'en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
@@ -6619,6 +6676,7 @@ async function pkClic(e) {
   if (e.target.closest('[data-pkstop]')) { if (PKB.on) { PKB.on.stop = true; PKB.on.txt = 'aturant'; } return true; }
   const pb = e.target.closest('button[data-pkbaixa]');
   if (pb) { const z = PKB.cat.L.find(q => q.id === pb.dataset.pkbaixa); if (!navigator.onLine) toast('Ara no tens connexió', 3000); else if (navigator.connection?.type === 'cellular' && st.pkSure !== z.id) { st.pkSure = z.id; await pkVista(); } else { st.pkSure = null; pkBaixa(z); } return true; }
+  const mo = e.target.closest('[data-mob]'); if (mo) { const p = PK.L.find(q => q.id === mo.dataset.mob); if (p) { if (!navigator.onLine) toast('Ara no tens connexió', 3000); else moBaixa(p); } return true; }
   const pv = e.target.closest('[data-pkveu]');
   if (pv) { const p = PK.L.find(q => q.id === pv.dataset.pkveu); if (p) { $('#layers').hidden = true; setBase('camins'); applyOV(); setSheet('peek'); map.setView([(p.bb[1] + p.bb[3]) / 2, (p.bb[0] + p.bb[2]) / 2], 11); } return true; }
   const pd = e.target.closest('[data-pkdel]');
@@ -6627,7 +6685,7 @@ async function pkClic(e) {
 }
 async function pkBaixa(z) {
   if (PKB.on) return toast('Ja se n\'està baixant un. Espera que acabi o atura\'l.', 3500);
-  const web = !pkNatiu(), S = web ? 6 << 20 : PKB.S, B = PKB.on = {id: z.id, fet: 0, txt: 'començant', stop: false}, H = web ? null : window.Capacitor.Plugins.CapacitorHttp, url0 = PKB.cat.base + encodeURIComponent(z.fitxer); let url = url0, fi = null;
+  const web = !pkNatiu() || !!z.sol, S = web ? 6 << 20 : PKB.S, B = PKB.on = {id: z.id, fet: 0, txt: 'començant', stop: false}, H = web ? null : window.Capacitor.Plugins.CapacitorHttp, url0 = PKB.cat.base + encodeURIComponent(z.fitxer || ''); let url = url0, fi = null;
   const tros = async o => {
     const b = Math.min(o + S, z.bytes) - 1;
     for (let k = 0; ; k++) {
@@ -6646,7 +6704,7 @@ async function pkBaixa(z) {
       }
     }
   };
-  try { KA() && await KA().keepAwake(); } catch (e) {} try { navigator.storage?.persist?.(); } catch (e) {}
+  if (!z.callat) try { KA() && await KA().keepAwake(); } catch (e) {} try { navigator.storage?.persist?.(); } catch (e) {}
   try {
     B.fet = await ask2('pkcomenca', {pid: z.id, bytes: z.bytes}); B.txt = ''; await pkVista();
     const Q = []; let o = B.fet;
@@ -6654,21 +6712,23 @@ async function pkBaixa(z) {
       while (o < z.bytes && Q.length < PKB.N) { const p = tros(o); p.catch(() => {}); Q.push([o, p]); o += S; }
       const [a, p] = Q.shift(), d = await p; B.fet = await ask2('pkescriu', {off: a, b: d}); pkPinta(z);
     }
-    fi = await ask2('pkacaba');
-  } catch (e) { if (!B.stop) toast('S\'ha aturat: ' + e.message + '. El que ja has baixat es conserva.', 7000); B.stop = true; await ask2('pkatura').catch(() => {}); }
+    if (z.sol) { ls.set('moAt', 0); const c = await moMira(true); if (c && c.L[z.id.slice(0, -2)]?.v !== z.v) throw new Error(`n'ha sortit un de més nou`); }   // si mentrestant n'han publicat un altre, les peces no casarien
+    fi = await ask2('pkacaba'); if (z.sol) await ask2('pkaprima', {pid: z.id.slice(0, -2)}).catch(() => {});
+  } catch (e) { if (!B.stop && !z.callat) toast('S\'ha aturat: ' + e.message + '. El que ja has baixat es conserva.', 7000); B.stop = true; await ask2('pkatura').catch(() => {}); }
   PKB.on = null; if (!st.follow) try { KA() && KA().allowSleep(); } catch (e) {}
-  await pkRefa(); invalidate('ajustos'); await pkVista(); if (fi) toast(`«${fi.nom}» ja és al mòbil. Es veu també sense cobertura.`, 6000);
+  await pkRefa(); invalidate('ajustos'); await pkVista(); if (fi && z.sol) toast(`Mapa «${fi.nom}» al dia`, 4000); else if (fi) toast(`«${fi.nom}» ja és al mòbil. Es veu també sense cobertura.`, 6000);
 }
 // una fila per zona, amb el que ja tens marcat. Curt = al panell de capes
 function pkFiles(curt) {
   const cat = PKB.cat?.L || [], base = PKB.cat?.base, altres = PK.L.filter(p => !cat.some(z => z.id === p.id));
   const te = (p, nou) => `<div class="rt mpb">${nou || ''}<button class="btn ghost" type="button" data-pkveu="${esc(p.id)}">Mostra</button>${curt ? '' : `<button class="btn${st.offSure === 'pk:' + p.id ? ' danger' : ' ghost'}" type="button" data-pkdel="${esc(p.id)}">${st.offSure === 'pk:' + p.id ? 'Segur?' : 'Esborra'}</button>`}</div>`;
-  const tinc = p => `<div class="nm">${esc(p.nom)}</div><div class="mt"><b class="ja">✓ Ja el tens</b> · ${fmtMB(p.bytes)}${curt ? '' : ' · dades del ' + esc(p.data)}</div>`;
+  const tinc = p => `<div class="nm">${esc(p.nom)}</div><div class="mt"><b class="ja">✓ Ja el tens</b> · ${fmtMB(p.bytes)}${curt ? '' : ' · mapa del ' + moDia(p.data)}</div>`;
   const f = cat.map(z => {
     const p = PK.L.find(q => q.id === z.id), on = PKB.on?.id === z.id, mig = !on && pkFet(z) > 0;
     const b = t => !base ? `<button class="btn ghost" type="button" data-pkadd>Afegeix</button>` : pkNatiu() || z.web ? `<button class="btn primary" type="button" data-pkbaixa="${esc(z.id)}">${st.pkSure === z.id ? 'Amb dades mòbils?' : t}</button>` : `<a class="btn primary" href="${esc(base + encodeURIComponent(z.fitxer))}" target="_blank" rel="noopener">${t}</a>`;
     if (on || (mig && base)) return `<li><div><div class="nm">${esc(z.nom)}</div><div data-pkb="${esc(z.id)}">${pkBarra(z)}</div></div><div class="rt mpb">${on ? `<button class="btn ghost" type="button" data-pkstop>Atura</button>` : b('Continua')}</div></li>`;
-    if (p) return `<li><div>${tinc(p)}</div>${te(p, base && p.bytes !== z.bytes ? b('Actualitza') : '')}</li>`;
+    const mn = p && moNou(p), mo = mn && moZ(p, mn), mb = mo && PKB.on?.id === mo.id, mm = mo && !mb && pkFet(mo) > 0;
+    if (p) return `<li><div>${tinc(p)}${mb || mm ? `<div data-pkb="${esc(mo.id)}">${pkBarra(mo)}</div>` : ''}</div>${te(p, mb ? '<button class="btn ghost" type="button" data-pkstop>Atura</button>' : mo ? `<button class="btn primary" type="button" data-mob="${esc(p.id)}">${mm ? 'Continua' : `Actualitza (${fmtMB(mo.bytes)})`}</button>` : base && p.orig !== z.bytes ? b('Actualitza') : '')}</li>`;
     return `<li><div><div class="nm">${esc(z.nom)}</div><div class="mt">${curt ? '' : esc(z.que) + ' · '}${fmtMB(z.bytes)}</div></div><div class="rt mpb">${b('Baixa')}</div></li>`;
   }).concat(altres.map(p => `<li><div>${tinc(p)}</div>${te(p)}</li>`)).join('');
   const falta = cat.some(z => !PK.L.some(p => p.id === z.id)), nota = !falta ? '' : !base ? 'La baixada directa encara no està activada: de moment, tria el fitxer de la zona.' : pkNatiu() || cat.some(z => z.web) ? 'Millor amb wifi. No tanquis l\'app mentre baixa; si es talla, continua per on anava.' : 'Es baixa amb el navegador. Quan acabi, afegeix el fitxer des d\'Ajustos › Mapes sense connexió.';
@@ -6687,11 +6747,12 @@ const zones = () => PK.L.length, regsOff = () => Object.entries(OFF.idx);
 const mbZones = () => PK.L.reduce((a, p) => a + p.bytes, 0), mbRutes = () => regsOff().reduce((a, [, r]) => a + (r.bytes || 0), 0);
 function mapesHtml() {
   const regs = regsOff(), name = id => OFF.idx[id]?.name || planById(id.split('@')[0])?.name || 'Ruta esborrada';
-  return `${nvTemps() ? cdHtml() : ''}<div class="sec" id="mapesB"><h3>Zones senceres</h3>
+  moMira().then(c => { if (c && mapesHtml.v !== c.v) { mapesHtml.v = c.v; if (st.aj === 'mapes' && PK.L.some(moNou)) renderAjustos(); } }); FP.estat();
+  return `${solHtmlA()}<div class="sec" id="mapesB"><h3>Zones senceres</h3>
     <p>Tot un massís sense cobertura: camins, relleu, cims i refugis. Als mapes «OpenStreetMap» i «Suau».</p>
     ${pkFiles()}
     <button class="btn block" type="button" data-pkadd>Afegeix un fitxer .ricmapa</button></div>
-    <div class="sec"><h3>Mapes de rutes i trossos</h3>
+    ${szHtml()}${nvTemps() ? cdHtml() : ''}<div class="sec"><h3>Mapes de rutes i trossos</h3>
     ${regs.length ? `<p>${regs.length} ${regs.length === 1 ? 'mapa desat' : 'mapes desats'} · ${fmtMB(mbRutes())}</p><ul class="list mpl">${regs.map(([id, r]) => `<li><div><div class="nm">${esc(name(id))}</div><div class="mt">${esc((DL[regSrc(r)]?.nom || '').split(' (')[0])} · ${fmtMB(r.bytes || 0)}${r.done ? '' : ' · a mitges'}</div></div><div class="rt mpb"><button class="btn ghost" type="button" data-offveu2="${esc(id)}">Mostra</button><button class="btn${st.offSure === id ? ' danger' : ' ghost'}" type="button" data-offdel2="${esc(id)}">${st.offSure === id ? 'Segur?' : 'Esborra'}</button></div></li>`).join('')}</ul>` : '<p>Encara cap. Es baixen des d\'una ruta de «Per fer» o des de Capes.</p>'}</div>`;
 }
 const avisDades = per => IOS && !STANDALONE ? '<p class="err">A l\'iPhone, instal·la l\'app a la pantalla d\'inici (Compartir › Afegeix a la pantalla d\'inici). Des de Safari sense instal·lar, l\'iPhone pot esborrar les dades i els mapes si no l\'obres en uns dies.</p>' : per === false ? '<p>El mòbil encara no ha garantit que conservi les dades. Instal·lar l\'app ho soluciona.</p>' : '';
