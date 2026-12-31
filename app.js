@@ -1083,9 +1083,9 @@ function viuTemp(t) {
   let q = ' ' + String(t || '').toLowerCase().replace(/[().]/g, ' . ').replace(/\s+/g, ' ') + ' '; if (q.trim().length < 5) return '';
   const F = [], f = (re, v) => { q = q.replace(re, () => ` §${F.push(v) - 1} `); };
   q = q.replace(/abiert[oa]s? (en temporada )?(media y alta )?|abiert[oa]s? /g, ' '); f(/todo el año/g, 'tot l\'any'); f(/y b\/ petición reserva|bajo reserva|con reserva( previa)?/g, ', amb reserva'); f(/(el )?resto del año,? consultar[^.]*/g, '; la resta, consulta-ho'); f(/\.? ?(el )?resto del año,? (según|bajo) demanda/g, '; la resta, sota demanda'); f(/(\.|,| y)? ?(los )?fines de semana (el )?resto del año|\.?,? ?(el )?resto del año,? (abierto |los )*fines de semana/g, '; la resta, caps de setmana'); f(/primer fin de semana de/g, 'primer cap de setmana de'); f(/semana santa/g, 'Setmana Santa'); f(/puente de noviembre/g, 'pont de novembre');
-  const D = {de: 'de', del: 'del', desde: 'de', hasta: 'a', a: 'a', al: 'al', y: 'i', el: 'el', la: 'la', principios: 'principis', principio: 'principis', mediados: 'mitjan', mitad: 'mitjan', finales: 'finals', excepto: 'excepte', setiembre: 'setembre'};
+  const D = {de: 'de', del: 'del', desde: 'de', hasta: 'a', a: 'a', al: 'al', y: 'i', el: 'el', la: 'la', principios: 'principis', principio: 'principis', mediados: 'mitjans', mitad: 'mitjans', finales: 'finals', excepto: 'excepte', setiembre: 'setembre'};
   const o = []; for (const w of q.split(/\s+/)) { if (!w || w === '.') continue; const k = w.replace(/,$/, ''); if (k[0] === '§') o.push(F[+k.slice(1)]); else if (/^\d+$/.test(k)) o.push(k); else if (k in M) o.push(MESC[M[k]]); else if (k in D) o.push(D[k]); else return ''; }
-  const z = o.join(' ').replace(/ ([;,])/g, '$1').replace(/mitjan de /g, 'mitjan ').replace(/\bde ([ao])(?=\p{L}{3})/gu, 'd\'$1').replace(/\ba el\b/g, 'al').replace(/^(principis|mitjan|finals)/, 'de $1').replace(/\s+/g, ' ').trim(); return z.length > 5 ? z : '';
+  const z = o.join(' ').replace(/ ([;,])/g, '$1').replace(/mitjans (?!del? )/g, 'mitjans de ').replace(/\bde ([ao])(?=\p{L}{3})/gu, 'd\'$1').replace(/\ba el\b/g, 'al').replace(/^(principis|mitjans|finals)/, 'de $1').replace(/\s+/g, ' ').trim(); return z.length > 5 ? z : '';
 }
 const VMO = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 function viuOsm(h) {
@@ -1358,7 +1358,7 @@ const poTancat = (r, d = new Date()) => { const h = r && r.h; if (!h) return fal
 function poQuan([a, b]) {
   const m = x => DM.format(new Date(2026, Math.floor(x / 100) - 1, 15)), da = a % 100, db = b % 100;
   if (LLENGUA === 'en') return `${da <= 7 ? '' : da <= 20 ? 'mid-' : 'late '}${m(a)} to ${db >= 24 ? '' : db >= 10 ? 'mid-' : 'early '}${m(b)}`;
-  const de = t => (/^[aeiouh]/i.test(t) ? 'd\'' : 'de ') + t; return `${da <= 7 ? de(m(a)) : da <= 20 ? 'de mitjan ' + m(a) : 'de finals ' + de(m(a))} a ${db >= 24 ? '' : db >= 10 ? 'mitjan ' : 'principi '}${db >= 10 ? m(b) : de(m(b))}`;
+  const de = t => (/^[aeiouh]/i.test(t) ? 'd\'' : 'de ') + t; return `${da <= 7 ? de(m(a)) : da <= 20 ? 'de mitjans ' + de(m(a)) : 'de finals ' + de(m(a))} a ${db >= 24 ? '' : db >= 10 ? 'mitjans ' : 'principis '}${db >= 24 ? m(b) : de(m(b))}`;
 }
 function poHiv(r, i) {
   const h = r.h; if (!h || i != null && h[2] && !h[2].includes(i)) return ''; const ara = poTancat(r), q = h[0] ? poQuan(h) : '', alg = h[2] && i == null;
@@ -2092,7 +2092,7 @@ async function gelBaixa() {
       const abans = (a, b) => { const n = gelDies(a.d0, b.d0); return n > 0 && a.v[0].length >= n ? {d0: a.d0, v: b.v.map((l, i) => [...a.v[i].slice(0, n), ...l])} : b; };   // a davant de b
       for (let i = 0; i < K.length; i += 20) {
         const k = K.slice(i, i + 20), N = await baixa(k, 'api.open-meteo.com/v1/forecast?past_days=92&forecast_days=12'); k.forEach((x, n) => { D[x] = M.D && M.D[x] ? abans(M.D[x], N[n]) : N[n]; const s = gelDies(D[x].d0, o0); if (s > 0) D[x] = {d0: o0, v: D[x].v.map(l => l.slice(s))}; });
-        // a partir de mitjan gener, el principi de la tardor ja no hi cap: es demana a part, un sol cop
+        // a partir de mitjans de gener, el principi de la tardor ja no hi cap: es demana a part, un sol cop
         const f = k.filter(x => D[x].d0 > o0); if (f.length) { const d1 = new Date(D[f[0]].d0 + 'T12:00'); d1.setDate(d1.getDate() - 1); try { (await baixa(f, `historical-forecast-api.open-meteo.com/v1/forecast?start_date=${o0}&end_date=${ymd(d1)}`)).forEach((a, n) => { D[f[n]] = abans(a, D[f[n]]); }); } catch (e) {} }
       }
       M.D = D; delete M.T; M.tt = ara;
@@ -2861,7 +2861,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const senseTmp = p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_')), savePlans = () => DB.set('plans', st.plans.map(senseTmp));
-const VERSIO = 127;
+const VERSIO = 128;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
