@@ -275,20 +275,20 @@ async function voltesEsqui(a, km, CC) {
 }
 /* Quina dificultat té cada tros d'una ruta, vingui d'on vingui: cada 25 m es busca el camí del mapa baixat que hi passa a menys de 22 m */
 async function dificultat(lat, lon, brk) {
-  await PK.carrega; const N = 2 ** CM.Z, M0 = 40075016.686 / N, km = {}, G = new Map(), C = 50; let fora = 0, hi = false, falta = 0;
+  await PK.carrega; const N = 2 ** CM.Z, M0 = 40075016.686 / N, km = {}, G = new Map(), C = 50, tr = []; let fora = 0, hi = false, falta = 0;
   const grid = async (x, y) => { const k = x + '_' + y; if (G.has(k)) return G.get(k); const M = M0 * Math.cos(tileLat(y + .5, CM.Z) * rad), T = await trosCamins(x, y).catch(() => null); let g = null;
     if (T) { g = {M, q: new Map()}; for (const [v, L] of T) for (let i = 2; i < L.length; i += 2) { const s = [L[i - 2] * M, L[i - 1] * M, L[i] * M, L[i + 1] * M, v[0]], a0 = Math.floor((Math.min(s[0], s[2]) - 22) / C), a1 = Math.floor((Math.max(s[0], s[2]) + 22) / C), b0 = Math.floor((Math.min(s[1], s[3]) - 22) / C), b1 = Math.floor((Math.max(s[1], s[3]) + 22) / C); for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) { const c = a * 4096 + b; let l = g.q.get(c); if (!l) g.q.set(c, l = []); l.push(s); } } }
     G.set(k, g); if (G.size > 40) G.delete(G.keys().next().value); return g; };
-  let carry = 0; const PAS = 25;
+  let carry = 0, dd = 0; const PAS = 25, posa = k => { const u = tr[tr.length - 1]; dd += PAS / 1000; if (u && u[2] === k) u[1] = dd; else tr.push([dd - PAS / 1000, dd, k]); };
   for (let i = 1; i < lat.length; i++) {
     if (brk && brk[i]) continue; const kx = 111320 * Math.cos(lat[i] * rad), l = Math.hypot((lon[i] - lon[i - 1]) * kx, (lat[i] - lat[i - 1]) * 110540); let u = PAS - carry;
     while (u <= l) {
       const f = u / l, la = lat[i - 1] + f * (lat[i] - lat[i - 1]), lo = lon[i - 1] + f * (lon[i] - lon[i - 1]), X = mx(lo) * N, Y = my(la) * N, tx = Math.floor(X), ty = Math.floor(Y), g = await grid(tx, ty); u += PAS;
-      if (!g) { falta++; continue; } hi = true; const x = (X - tx) * g.M, y = (Y - ty) * g.M; let d = 22, k = null;
+      if (!g) { falta++; posa(-1); continue; } hi = true; const x = (X - tx) * g.M, y = (Y - ty) * g.M; let d = 22, k = null;
       for (const s of g.q.get(Math.floor(x / C) * 4096 + Math.floor(y / C)) || []) { const ex = s[2] - s[0], ey = s[3] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * ex + (y - s[1]) * ey) / (ex * ex + ey * ey || 1e-9))), e = Math.hypot(s[0] + t * ex - x, s[1] + t * ey - y); if (e < d) { d = e; k = s[4]; } }
-      if (k == null) fora += PAS / 1000; else km[k] = (km[k] || 0) + PAS / 1000;
+      posa(k == null ? -1 : k); if (k == null) fora += PAS / 1000; else km[k] = (km[k] || 0) + PAS / 1000;
     }
     carry = l - (u - PAS);
   }
-  return hi && falta * PAS < 1000 ? {km, fora} : null;
+  return hi && falta * PAS < 1000 ? {km, fora, t: tr} : null;
 }
