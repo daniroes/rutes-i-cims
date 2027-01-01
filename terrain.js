@@ -1,4 +1,4 @@
-/* Rutes i cims — fil del terreny.
+/* Fita Superior — fil del terreny.
    Altituds, pendent i orientació (models d'elevació oberts), anàlisi de pendent d'una ruta
    i dificultat dels camins d'OpenStreetMap (sac_scale), desada al mòbil per fer-la servir sense connexió. */
 'use strict';
@@ -45,7 +45,7 @@ async function pixels(url, n) {
   cx.drawImage(bmp, 0, 0); bmp.close && bmp.close();
   const d = cx.getImageData(0, 0, n, n).data, el = new Float32Array(n * n);
   for (let i = 0; i < el.length; i++) el[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
-  return el;
+  return VT.net(el, n);
 }
 // altituds d'un tros de 512 punts: del model detallat o, si no pot ser, del de ~30 m
 async function heights(P, x, y) {
@@ -353,7 +353,7 @@ async function corbes(z, x, y, lent) {
    El punt d'una via sovint és al pàrquing o a mitja vall. Es busca on és la paret: pendent fort, mirant cap on diu la ressenya, a l'alçada de la via, a prop del punt i on s'ajunta l'aigua.
    Com que no se sap al metre, es fa amb 24 llocs possibles, cadascun amb el seu horitzó fins a 40 km.
    Provat amb 120 vies ben situades i mogudes a posta uns 290 m: l'error de les hores de sol baixa de 0,9 a 0,3 hores. */
-async function gelSol(la, lo, ori, cim, des, lloc) {
+async function gelSol(la, lo, ori, cim, des, lloc, ma, ep) {
   const KY = 110574, kx = 111320 * Math.cos(la * rad), R = 800, P = 10, n = 2 * R / P + 1, caixa = km => [la - km * 1e3 / KY, lo - km * 1e3 / kx, la + km * 1e3 / KY, lo + km * 1e3 / kx];
   const [F0, F1, F2] = await Promise.all([[lloc ? 1 : 2.9, 12], ...(lloc ? [] : [[11, 10], [42, 8]])].map(([k, z]) => taca(z, ...caixa(k)))); if (!F0.te || F0.falta > .5) throw new Error('sense relleu');
   const al = (F, a, o) => F(mx(o) * F.N, my(a) * F.N), E0 = new Float32Array(n * n), E = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) E0[j * n + i] = al(F0, la + (R - j * P) / KY, lo + (i * P - R) / kx);
@@ -361,10 +361,10 @@ async function gelSol(la, lo, ori, cim, des, lloc) {
   const K = [1, 2, 1], q = (i, j) => E0[Math.max(0, Math.min(n - 1, j)) * n + Math.max(0, Math.min(n - 1, i))]; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let s = 0; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) s += K[a] * K[b] * q(i + a - 1, j + b - 1); E[j * n + i] = s / 16; }
   // quanta terra desguassa a cada casella
   const O = Array.from({length: n * n}, (_, k) => k).filter(k => E[k] === E[k]).sort((a, b) => E[b] - E[a]), A = new Float32Array(n * n).fill(1); for (const k of O) { const i = k % n, j = k / n | 0; let b = 0, t = -1; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) { if (!x && !y || i + x < 0 || j + y < 0 || i + x >= n || j + y >= n) continue; const d = (E[k] - E[k + y * n + x]) / (x && y ? 1.414 : 1); if (d > b) { b = d; t = k + y * n + x; } } if (t >= 0) A[t] += A[k]; }
-  const C = [0, 1, 2, 3, 4, 5, 6, 7].filter(b => ori >> b & 1).map(b => b * 45), T = [], hi = cim && cim + 40, lw = cim && cim - 40 - (des || 120);
+  const C = [0, 1, 2, 3, 4, 5, 6, 7].filter(b => ori >> b & 1).map(b => b * 45), T = [], V2 = ma ? 2 * Math.max(25, Math.min(220, ma * .7)) ** 2 : 125e3, hi = ma ? ep && ep + 50 : cim && cim + 40, lw = ma ? ep && ep - 70 : cim && cim - 40 - (des || 120);
   for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
     const k = j * n + i, gx = (E[k + 1] - E[k - 1]) / (2 * P), gy = (E[k - n] - E[k + n]) / (2 * P), sl = Math.atan(Math.hypot(gx, gy)) / rad, as = (Math.atan2(-gx, -gy) / rad + 360) % 360, dx = i * P - R, dy = R - j * P; if (sl !== sl) continue;
-    let l = -(dx * dx + dy * dy) / 125e3 + Math.log(1 / (1 + Math.exp(-(sl - 45) / 4)) + 1e-4) + .25 * Math.log(A[k]); if (C.length) l += Math.max(-6, ...C.map(o => -((Math.max(0, Math.abs((as - o + 540) % 360 - 180) - 15) / 35) ** 2) / 2)); if (hi) l -= (Math.max(0, E[k] - hi, lw - E[k]) / 60) ** 2 / 2; T.push([l, k, sl, as]);
+    let l = -(dx * dx + dy * dy) / V2 + Math.log(1 / (1 + Math.exp(-(sl - 45) / 4)) + 1e-4) + .25 * Math.log(A[k]); if (C.length) l += Math.max(-6, ...C.map(o => -((Math.max(0, Math.abs((as - o + 540) % 360 - 180) - 15) / 35) ** 2) / 2)); if (hi) l -= (Math.max(0, E[k] - hi, lw - E[k]) / 60) ** 2 / 2; T.push([l, k, sl, as]);
   }
   T.sort((a, b) => b[0] - a[0]); T.length = Math.min(400, T.length); if (!T.length) throw new Error('sense relleu'); const W = T.map(t => Math.exp(t[0] - T[0][0])), sw = W.reduce((a, b) => a + b, 0), m = [0, 0, 0, 0, 0, 0]; T.forEach(([, k, sl, as], h) => { const w = W[h] / sw; m[0] += w * ((k % n) * P - R); m[1] += w * (R - (k / n | 0) * P); m[2] += w * E[k]; m[3] += w * sl; m[4] += w * Math.sin(as * rad); m[5] += w * Math.cos(as * rad); });
   let dis = 0; T.forEach(([, k], h) => { dis += W[h] / sw * (((k % n) * P - R - m[0]) ** 2 + (R - (k / n | 0) * P - m[1]) ** 2); });
@@ -654,7 +654,7 @@ self.onmessage = async e => {
       case 'gxprep': r = await GX.prep(e.data.la, e.data.lo).catch(() => 0); break;
       case 'gruixcapa': r = await GX.capa(e.data.z, e.data.x, e.data.y, e.data.z >= 11 ? alcades : null); tr = [r.b]; break;
       case 'gellloc': r = await gelSol(e.data.la, e.data.lo, e.data.ori, e.data.cim, e.data.des, true); break;
-      case 'gelsol': { const D = e.data, G = D.G || await gelSol(D.la, D.lo, D.ori, D.cim, D.des), x = gelHores(G, D.t0); let torna = 0; if (x.h < .25) for (let d = 1; d < 160; d += 2) if (gelHores(G, D.t0 + d * 864e5).h >= .25) { torna = D.t0 + d * 864e5; break; } r = {G: D.G ? null : G, la: G.la, lo: G.lo, e: G.e, a: G.a, inc: G.inc, h: x.h, T: x.T, torna, D: D.dies.map(t => gelHores(G, t).h)}; break; }
+      case 'gelsol': { const D = e.data, G = D.G || await gelSol(D.la, D.lo, D.ori, D.cim, D.des, false, D.ma, D.ep), x = gelHores(G, D.t0); let torna = 0; if (x.h < .25) for (let d = 1; d < 160; d += 2) if (gelHores(G, D.t0 + d * 864e5).h >= .25) { torna = D.t0 + d * 864e5; break; } r = {G: D.G ? null : G, la: G.la, lo: G.lo, e: G.e, a: G.a, inc: G.inc, h: x.h, T: x.T, torna, D: D.dies.map(t => gelHores(G, t).h)}; break; }
       case 'solhi': r = await solHi(e.data.pts, e.data.t0); break;
       case 'foto': r = await NEU.foto(e.data.z, e.data.x, e.data.y, e.data.fi); if (e.data.blob) { r = await (await r.cv.convertToBlob({type: 'image/webp', quality: .9})).arrayBuffer(); tr = [r]; } else { r = {b: imDe(r.cv), H: r.H}; tr = [r.b]; } break;
       case 'neubaixa': r = await NEU.baixa(e.data.z); break;

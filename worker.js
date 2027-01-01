@@ -548,7 +548,7 @@ const xe = s => String(s).replace(/[<>&"']/g, c => ({'<': '&lt;', '>': '&gt;', '
 async function gpx(id, name, wpts) { const t = await trekOf(id); return gpxDe(t, name, t.src, wpts); }
 function gpxDe(t, name, src, wpts) {
   const o = ['<?xml version="1.0" encoding="UTF-8"?>',
-    '<gpx version="1.1" creator="Rutes i cims" xmlns="http://www.topografix.com/GPX/1/1">',
+    '<gpx version="1.1" creator="Fita Superior" xmlns="http://www.topografix.com/GPX/1/1">',
     `<metadata><name>${xe(name)}</name><desc>${xe(src || '')}</desc></metadata>`];
   for (const [n, la, lo, e] of wpts || []) o.push(`<wpt lat="${la.toFixed(5)}" lon="${lo.toFixed(5)}">${e ? `<ele>${Math.round(e)}</ele>` : ''}<name>${xe(n)}</name></wpt>`);
   o.push(`<trk><name>${xe(name)}</name><trkseg>`);

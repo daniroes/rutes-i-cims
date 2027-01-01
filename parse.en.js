@@ -151,7 +151,7 @@ function parseGPX(text, fname) {
   const trk = first(new RegExp('<' + NS + '(?:trk|rte)\\b[^>]*>([\\s\\S]*?)<' + NS + '(?:trkseg|rtept)\\b', 'i'), text) || '';
   const name = unxml(first(RE_NAME, trk) || first(RE_NAME, text.slice(0, 4000))) || fname.replace(/\.[^.]+$/, '');
   const kind = unxml(first(RE_TYPE, trk));
-  return {name, kind, time: t0 || first(RE_TIME, text.slice(0, 4000)), secs: t0 && t1 ? (Date.parse(t1) - Date.parse(t0)) / 1000 : 0, mov, pts, app: /creator="Rutes i cims"/.test(text.slice(0, 400))};
+  return {name, kind, time: t0 || first(RE_TIME, text.slice(0, 4000)), secs: t0 && t1 ? (Date.parse(t1) - Date.parse(t0)) / 1000 : 0, mov, pts, app: /creator="Fita Superior"/.test(text.slice(0, 400))};
 }
 
 function parseTCX(text, fname) {

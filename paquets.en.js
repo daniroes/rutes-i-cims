@@ -1,4 +1,4 @@
-/* Rutes i cims — paquets de mapa (una serralada sencera en un sol fitxer, per fer-la servir sense connexió).
+/* Fita Superior — paquets de mapa (una serralada sencera en un sol fitxer, per fer-la servir sense connexió).
    Cada paquet és: «RICM1\n» + llargada del text (4 bytes) + un text JSON {id, nom, data, bb, pol, parts} + els mapes en format PMTiles,
    un darrere l'altre: «o» = mapa i camins vectorials (OpenStreetMap, amb la dificultat), «h» = relleu (Mapterhorn).
    Es desen a l'espai privat de l'app i se'n llegeixen només els bocins que calen: no es carreguen mai sencers a la memòria.

@@ -1,4 +1,4 @@
-/* Rutes i cims — camins sense connexió.
+/* Fita Superior — camins sense connexió.
    Troba el camí entre dos punts amb els camins del mapa baixat (trossos vectorials de zoom 13 del paquet) i el relleu del mòbil.
    El mapa no porta els encreuaments d'OpenStreetMap: es tornen a trobar aquí, tallant cada camí on en toca o en creua un altre. */
 'use strict';
