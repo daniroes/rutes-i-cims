@@ -41,7 +41,7 @@ const GX = (() => {
   const ZN = {ch: null, eu: [[39.9, -2.6], [43.7, 3.9]]}, LO = {}, BUIT = 65535;
   const local = k => LO[k] || (LO[k] = kvGet('gx:' + k).catch(() => null).then(x => x && x.L && x.L.length ? x : null));
   async function baixa(K) {
-    const O = await lector(), R = {}; for (const k of K) {
+    const O = await lector(), R = {}; estacions(); for (const k of K) {
       const m = MOD[k]; let a = 0, b = 0, c = m.ny, d = m.nx; if (ZN[k]) { const [[la0, lo0], [la1, lo1]] = ZN[k], Q = []; for (let i = 0; i <= 8; i++) for (const [la, lo] of [[la0 + (la1 - la0) * i / 8, lo0], [la0 + (la1 - la0) * i / 8, lo1], [la0, lo0 + (lo1 - lo0) * i / 8], [la1, lo0 + (lo1 - lo0) * i / 8]]) Q.push(ij(m, la, lo)); a = Math.max(0, Math.floor(Math.min(...Q.map(q => q[0]))) - 5); c = Math.min(m.ny, Math.ceil(Math.max(...Q.map(q => q[0]))) + 6); b = Math.max(0, Math.floor(Math.min(...Q.map(q => q[1]))) - 5); d = Math.min(m.nx, Math.ceil(Math.max(...Q.map(q => q[1]))) + 6); }
       const op = {type: O.OmDataType.FloatArray, ranges: [{start: a, end: c}, {start: b, end: d}]}, vell = await local(k), ara = Date.now(), L = [], dm = new Date(); dm.setDate(dm.getDate() + 1); dm.setHours(8, 0, 0, 0); let ref = '', h = vell && vell.a === a && vell.b === b && vell.h && vell.h.length === (c - a) * (d - b) ? vell.h : null;
       for (const t of [...new Set([ara, ara + 6 * 36e5, ara + 12 * 36e5, ara + 18 * 36e5, ara + 24 * 36e5, ara + 30 * 36e5, +dm])].sort((x, y) => x - y)) { const f = await url(m, t); if (!f || L.some(q => q.u === f.u)) continue; ref = f.r; const g = await (await obre(f.u, 'snow_depth')).read(op), q = new Uint16Array(g.length); for (let i = 0; i < q.length; i++) q[i] = g[i] >= 0 ? Math.min(60000, Math.round(g[i] * 1000)) : BUIT; L.push({t: f.t, u: f.u, g: q}); }
@@ -66,30 +66,28 @@ const GX = (() => {
       const d = Math.hypot(y - i, x - j) * m.km; if (d > m.R) continue; const k = (y - F.i0) * F.w + x - F.j0, g = F.g[k], h = F.h[k]; if (!(g >= 0) || !(h > -500)) continue; const e = h - ele, q = Math.exp(-((d / m.sd) ** 2) - (e / m.se) ** 2) + 1e-9 * Math.exp(-Math.abs(e) / 50); w += q; s += q * Math.min(g, 6); }
     return w ? s / w : NaN;
   }
-  /* estacions que mesuren la neu ara mateix, per corregir el model: Meteocat (Catalunya) i el servei d'allaus del Tirol.
-     Traient cada estació i estimant-la amb les altres, l'error baixa de 29 a 23 cm al Tirol i de 12 a 11 al Pirineu. Un model de 2 km (DMI) hi fallava 33 cm */
-  const XE = {'CG':['Molló - Fabert',42.3772,2.4145,1405],'DG':['Núria',42.3985,2.1552,1971],'DP':['Das - Aeròdrom',42.386,1.8664,1096],'VS':['Lac Redon',42.6384,0.7789,2245],'XH':['Sort',42.4054,1.13,677],'XK':['Puig Sesolles',41.7736,2.4377,1666],'XR':['Prades',41.3148,0.9816,927],'YN':['Vielha - Elipòrt',42.6974,0.802,1029],'YT':['Bonabé',42.7509,1.0753,1691],'Z1':['Bonaigua',42.6469,0.9849,2262],'Z2':['Boí',42.466,0.884,2537],'Z3':['Malniu',42.4661,1.7785,2229],'Z5':['Certascan',42.7003,1.272,2398],'Z6':['Sasseuva',42.7701,0.732,2226],'Z7':['Espot',42.5341,1.0547,2519],'Z9':['Cadí Nord',42.2927,1.715,2145],'ZB':['Salòria',42.5194,1.366,2451],'ZC':['Ulldeter',42.421,2.2459,2413],'ZE':['Port del Comte',42.1908,1.5321,2288]};
-  const ES = {cat: {on: (a, b) => a > 41.4 && a < 43.1 && b > .2 && b < 3, u: () => 'https://analisi.transparenciacatalunya.cat/resource/nzvn-apee.json?codi_variable=38&$order=data_lectura%20DESC&$limit=120', l: j => { const S = {}; for (const x of j) if (XE[x.codi_estacio] && !S[x.codi_estacio]) { const e = XE[x.codi_estacio]; S[x.codi_estacio] = {n: e[0], la: e[1], lo: e[2], e: e[3], h: +x.valor_lectura / 100, t: Date.parse(x.data_lectura + 'Z')}; } return Object.values(S); }},
-    tir: {on: (a, b) => a > 46.5 && a < 47.8 && b > 9.9 && b < 13.1, u: () => 'https://static.avalanche.report/weather_stations/stations.geojson', l: j => j.features.filter(f => f.properties.HS != null).map(f => ({n: f.properties.name, la: f.geometry.coordinates[1], lo: f.geometry.coordinates[0], e: f.geometry.coordinates[2], h: f.properties.HS / 100, t: Date.parse(f.properties.date)}))}};
-  const EM = new Map(); async function estacions(la, lo) {
-    const k = Object.keys(ES).find(k => ES[k].on(la, lo)); if (!k) return []; let h = EM.get(k); if (!h || Date.now() - h.t > 18e5) { h = {t: Date.now(), p: fetch(ES[k].u(), {signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined}).then(r => { if (!r.ok) throw new Error('estacions'); return r.json(); }).then(ES[k].l)}; EM.set(k, h); h.p.then(S => kvSet('gxest:' + k, S)).catch(() => EM.delete(k)); }
-    try { return (await h.p.catch(async () => await kvGet('gxest:' + k) || [])).filter(s => Date.now() - s.t < 12 * 36e5 && s.h >= 0 && s.h < 6 && s.e > 500); } catch (e) { return []; }
+  /* Estacions que mesuren la neu (unes 800: SLF, Météo-France amb les estacions d'esquí, Meteocat, Tirol, GeoSphere, Trentino, Llombardia, ARSO, DWD).
+     Es recullen a GitHub dos cops al dia, amb la diferència amb el model ja calculada: aquí és un sol fitxer de 20 kB i cap lectura més.
+     Traient cada estació i estimant-la amb les altres, l'error baixa de 28 a 20 cm als Alps i de 17 a 15 al Pirineu. La correcció d'ahir hi fa gairebé el mateix que la d'ara (31 contra 30 cm en una prova a Suïssa) */
+  const UE = 'https://daniroes.github.io/rutes-i-cims-satellit/estacions.json', EM = {t: 0, p: null};
+  const demanaE = () => fetch(UE + '?' + Math.floor(Date.now() / 36e5), AbortSignal.timeout ? {signal: AbortSignal.timeout(12000)} : {}).then(r => { if (!r.ok) throw new Error('estacions ' + r.status); return r.json(); }).then(j => { if (!j || !Array.isArray(j.s)) throw new Error('estacions'); const x = {t: Date.now(), j}; kvSet('gxest2', x).catch(() => {}); return x; });
+  // el que hi ha al mòbil serveix de seguida; si té més de tres hores, de fons es mira si n'hi ha de noves
+  function estacions() {
+    if (EM.p && Date.now() - EM.t < 18e5) return EM.p; EM.t = Date.now();
+    return EM.p = (async () => { let x = await kvGet('gxest2').catch(() => null); if (navigator.onLine && (!x || Date.now() - x.t > 108e5)) { const p = demanaE(); if (!x || Date.now() / 1000 - x.j.t > 36 * 3600) x = await p.catch(() => x); else p.then(() => { EM.t = 0; }).catch(() => {}); }
+      if (!x) { EM.t = Date.now() - 174e4; return []; } const ara = Date.now() / 36e5; return x.j.s.filter(s => ara - s[7] < 120).map(s => ({n: s[0], la: s[1], lo: s[2], e: s[3], h: s[4] / 100, ch: s[5], eu: s[6], t: s[7] * 36e5})); })();
   }
   const dKm = (a, b, c, d) => Math.hypot((a - c) * 111.2, (b - d) * 111.2 * Math.cos(a * rad));
-  // quant s'equivoca el model a cada estació, i què toca corregir a un altre lloc: menys com més lluny i com més diferent l'alçada
-  async function falla(m, a, b, c, d, R) {   // les de la zona i les de fins a R km
-    const g = R / 111, S = (await estacions((a + c) / 2, (b + d) / 2)).filter(s => s.la > a - g && s.la < c + g && s.lo > b - g * 1.5 && s.lo < d + g * 1.5); if (!S.length) return [];
-    const v = Math.ceil(m.R / m.km) + 1, I = S.map(s => ij(m, s.la, s.lo)), A = I.map(q => q[0]), B = I.map(q => q[1]), F = await finestra(m, Math.floor(Math.min(...A)) - v, Math.ceil(Math.max(...A)) + v + 1, Math.floor(Math.min(...B)) - v, Math.ceil(Math.max(...B)) + v + 1, Date.now()); if (!F) return [];
-    return S.map((s, i) => ({...s, f: s.h - punt(m, F, I[i][0], I[i][1], s.e)})).filter(s => s.f === s.f);
-  }
-  const corr = (m, S, la, lo, e) => { let w = 0, q = 0; const r = m === MOD.ch ? 15 : 25, h = m === MOD.ch ? 300 : 400; for (const s of S) { const d = dKm(la, lo, s.la, s.lo); if (d > r * 2) continue; const k = Math.exp(-((d / r) ** 2) - ((s.e - e) / h) ** 2); w += k; q += k * s.f; } return w ? q / (w + (m === MOD.ch ? .6 : .3)) : 0; };
+  // quant s'equivoca el model a les estacions de la zona i fins a R km, i què toca corregir a un altre lloc: menys com més lluny i com més diferent l'alçada
+  async function falla(m, a, b, c, d, R) { const g = R / 111, k = m === MOD.ch ? 'ch' : 'eu'; return (await estacions()).filter(s => s[k] != null && s.la > a - g && s.la < c + g && s.lo > b - g * 1.5 && s.lo < d + g * 1.5).map(s => ({...s, f: s[k] / 100})); }
+  const corr = (m, S, la, lo, e) => { let w = 0, q = 0; const ch = m === MOD.ch, r = ch ? 15 : 10, h = ch ? 250 : 300; for (const s of S) { const d = dKm(la, lo, s.la, s.lo); if (d > r * 2.5) continue; const k = Math.exp(-((d / r) ** 2) - ((s.e - e) / h) ** 2); w += k; q += k * s.f; } return w ? q / (w + (ch ? .15 : .5)) : 0; };
   /* al llarg d'una ruta, en cm: ara i demà al matí */
   async function ruta(P) {
     const k = tria(P); if (!k) return null; const m = MOD[k], I = P.map(p => ij(m, p[0], p[1])), v = Math.ceil(m.R / m.km) + 1; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [i, j] of I) { a = Math.min(a, i); b = Math.max(b, i); c = Math.min(c, j); d = Math.max(d, j); }
-    const dm = new Date(); dm.setDate(dm.getDate() + 1); dm.setHours(8, 0, 0, 0); const W = t => finestra(m, Math.floor(a) - v, Math.ceil(b) + v + 1, Math.floor(c) - v, Math.ceil(d) + v + 1, t), la = P.map(p => p[0]), lo = P.map(p => p[1]), min = q => q.reduce((x, y) => Math.min(x, y)), max = q => q.reduce((x, y) => Math.max(x, y)), [A, D, E] = await Promise.all([W(Date.now()), W(+dm).catch(() => null), falla(m, min(la), min(lo), max(la), max(lo), m === MOD.ch ? 30 : 50).catch(() => [])]); if (!A) return null; const C = P.map(p => E.length ? corr(m, E, p[0], p[1], p[2]) : 0);
+    const dm = new Date(); dm.setDate(dm.getDate() + 1); dm.setHours(8, 0, 0, 0); const W = t => finestra(m, Math.floor(a) - v, Math.ceil(b) + v + 1, Math.floor(c) - v, Math.ceil(d) + v + 1, t), la = P.map(p => p[0]), lo = P.map(p => p[1]), min = q => q.reduce((x, y) => Math.min(x, y)), max = q => q.reduce((x, y) => Math.max(x, y)), [A, D, E] = await Promise.all([W(Date.now()), W(+dm).catch(() => null), falla(m, min(la), min(lo), max(la), max(lo), m === MOD.ch ? 38 : 30).catch(() => [])]); if (!A) return null; const C = P.map(p => E.length ? corr(m, E, p[0], p[1], p[2]) : 0);
     const G = F => F && I.map(([i, j], n) => { const g = punt(m, F, i, j, P[n][2]); return isNaN(g) ? -1 : Math.round(Math.max(0, g + C[n]) * 100); });
     // les tres estacions més útils: a prop i d'una alçada que la ruta toca
-    const e0 = min(P.map(p => p[2])), e1 = max(P.map(p => p[2])), pas = Math.max(1, Math.floor(P.length / 40)), T = E.map(s => { let k = 1e9; for (let i = 0; i < P.length; i += pas) k = Math.min(k, dKm(P[i][0], P[i][1], s.la, s.lo)); return {n: s.n, e: Math.round(s.e), h: Math.round(s.h * 100), km: Math.round(k), p: k + Math.max(0, e0 - s.e, s.e - e1) / 20}; }).filter(s => s.km <= 30 && s.p < 45).sort((x, y) => x.p - y.p).slice(0, 3).map(({p, ...s}) => s);
+    const e0 = min(P.map(p => p[2])), e1 = max(P.map(p => p[2])), pas = Math.max(1, Math.floor(P.length / 40)), T = E.map(s => { let k = 1e9; for (let i = 0; i < P.length; i += pas) k = Math.min(k, dKm(P[i][0], P[i][1], s.la, s.lo)); return {n: s.n, e: Math.round(s.e), h: Math.round(s.h * 100), t: s.t, km: Math.round(k), p: k + Math.max(0, e0 - s.e, s.e - e1) / 20}; }).filter(s => s.km <= 30 && s.p < 45).sort((x, y) => x.p - y.p).slice(0, 3).map(({p, ...s}) => s);
     return {k, r: A.r, g: G(A), d: G(D), est: T, aj: E.length > 0};
   }
   /* capa del mapa. [des de cm, color] */
@@ -98,7 +96,7 @@ const GX = (() => {
     const N = 32, n = 2 ** z, la = q => Math.atan(Math.sinh(Math.PI * (1 - 2 * q / n))) / rad, P = []; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) P.push([la(y + j / N), (x + i / N) / n * 360 - 180]);
     const im = new ImageData(256, 256), p = im.data, cv = new OffscreenCanvas(256, 256), fi = () => { cv.getContext('2d').putImageData(im, 0, 0); return {b: imDe(cv, im)}; }, k = tria(P); if (!k) return fi();
     const m = MOD[k], I = P.map(q => ij(m, q[0], q[1])), v = Math.ceil(m.R / m.km) + 1; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [i, j] of I) { a = Math.min(a, i); b = Math.max(b, i); c = Math.min(c, j); d = Math.max(d, j); }
-    const [F, E] = await Promise.all([finestra(m, Math.floor(a) - v, Math.ceil(b) + v + 1, Math.floor(c) - v, Math.ceil(d) + v + 1, Date.now(), !alt), alt ? alt(z, x, y) : null]); if (!F) return fi(); const Z = E ? await falla(m, P[P.length - 1][0], P[0][1], P[0][0], P[P.length - 1][1], m === MOD.ch ? 30 : 50).catch(() => []) : [];
+    const [F, E] = await Promise.all([finestra(m, Math.floor(a) - v, Math.ceil(b) + v + 1, Math.floor(c) - v, Math.ceil(d) + v + 1, Date.now(), !alt), alt ? alt(z, x, y) : null]); if (!F) return fi(); const Z = E ? await falla(m, P[P.length - 1][0], P[0][1], P[0][0], P[P.length - 1][1], m === MOD.ch ? 38 : 30).catch(() => []) : [];
     /* amb relleu: a cada node de la reixa es calcula el gruix a sis alçades, i cada píxel agafa la seva */
     const G = (N + 1) * (N + 1), sp = q => { const u = Math.min(N - 1e-6, (q + .5) / 256 * N), i = Math.floor(u); return [i, u - i]; };
     if (E) { let lo = 1e9, hi = -1e9; for (const e of E) if (e === e) { lo = Math.min(lo, e); hi = Math.max(hi, e); } if (hi < lo) return fi(); const K = Math.max(2, Math.min(24, Math.ceil((hi - lo) / 100) + 1)), st = Math.max(1, (hi - lo) / (K - 1)), T = new Float32Array(9 * 9 * K);
@@ -110,6 +108,6 @@ const GX = (() => {
     return fi();
   }
   // quan s'obre el menú de capes: el que costa de començar
-  async function prep(la, lo) { const k = tria([[la, lo]]); if (!k) return 0; const m = MOD[k], f = await url(m, Date.now()); if (!f || await delLocal(m, ...(([i, j]) => [Math.floor(i), Math.floor(i) + 1, Math.floor(j), Math.floor(j) + 1])(ij(m, la, lo)), Date.now())) return 0; await Promise.all([obre(f.u, 'snow_depth'), obre(`${U}data/${m.n}/static/HSURF.om`, '')]); return 1; }
+  async function prep(la, lo) { const k = tria([[la, lo]]); if (!k) return 0; const m = MOD[k], f = await url(m, Date.now()); if (!f || await delLocal(m, ...(([i, j]) => [Math.floor(i), Math.floor(i) + 1, Math.floor(j), Math.floor(j) + 1])(ij(m, la, lo)), Date.now())) return 0; await Promise.all([estacions(), obre(f.u, 'snow_depth'), obre(`${U}data/${m.n}/static/HSURF.om`, '')]); return 1; }
   return {ruta, capa, baixa, prep};
 })();

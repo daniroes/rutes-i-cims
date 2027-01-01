@@ -11,6 +11,16 @@
     const r = await fetch(url, signal ? {signal} : undefined); if (r.status === 204) { desa(c, k, new ArrayBuffer(0)); return new ArrayBuffer(0); }
     if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {status: r.status}); const b = await r.arrayBuffer(); desa(c, k, b.slice(0), r.headers.get('content-type')); return b;
   }
+  /* Amb menys d'1,5 Mb/s, el relleu del dibuix del mapa (ombres i corbes) surt del tros de sobre, que en val per quatre. Si el fi ja és al mòbil, es fa servir.
+     El pendent i les allaus no passen mai per aquí: sempre amb el relleu fi */
+  const lent = () => { if (self.VTL != null) return self.VTL; const c = self.navigator && navigator.connection; return !!c && (c.saveData || c.downlink > 0 && c.downlink < 1.5); };
+  const pares = new Map(); async function alPare(z, x, y, tpl) { const k = z + '/' + x + '/' + y; let p = pares.get(k); if (!p) { p = (async () => { const m = await createImageBitmap(new Blob([await agafa('dem', z, x, y, tpl)]), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}), cv = new OffscreenCanvas(512, 512), q = cv.getContext('2d', {willReadFrequently: true}); q.drawImage(m, 0, 0); m.close && m.close(); const d = q.getImageData(0, 0, 512, 512).data, e = new Float32Array(262144); for (let i = 0; i < 262144; i++) e[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256; return e; })(); pares.set(k, p); p.catch(() => pares.delete(k)); if (pares.size > 8) pares.delete(pares.keys().next().value); } return p; }
+  async function lleuger(z, x, y, tpl, signal) {
+    const c = await obre(), h = c && await c.match(clau('dem', z, x, y)).catch(() => null); if (h) return h.arrayBuffer(); if (VT.primer) await VT.primer(); if (signal && signal.aborted) throw new DOMException('', 'AbortError'); if (z < 10) return agafa('dem', z, x, y, tpl, signal);
+    const e = await alPare(z - 1, x >> 1, y >> 1, tpl), im = new ImageData(512, 512), d = im.data, ox = (x & 1) * 256, oy = (y & 1) * 256;
+    for (let j = 0; j < 512; j++) { const v = Math.max(0, Math.min(510.999, oy + (j + .5) / 2 - .5)), a = v | 0, f = v - a; for (let i = 0; i < 512; i++) { const u = Math.max(0, Math.min(510.999, ox + (i + .5) / 2 - .5)), b = u | 0, g = u - b, k = a * 512 + b, w = (e[k] * (1 - g) + e[k + 1] * g) * (1 - f) + (e[k + 512] * (1 - g) + e[k + 513] * g) * f, o = (j * 512 + i) * 4, n = Math.floor(w); d[o] = n >> 8; d[o + 1] = n & 255; d[o + 2] = (w - n) * 256; d[o + 3] = 255; } }
+    return createImageBitmap(im, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'});
+  }
   async function agafa(id, z, x, y, tpl, signal) {
     const c = await obre(), k = clau(id, z, x, y), url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y); let r = null; try { r = c && await c.match(k); } catch (e) {}
     if (r) { const b = await r.arrayBuffer(); if (Date.now() - +r.headers.get('x-t') > 12 * DIA && navigator.onLine) setTimeout(() => c.delete(k).then(() => baixa(c, k, url)).catch(() => desa(c, k, b.slice(0))), 6000); return b; }
@@ -25,8 +35,8 @@
     for (const x of P.concat(t.name_int || [])) { const y = x.replace(/./gu, c => { const m = CIR[c.toLowerCase()]; return m === undefined ? c : c === c.toLowerCase() ? m : m.charAt(0).toUpperCase() + m.slice(1); }); if (LLATI.test(y)) return y; }
     return n;
   }
-  self.VT = {agafa, nom, NOM, url: (id, tpl) => `vt://${id}/{z}/{x}/{y}?${encodeURIComponent(tpl)}`,
-    prot: async (p, ac) => { const m = /^vt:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)\?(.+)$/.exec(p.url); return {data: await agafa(m[1], m[2], m[3], m[4], decodeURIComponent(m[5]), ac && ac.signal)}; },
+  self.VT = {agafa, lent, nom, NOM, url: (id, tpl) => `vt://${id}/{z}/{x}/{y}?${encodeURIComponent(tpl)}`,
+    prot: async (p, ac) => { const m = /^vt:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)\?(.+)$/.exec(p.url); if (m[1] === 'dem' && lent()) return {data: await lleuger(+m[2], +m[3], +m[4], decodeURIComponent(m[5]), ac && ac.signal)}; return {data: await agafa(m[1], m[2], m[3], m[4], decodeURIComponent(m[5]), ac && ac.signal)}; },
     async neteja(max) { try { const c = await obre(), K = await c.keys(); if (K.length > max) for (const k of K.slice(0, K.length - Math.round(max * .85))) await c.delete(k); return K.length; } catch (e) { return 0; } }};
   if (self.addProtocol && !self.document) self.addProtocol('vt', self.VT.prot);
 })();

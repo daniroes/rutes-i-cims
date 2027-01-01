@@ -342,10 +342,10 @@ async function trails(keys, force) {
 /* corbes de nivell, calculades aquí a partir del relleu (del paquet, del mapa baixat o de la xarxa) */
 let corbesM = null;
 const CORB = {10: [100, 500], 12: [50, 250], 13: [20, 100]};
-async function corbes(z, x, y) {
+async function corbes(z, x, y, lent) {
   corbesM = corbesM || new mlcontour.LocalDemManager({demUrlPattern: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp', cacheSize: 40, encoding: 'terrarium', maxzoom: 12, timeoutMs: 15000, getTile: async url => ({data: await (await getResp(url)).blob()})});
   const k = Object.keys(CORB).map(Number).filter(q => q <= z).pop(); if (!k) return new ArrayBuffer(0);
-  const r = await corbesM.fetchContourTile(z, x, y, {levels: CORB[k], multiplier: 1, elevationKey: 'ele', levelKey: 'level', contourLayer: 'contours', overzoom: 0, extent: 4096, buffer: 1}, new AbortController());
+  const r = await corbesM.fetchContourTile(z, x, y, {levels: CORB[k], multiplier: 1, elevationKey: 'ele', levelKey: 'level', contourLayer: 'contours', overzoom: lent && z > 10 ? z - Math.min(z, 12) + 1 : 0, extent: 4096, buffer: 1}, new AbortController());
   return r.arrayBuffer;
 }
 
@@ -673,7 +673,7 @@ self.onmessage = async e => {
       case 'relleu': r = await relleu(e.data.bb, e.data.w, e.data.h); break;
       case 'ele': r = await elevations(e.data.pts); break;
       case 'terrain': r = await terrain(e.data.lat, e.data.lon, e.data.brk); break;
-      case 'corbes': r = await corbes(e.data.z, e.data.x, e.data.y); r = r.slice(0); tr = [r]; break;
+      case 'corbes': r = await corbes(e.data.z, e.data.x, e.data.y, e.data.lent); r = r.slice(0); tr = [r]; break;
       case 'pkobre': PK.carrega = PK.obre(); await PK.carrega; dem.clear(); gros.clear(); CM.T.clear(); corbesM = null; r = true; break;
       case 'pkcomenca': r = await PK.comenca(e.data.pid, e.data.bytes); break;
       case 'pkescriu': r = PK.escriu(e.data.off, e.data.b); break;
