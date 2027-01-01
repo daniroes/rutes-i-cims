@@ -18,15 +18,19 @@ const GX = (() => {
   /* fitxer remot, a trossos de 64 KB que no es demanen dues vegades */
   const BL = 65536, blocs = new Map();
   function fitxer(u) {
-    let tot = 0; const tros = async (h) => { const r = await fetch(u, {headers: {Range: h}}); if (r.status !== 206) throw new Error('gruix ' + r.status); tot = +(r.headers.get('content-range') || '').split('/')[1] || tot; return new Uint8Array(await r.arrayBuffer()); };
-    const bloc = k => { const c = u + '#' + k, h = blocs.get(c); if (h) { blocs.delete(c); blocs.set(c, h); return h; } const p = tros(`bytes=${k * BL}-${(k + 1) * BL - 1}`); blocs.set(c, p); p.catch(() => blocs.delete(c)); while (blocs.size > 160) blocs.delete(blocs.keys().next().value); return p; };
-    return {count: async () => { if (!tot) { await bloc(0); if (!tot) { const r = await fetch(u, {method: 'HEAD'}); tot = +r.headers.get('content-length'); } } return tot; },
-      getBytes: async (o, n) => { const a = Math.floor(o / BL), b = Math.floor((o + n - 1) / BL), B = await Promise.all(Array.from({length: b - a + 1}, (_, k) => bloc(a + k))), r = new Uint8Array(n); B.forEach((x, k) => { const s = (a + k) * BL, i = Math.max(o, s), j = Math.min(o + n, s + x.length); if (j > i) r.set(x.subarray(i - s, j - s), i - o); }); return r; },
+    // l'alçada de cada casella no canvia mai: queda al mòbil. De la resta, el principi i el final del fitxer (on hi ha l'índex) es demanen de cop, no l'un rere l'altre
+    const fix = u.includes('/static/'), desat = async (c, f) => { const C = await caches.open('ric-gx').catch(() => null), k = 'https://gx.local/' + encodeURIComponent(c), h = C && await C.match(k).catch(() => null); if (h) { tot = +h.headers.get('x-n') || tot; return new Uint8Array(await h.arrayBuffer()); } const b = await f(); if (C) C.put(k, new Response(b.slice(0), {headers: {'x-n': String(tot)}})).catch(() => {}); return b; };
+    let pr = null; const cap = () => pr || (pr = fix ? desat(u + '#c', () => tros('bytes=0-4095')) : tros('bytes=0-4095'), pr.catch(() => { pr = null; }), pr);
+    let cua = null; const final = () => cua || (cua = (fix ? desat(u + '#f', () => tros('bytes=-' + BL)) : tros('bytes=-' + BL)).then(b => ({b, o: tot - b.length})), cua.catch(() => { cua = null; }), cua);
+    let tot = 0; const tros = async (h) => { const r = await fetch(u, {headers: {Range: h}, ...(AbortSignal.timeout ? {signal: AbortSignal.timeout(40000)} : {})}); if (r.status !== 206) throw new Error('gruix ' + r.status); tot = +(r.headers.get('content-range') || '').split('/')[1] || tot; return new Uint8Array(await r.arrayBuffer()); };
+    const bloc = k => { const c = u + '#' + k, h = blocs.get(c); if (h) { blocs.delete(c); blocs.set(c, h); return h; } const p = fix ? desat(c, () => tros(`bytes=${k * BL}-${(k + 1) * BL - 1}`)) : tros(`bytes=${k * BL}-${(k + 1) * BL - 1}`); blocs.set(c, p); p.catch(() => blocs.delete(c)); while (blocs.size > 160) blocs.delete(blocs.keys().next().value); return p; };
+    return {count: async () => { if (!tot) { cap(); await final().catch(() => 0); if (!tot) { const r = await fetch(u, {method: 'HEAD'}); tot = +r.headers.get('content-length'); } } return tot; },
+      getBytes: async (o, n) => { if (o + n <= 4096) return (await cap()).slice(o, o + n); if (cua) { const q = await cua.catch(() => null); if (q && o >= q.o) return q.b.slice(o - q.o, o - q.o + n); } const a = Math.floor(o / BL), b = Math.floor((o + n - 1) / BL), B = await Promise.all(Array.from({length: b - a + 1}, (_, k) => bloc(a + k))), r = new Uint8Array(n); B.forEach((x, k) => { const s = (a + k) * BL, i = Math.max(o, s), j = Math.min(o + n, s + x.length); if (j > i) r.set(x.subarray(i - s, j - s), i - o); }); return r; },
       collectPrefetchTasks: async () => []};
   }
   let om = null; const lector = () => om || (om = (async () => { self.OMURL = new URL('./', self.location.href).href; importScripts('om.js'); return OM; })().catch(e => { om = null; throw e; }));
   const LL = new Map(); const obre = (u, v) => { const k = u + v; let p = LL.get(k); if (!p) { p = (async () => { const O = await lector(), r = await O.OmFileReader.create(fitxer(u)); return v ? r.getChildByName(v) : r; })(); LL.set(k, p); p.catch(() => LL.delete(k)); } return p; };
-  const DR = new Map(); async function darrer(m) { const h = DR.get(m.n); if (h && Date.now() - h.t < 18e5) return h.p; const p = fetch(`${U}data_spatial/${m.n}/latest.json`, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error('gruix ' + r.status); return r.json(); }); DR.set(m.n, {t: Date.now(), p}); p.catch(() => DR.delete(m.n)); return p; }
+  const DR = new Map(); async function darrer(m) { const h = DR.get(m.n); if (h && Date.now() - h.t < 18e5) return h.p; const k = 'gxl:' + m.n, v = h ? null : await kvGet(k).catch(() => null); if (v && Date.now() - v.t < 54e5 && !DR.get(m.n)) { const p = Promise.resolve(v.j); DR.set(m.n, {t: v.t + 36e5, p}); return p; } if (DR.get(m.n) && Date.now() - DR.get(m.n).t < 18e5) return DR.get(m.n).p; const p = fetch(`${U}data_spatial/${m.n}/latest.json`, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error('gruix ' + r.status); return r.json(); }); DR.set(m.n, {t: Date.now(), p}); p.then(j => kvSet(k, {t: Date.now(), j})).catch(() => DR.delete(m.n)); return p; }
   // l'hora del model més propera a la que es vol; si no hi arriba (més de 3 hores), res
   async function url(m, t) {
     const L = await darrer(m); let b = null, bd = 1e18; for (const v of L.valid_times) { const d = Math.abs(Date.parse(v) - t); if (d < bd) { bd = d; b = v; } } if (bd > 108e5) return null; const r = L.reference_time;
@@ -51,9 +55,9 @@ const GX = (() => {
     const n = i1 - i0, w = j1 - j0, g = new Float32Array(n * w), h = new Float32Array(n * w); for (let i = 0; i < n; i++) for (let j = 0; j < w; j++) { const o = (i0 + i - x.a) * x.w + j0 + j - x.b, p = i * w + j; g[p] = l.g[o] === BUIT ? NaN : l.g[o] / 1000; h[p] = x.h[o]; } return {g, h, i0, j0, w, n, r: x.r};
   }
   // un rectangle de caselles: gruix i alçada de cadascuna
-  async function finestra(m, i0, i1, j0, j1, t) {
+  async function finestra(m, i0, i1, j0, j1, t, senseH) {
     i0 = Math.max(0, i0); j0 = Math.max(0, j0); i1 = Math.min(m.ny, i1); j1 = Math.min(m.nx, j1); const loc = await delLocal(m, i0, i1, j0, j1, t); if (loc) return loc; const f = await url(m, t); if (!f) return null; const O = await lector(), R = [{start: i0, end: i1}, {start: j0, end: j1}], op = {type: O.OmDataType.FloatArray, ranges: R};
-    const [g, h] = await Promise.all([obre(f.u, 'snow_depth').then(r => r.read(op)), obre(`${U}data/${m.n}/static/HSURF.om`, '').then(r => r.read(op))]); return {g, h, i0, j0, w: j1 - j0, n: i1 - i0, r: f.r};
+    const [g, h] = await Promise.all([obre(f.u, 'snow_depth').then(r => r.read(op)), senseH ? null : obre(`${U}data/${m.n}/static/HSURF.om`, '').then(r => r.read(op))]); return {g, h, i0, j0, w: j1 - j0, n: i1 - i0, r: f.r};
   }
   /* gruix en un punt: de les caselles del voltant, manen les properes i, sobretot, les d'alçada semblant.
      Una casella d'1 km pot tenir 500 m més o menys que el camí, i la neu canvia molt amb l'alçada */
@@ -92,9 +96,9 @@ const GX = (() => {
   const COL = [[1, [236, 214, 150, 150]], [10, [176, 224, 240, 165]], [25, [104, 178, 232, 175]], [50, [48, 118, 214, 180]], [100, [74, 58, 176, 185]], [200, [120, 30, 130, 190]]];
   async function capa(z, x, y, alt) {
     const N = 32, n = 2 ** z, la = q => Math.atan(Math.sinh(Math.PI * (1 - 2 * q / n))) / rad, P = []; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) P.push([la(y + j / N), (x + i / N) / n * 360 - 180]);
-    const im = new ImageData(256, 256), p = im.data, cv = new OffscreenCanvas(256, 256), fi = () => { cv.getContext('2d').putImageData(im, 0, 0); return {b: cv.transferToImageBitmap()}; }, k = tria(P); if (!k) return fi();
+    const im = new ImageData(256, 256), p = im.data, cv = new OffscreenCanvas(256, 256), fi = () => { cv.getContext('2d').putImageData(im, 0, 0); return {b: imDe(cv, im)}; }, k = tria(P); if (!k) return fi();
     const m = MOD[k], I = P.map(q => ij(m, q[0], q[1])), v = Math.ceil(m.R / m.km) + 1; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [i, j] of I) { a = Math.min(a, i); b = Math.max(b, i); c = Math.min(c, j); d = Math.max(d, j); }
-    const [F, E] = await Promise.all([finestra(m, Math.floor(a) - v, Math.ceil(b) + v + 1, Math.floor(c) - v, Math.ceil(d) + v + 1, Date.now()), alt ? alt(z, x, y) : null]); if (!F) return fi(); const Z = E ? await falla(m, P[P.length - 1][0], P[0][1], P[0][0], P[P.length - 1][1], m === MOD.ch ? 30 : 50).catch(() => []) : [];
+    const [F, E] = await Promise.all([finestra(m, Math.floor(a) - v, Math.ceil(b) + v + 1, Math.floor(c) - v, Math.ceil(d) + v + 1, Date.now(), !alt), alt ? alt(z, x, y) : null]); if (!F) return fi(); const Z = E ? await falla(m, P[P.length - 1][0], P[0][1], P[0][0], P[P.length - 1][1], m === MOD.ch ? 30 : 50).catch(() => []) : [];
     /* amb relleu: a cada node de la reixa es calcula el gruix a sis alçades, i cada píxel agafa la seva */
     const G = (N + 1) * (N + 1), sp = q => { const u = Math.min(N - 1e-6, (q + .5) / 256 * N), i = Math.floor(u); return [i, u - i]; };
     if (E) { let lo = 1e9, hi = -1e9; for (const e of E) if (e === e) { lo = Math.min(lo, e); hi = Math.max(hi, e); } if (hi < lo) return fi(); const K = Math.max(2, Math.min(24, Math.ceil((hi - lo) / 100) + 1)), st = Math.max(1, (hi - lo) / (K - 1)), T = new Float32Array(9 * 9 * K);
@@ -105,5 +109,7 @@ const GX = (() => {
     function pinta(o, cm) { let c = null; for (const [l, q] of COL) if (cm >= l) c = q; if (c) { o *= 4; p[o] = c[0]; p[o + 1] = c[1]; p[o + 2] = c[2]; p[o + 3] = c[3]; } }
     return fi();
   }
-  return {ruta, capa, baixa};
+  // quan s'obre el menú de capes: el que costa de començar
+  async function prep(la, lo) { const k = tria([[la, lo]]); if (!k) return 0; const m = MOD[k], f = await url(m, Date.now()); if (!f || await delLocal(m, ...(([i, j]) => [Math.floor(i), Math.floor(i) + 1, Math.floor(j), Math.floor(j) + 1])(ij(m, la, lo)), Date.now())) return 0; await Promise.all([obre(f.u, 'snow_depth'), obre(`${U}data/${m.n}/static/HSURF.om`, '')]); return 1; }
+  return {ruta, capa, baixa, prep};
 })();

@@ -770,7 +770,7 @@ let baseAbans = null;   // el mapa que tenies quan s'ha perdut la connexió, per
 function setBase(k, auto) {
   if (!BASES[k]) k = 'topo';
   const old = baseLayers, gen = ++baseGen;
-  baseLayers = BASES[k].layers(); baseLayers.forEach(l => l.addTo(map));
+  baseLayers = BASES[k].layers(); { const m = map.options.maxZoom; map.options.maxZoom = 24; baseLayers.forEach(l => l.addTo(map)); map.options.maxZoom = m; map._updateZoomLevels(); }
   $('#map').classList.toggle('mclar', !DARKB.has(k)); st.base = k; if (!auto) { ls.set('base2', k); baseAbans = null; } try { if (heat._map) heat.redraw(); } catch (e) {}
   if (!old.length) return;
   const nous = baseLayers.filter(l => l._loading); let left = nous.length;   // només els que tenen algun tros per carregar a la vista
@@ -1759,7 +1759,7 @@ const CAP5 = [['Camins i pistes', [
   ['ski', 'Pistes d\'esquí', ICON.pistes, 'Pistes i itineraris d\'esquí, d\'OpenSnowMap.']]],
  ['Neu i allaus', [
   ['neu', 'Neu ara', UI.neu, 'On hi ha neu a l\'última imatge clara del satèl·lit. Sota els arbres no s\'hi veu.'],
-  ['gruix', 'Gruix de neu', UI.gruix, 'Quanta n\'hi ha, segons un model del temps. Pot fallar uns 30 cm.'],
+  ['gruix', 'Gruix de neu', UI.gruix, 'Quanta n\'hi ha, segons els models de MeteoSwiss i KNMI, corregits amb estacions. Pot fallar uns 30 cm.'],
   ['slope', 'Pendent del terreny', UI.pend, 'La inclinació del terreny, a partir de 27°.'],
   ['risk', 'Pendents perillosos', UI.perill, 'El pendent comparat amb el màxim recomanable amb el perill d\'avui.', 'sense connexió'],
   ['aspect', 'Orientació vessants', UI.brux, 'Cap on mira cada vessant: nord, sud, est, oest…']]]];
@@ -1797,6 +1797,7 @@ function posaCapa(o, v) {
   saveOV(); if (['huts', 'peaks', 'cols', 'colsb'].includes(o)) { rebuildCand(); marks.redraw(); } else applyOV(); renderLayers();
 }
 $('#bLayers').onclick = () => {
+  if (navigator.onLine && esHivern() && !OV.gruix && map.getZoom() >= 7 && Date.now() - (demanaVolt.p || 0) > 6e5) { demanaVolt.p = Date.now(); const c = map.getCenter(); ask2('gxprep', {la: c.lat, lo: c.lng}).catch(() => {}); }
   const el = $('#layers'); if (!el.hidden) { el.hidden = true; return; } st.capAj = false; st.capU = null; renderLayers(); el.hidden = false;
   if (!el.hidden) { el.scrollTop = 0; $('#bpaMenu').hidden = true; if (!ample() && sheetState !== 'peek') setSheet('peek'); if (!ample()) el.style.maxHeight = ''; else requestAnimationFrame(() => { el.style.maxHeight = Math.max(220, innerHeight - (!ample() ? visibleSheet() : 0) - el.getBoundingClientRect().top - 12) + 'px'; }); }
 };
@@ -2163,6 +2164,31 @@ const gelNotes = s => { const N = ls.get('gelNotes', {}); return s.V.flatMap(x =
 const gelUlt = s => { const n = gelNotes(s)[0], o = s.o[0], m = avDia(-14), a = n && n.d >= m ? [0, n.d, n.r, 1] : null, b = o && o[1] >= m ? o : null; return a && b ? (b[1] > a[1] ? b : a) : a || b; };
 const gelDia = d => new Date(d + 'T12:00').toLocaleDateString(LLENGUA === 'ca' ? 'ca-ES' : 'en-GB', {day: 'numeric', month: 'short', ...(gelDies(d, today()) < 180 ? {} : {year: 'numeric'})});
 const gelSort = o => o ? `<span class="gx ${(GCOND[o[2]] || ['', ''])[1]}">${gelDia(o[1])}${GCOND[o[2]] ? ': ' + GCOND[o[2]][0] : ''}</span>` : '';
+/* ---------- el sol a la paret ----------
+   Una paret per cada lloc i cara diferents de la cascada. El càlcul es fa un cop i es desa; les hores de cada dia surten d'aquí */
+const GSO = {on: new Set(), m: null}, gsK = x => `${x[4].toFixed(3)},${x[5].toFixed(3)},${x[7] || 0}`;
+const gsP = s => { const K = new Map(); for (const x of s.V) { const k = gsK(x), q = K.get(k); if (!q) K.set(k, x); else if (!q[6] && x[6]) K.set(k, x); } return [...K].slice(0, 8); };
+async function gelSolDe(s) {
+  if (GSO.on.has(s.id)) return; GSO.on.add(s.id); GSO.m = GSO.m || await DB.get('gelsol').catch(() => null) || {}; const d = new Date(); d.setHours(0, 0, 0, 0); let nou = false;
+  try {
+    for (const [k, x] of gsP(s)) { const r = await ask2('gelsol', {la: x[4], lo: x[5], ori: x[7] || 0, cim: x[6] || s.alt, des: x[8], G: GSO.m[k], t0: +d, dies: gsDies()}); if (r.G) { GSO.m[k] = r.G; nou = true; } (s.sol = s.sol || {})[k] = r; }
+    s.solD = today();
+  } catch (e) { s.solMal = true; }
+  GSO.on.delete(s.id); if (nou) { const K = Object.keys(GSO.m); for (const k of K.slice(0, Math.max(0, K.length - 300))) delete GSO.m[k]; DB.set('gelsol', GSO.m).catch(() => {}); }
+  if (st.page.k === 'gel' && st.page.id === s.id) { const el = $('#gSo'); if (el) el.outerHTML = gelSolHtml(s); for (const b of document.querySelectorAll('[data-gsv]')) { const t = gsVia(s, b.dataset.gsv); if (t) b.textContent = ' · ' + t; } }
+}
+// de novembre a abril, un dia de cada deu; i d'avui a d'aquí quatre mesos, dia a dia, per saber quan hi torna
+const gsDies = () => { const a = hora0(new Date()).slice(0, 10), y = +a.slice(0, 4) - (+a.slice(5, 7) < 9 ? 1 : 0), L = []; for (let d = new Date(y, 10, 1, 0), i = 0; i < 18; i++, d.setDate(d.getDate() + 10)) L.push(+d); return L; };
+const gsH = h => h < .25 ? 'sense sol' : h < .75 ? 'mitja hora de sol' : `${fmtN(Math.round(h * 2) / 2, h * 2 % 2 < .5 || h * 2 % 2 > 1.5 ? 0 : 1)} h de sol`;
+const gsVia = (s, k) => s.sol && s.sol[k] ? gsH(s.sol[k].h) : '';
+function gelSolHtml(s) {
+  const cap = '<div class="sec" id="gSo"><h3>Sol a la paret</h3>'; if (!s.sol || s.solD !== today()) { if (!s.solMal) setTimeout(() => gelSolDe(s), 0); return cap + `<p class="hint">${s.solMal ? (navigator.onLine ? 'Ara no es pot calcular.' : 'Cal connexió, o el mapa baixat.') : 'Calculant el sol amb el relleu…'}</p></div>`; }
+  const R = Object.values(s.sol), a = R.reduce((x, r) => r.h < x.h ? r : x), b = R.reduce((x, r) => r.h > x.h ? r : x), un = b.h - a.h < .75, mitj = R[0].D.map((_, i) => R.reduce((q, r) => q + r.D[i], 0) / R.length), mx = Math.max(6, ...mitj), d0 = gsDies(), q = 320 / d0.length, ara = (Date.now() - d0[0]) / 864e5 / 10 * q, dia = t => gelDia(ymd(new Date(t))).replace(/\.$/, '');
+  const fra = b.h < .25 ? `<b>Avui no hi toca el sol.</b>${b.torna ? ` Hi torna cap al ${dia(b.torna)}.` : ''}` : un ? `<b>Avui hi toca ${b.T.length ? (LLENGUA === 'en' ? '' : 'de ') + b.T.map(([x, y]) => `${dHm(x)}${LLENGUA === 'en' ? '–' : ' a '}${dHm(y)}`).join(LLENGUA === 'en' ? ', ' : ' i de ') : 'una estona'}.</b>` : a.h < .25 ? `<b>Avui, fins a ${gsH(b.h)}, segons la via.</b> A d'altres no n'hi toca.` : `<b>Avui, de ${gsH(a.h).replace(' de sol', '')} a ${gsH(b.h)}, segons la via.</b>`;
+  const M = [10, 11, 0, 1, 2, 3].map(m => DM.format(new Date(2026, m, 15)).slice(0, 3)), Mx = [0, 30, 61, 92, 120, 151];
+  return `${cap}<p>${fra}</p><svg class="gsv gss" viewBox="0 0 320 76" role="img" aria-label="Hores de sol al dia, de novembre a abril">${mitj.map((v, i) => `<rect x="${(i * q + 1).toFixed(1)}" width="${(q - 2).toFixed(1)}" y="${(58 - Math.max(1.5, v / mx * 50)).toFixed(1)}" height="${Math.max(1.5, v / mx * 50).toFixed(1)}" rx="2" fill="${v < .25 ? 'var(--line)' : '#ffc53d'}"/>`).join('')}<line x1="${ara.toFixed(1)}" x2="${ara.toFixed(1)}" y1="4" y2="60" stroke="var(--ink)" stroke-width="1.500"/>${M.map((t, i) => `<text x="${(Mx[i] / 10 * q + 12).toFixed(1)}" y="73">${t}</text>`).join('')}</svg>
+    <p class="hint">Hores de sol directe al dia; la ratlla és avui. ${b.h < 1.5 ? 'Al Pirineu, amb poc sol o gens, estaven bé 8 de cada 10 sortides.' : 'Al Pirineu, amb més d\'hora i mitja de sol, estaven bé 6 de cada 10 sortides; a l\'ombra, 8.'} Calculat amb el relleu: on és la paret pot fallar uns ${fmtN(Math.max(100, Math.round(b.inc / 50) * 50))} m.</p></div>`;
+}
 /* Un missatge d'un grup: l'app en treu la cascada, com està i el dia, i tu ho confirmes. Es llegeix i es queda al mòbil. */
 const GMT = [['good', 'Bé'], ['average', 'Regular'], ['poor', 'Malament'], ['no', 'Sense formar']];
 const gmS = id => gelSectors().find(x => x.id === id), gmNom = s => s.V.length === 1 && s.V[0][2] !== s.n ? s.n + ' · ' + s.V[0][2] : s.n;
@@ -2222,8 +2248,8 @@ function renderGelS(s) {
     const cal = L.map((v, i) => [v, L.length - 1 - i]).filter(x => x[0] > .5 && x[1] < 14), N = w.N.slice(0, 3), mN = N.length ? N.reduce((a, b) => a + b, 0) / N.length : null;
     g = `<div class="sec"><h3>Temperatura mitjana de cada dia</h3><svg class="gsv" viewBox="0 0 320 104"><line x1="0" x2="320" y1="52" y2="52" stroke="var(--line)"/>${L.map((v, i) => v == null ? '' : `<rect x="${(i * q + .6).toFixed(1)}" width="${(q - 1.2).toFixed(1)}" y="${v > 0 ? (52 - v / mx * 48).toFixed(1) : 52}" height="${(Math.abs(v) / mx * 48).toFixed(1)}" rx="1.5" fill="${v > 0 ? '#e0653a' : '#3f9bff'}"/>`).join('')}</svg><div class="nvx"><span>${gelDia(hora0(des).slice(0, 10))}</span><span><span class="gca">calor</span> · <span class="gfr">fred</span></span><span>avui</span></div><p>${cal.length ? `<b>Per sobre de zero ${cal.length} dels últims 14 dies</b>, amb un màxim de ${fmtN(Math.max(...cal.map(x => x[0])), 1)}° de mitjana.` : '<b>Cap dia per sobre de zero</b> en els últims 14.'}${mN != null ? ` Els pròxims dies, uns ${fmtN(Math.round(mN))}°.` : ''}</p></div>
       <div class="sec"><h3>Fred acumulat</h3><svg class="gsv" viewBox="0 0 320 64"><path d="M${w.I.map((v, i) => `${(i * q + q / 2).toFixed(1)} ${(61 - v / im * 56).toFixed(1)}`).join('L')}L320 64L0 64Z" fill="rgba(63,155,255,.22)"/><path d="M${w.I.map((v, i) => `${(i * q + q / 2).toFixed(1)} ${(61 - v / im * 56).toFixed(1)}`).join('L')}" fill="none" stroke="#3f9bff" stroke-width="2.500"/></svg><p class="hint">Puja amb el fred i baixa amb la calor.</p></div>`; }
-  el.innerHTML = `<button class="back" data-gelt>‹ Cascades de gel</button><div class="dhead"><div><h2>${esc(s.n)}</h2><p>${[s.alt && fmtN(s.alt) + ' m', 'grau ' + (s.g[0] === s.g[1] ? s.g[0] : s.g[0] + ' – ' + s.g[1])].filter(Boolean).join(' · ')}</p></div></div>${gelDiu(s)}${gelPron(s)}${gelEnll(s)}${g}
-    <h4 class="qh">Vies</h4><div class="grp">${s.V.map(x => `<a class="gfi" href="https://www.camptocamp.org/routes/${x[0]}" target="_blank" rel="noopener"><span class="ft"><b>${esc(x[2])}</b><small>${['grau ' + x[3], x[8] && fmtN(x[8]) + ' m de via', x[7] && oriTxt(x[7])].filter(Boolean).join(' · ')}</small></span><span class="fv">↗</span></a>`).join('')}</div><button type="button" class="btn block" data-gelm>${UI.mapa}Mostra-ho al mapa</button>`;
+  el.innerHTML = `<button class="back" data-gelt>‹ Cascades de gel</button><div class="dhead"><div><h2>${esc(s.n)}</h2><p>${[s.alt && fmtN(s.alt) + ' m', 'grau ' + (s.g[0] === s.g[1] ? s.g[0] : s.g[0] + ' – ' + s.g[1])].filter(Boolean).join(' · ')}</p></div></div>${gelDiu(s)}${gelPron(s)}${gelSolHtml(s)}${gelEnll(s)}${g}
+    <h4 class="qh">Vies</h4><div class="grp">${s.V.map(x => `<a class="gfi" href="https://www.camptocamp.org/routes/${x[0]}" target="_blank" rel="noopener"><span class="ft"><b>${esc(x[2])}</b><small>${['grau ' + x[3], x[8] && fmtN(x[8]) + ' m de via', x[7] && oriTxt(x[7])].filter(Boolean).join(' · ')}<span data-gsv="${gsK(x)}">${gsVia(s, gsK(x)) ? ' · ' + gsVia(s, gsK(x)) : ''}</span></small></span><span class="fv">↗</span></a>`).join('')}</div><button type="button" class="btn block" data-gelm>${UI.mapa}Mostra-ho al mapa</button>`;
 }
 const gelFila = () => `<div class="grp gef"><button type="button" class="rpf" data-gelt><p>Cascades de gel del Pirineu<span><i>›</i></span></p><small>Què en diu la gent i si estaran formades</small></button></div>`;
 $('#p-reptes').addEventListener('toggle', e => { if (e.target.id === 'gEn') ls.set('gelEnO', e.target.open ? 1 : 0); }, true);
@@ -2233,7 +2259,8 @@ $('#p-reptes').addEventListener('click', e => {
     if (D.genx) { const [x] = N.splice(+D.genx, 1); ls.set('gelEnl', N); torna(); return toastB(`«${x.n}» esborrat`, 'Desfés', () => { const M = gelMeus(); M.splice(+D.genx, 0, x); ls.set('gelEnl', M); if ($('#gEn')) torna(); }, 5000); }
     if (D.gens === 'si') { const u = gelUrl($('#geU').value), n = $('#geN').value.trim(); if (!u) { $('#geU').focus(); return toast(`Enganxa-hi l'enllaç del grup`, 3000); } N.push({n: n || u.split('/')[2].replace(/^www\./, ''), u}); ls.set('gelEnl', N); GEL.enl = false; $('#toast').hidden = true; } else GEL.enl = D.genl != null && D.gens == null;
     torna(); if (GEL.enl) $('#geN').focus({preventScroll: true}); return; } if (gn) { tic(); const s = gelSectors().find(x => x.id === st.page.id), N = ls.get('gelNotes', {}), D = gn.dataset; if (!s) return; if (D.gnr) { (N[s.id] = N[s.id] || []).unshift({d: today(), r: D.gnr, t: $('#gnT').value.trim()}); ls.set('gelNotes', N); GEL.nou = false; } else if (D.gnx) { const [k, i] = D.gnx.split('|'); N[k].splice(+i, 1); ls.set('gelNotes', N); } else GEL.nou = true; const s2 = gelSectors().find(x => x.id === s.id) || s; $('#gDi').outerHTML = gelDiu(s2); if ($('#gPr')) $('#gPr').outerHTML = gelPron(s2); return; } if (gd) { tic(); GEL.dia = +gd.dataset.gd; const s = gelSectors().find(x => x.id === st.page.id); if (s) $('#gPr').outerHTML = gelPron(s); return; } if (!(g || f || q('[data-gelt],[data-gelmes],[data-gelm]'))) return; e.stopImmediatePropagation(); tic(); const dalt = () => { $('#body').scrollTop = 0; };
-  if (q('[data-gelm]')) { const s = gelSectors().find(x => x.id === st.page.id); if (!s) return; if (!ample()) setSheet('peek'); map.setView([s.la, s.lo], 14); L.circleMarker([s.la, s.lo], {radius: 11, color: '#0b0f13', weight: 3, fillColor: '#5cc8e8', fillOpacity: 1}).addTo(map).bindTooltip(esc(s.n), {permanent: true, direction: 'top'}).on('click', ev => ev.target.remove()); return; }
+  if (q('[data-gelm]')) { const s = gelSectors().find(x => x.id === st.page.id); if (!s) return; if (!ample()) setSheet('peek'); const P = s.sol ? gsP(s).map(([k, x]) => s.sol[k] && [s.sol[k].la, s.sol[k].lo, x[2], s.V.filter(y => gsK(y) === k).length]).filter(Boolean) : []; if (!P.length) P.push([s.la, s.lo, s.n, 1]); if (P.length > 1) map.fitBounds(L.latLngBounds(P.map(p => [p[0], p[1]])).pad(.6), {maxZoom: 15}); else map.setView([P[0][0], P[0][1]], 15);
+    for (const p of P) L.circleMarker([p[0], p[1]], {radius: 11, color: '#0b0f13', weight: 3, fillColor: '#5cc8e8', fillOpacity: 1}).addTo(map).bindTooltip(esc(P.length > 1 ? p[2] + (p[3] > 1 ? ` +${p[3] - 1}` : '') : s.n), {permanent: P.length < 4, direction: 'top'}).on('click', ev => ev.target.remove()); return; }
   if (q('[data-gelmes]')) { GEL.max = (GEL.max || 30) + 60; return renderGel(); } if (f) { GEL.f = f.dataset.gelf; ls.set('gelF', GEL.f); GEL.max = 0; return renderGel(); }
   GEL.dia = 0; GEL.nou = GEL.enl = false; GEL.mis = null; st.page = {k: 'gel', id: g ? +g.dataset.gel : null}; renderGel(); dalt(); gelBaixa();
 }, true);
@@ -2861,7 +2888,7 @@ document.addEventListener('click', e => { const li = e.target.closest('#p-reptes
 
 /* ---------- rutes per fer ---------- */
 const senseTmp = p => Object.fromEntries(Object.entries(p).filter(([k]) => k[0] !== '_')), savePlans = () => DB.set('plans', st.plans.map(senseTmp));
-const VERSIO = 128;
+const VERSIO = 129;
 if (ls.get('llengua', null) == null) ls.set('llengua', LLENGUA);
 // les rutes que només són en carpetes arxivades
 const arxPl = () => { const S = new Set(); for (const l of st.ulists) if (l.arx) for (const i of l.items) if (i.t === 'pl') S.add(i.id); if (S.size) for (const l of st.ulists) if (!l.arx) for (const i of l.items) S.delete(i.id); return S; };
@@ -4350,7 +4377,7 @@ let trq = 0; const tpend = new Map();
 const ask2 = (type, data = {}) => new Promise((res, rej) => { const id = ++trq; tpend.set(id, {res, rej}); TW.postMessage({id, type, ...data}); });
 TW.onmessage = e => {
   const d = e.data;
-  if (d.ev === 'trails') return trailsArrived(d.key, d.d);
+  if (d.ev === 'trails') return trailsArrived(d.key, d.d); if (d.ev === 'xarxa') { CG.b += d.n; return; }
   if (d.ev === 'paquet') return toast(`Copiant el paquet a l'app… ${fmtMB(d.a)} de ${fmtMB(d.b)}. No tanquis l'app.`, 0);
   const f = tpend.get(d.id); if (!f) return; tpend.delete(d.id);
   d.error ? f.rej(new Error(d.error)) : f.res(d.r);
@@ -4436,7 +4463,7 @@ function trosFoto(l, c, cv, done) {
 map.on('moveend', () => { if (st.base === 'sat') avancaFoto(); });
 const SlopeLayer = L.GridLayer.extend({
   createTile(c, done) {
-    const cv = document.createElement('canvas'); cv.width = cv.height = this.options.kind === 'foto' ? 512 : 256; if (this.options.kind === 'foto') cv.classList.add('fot5'); if (this.options.kind === 'foto') { trosFoto(this, c, cv, done); return cv; }
+    cgToc(); const cv = document.createElement('canvas'); cv.width = cv.height = this.options.kind === 'foto' ? 512 : 256; if (this.options.kind === 'foto') cv.classList.add('fot5'); if (this.options.kind === 'foto') { trosFoto(this, c, cv, done); return cv; }
     SQ.q.push({l: this, c, cv, done}); clearTimeout(SQ.t); SQ.t = setTimeout(cuaPend, 0); return cv;
   },
   _getTiledPixelBounds(c) { return ambVolt(L.GridLayer.prototype._getTiledPixelBounds.call(this, c), this.options.kind === 'neu' || this.options.kind === 'foto' ? 90 : VPX.pend, this._tileZoom); },
@@ -4450,7 +4477,7 @@ function cuaPend() {
   while (SQ.q.length) {
     let k = 0, p = Infinity; SQ.q.forEach((o, i) => { const v = pes(o); if (v < p) { p = v; k = i; } }); if (SQ.n >= (SQ.q[k].l.options.kind === 'neu' || SQ.q[k].l.options.kind === 'foto' ? p >= 1e6 ? 1 : 4 : p >= 1e6 ? 1 : 2)) return;
     const o = SQ.q.splice(k, 1)[0]; SQ.n++;
-    (o.l.options.kind === 'foto' ? ask2('foto', {z: o.c.z, x: o.c.x, y: o.c.y, fi: xarxaBona()}).then(r => { ftDies(o.c, r.H); return r.b; }) : o.l.options.kind === 'neu' ? ask2('neucapa', {z: o.c.z, x: o.c.x, y: o.c.y}).then(r => { nvDies(o.c, r.H); return r.b; }) : o.l.options.kind === 'gruix' ? ask2('gruixcapa', {z: o.c.z, x: o.c.x, y: o.c.y}).then(r => r.b) : ask2('slope', {z: o.c.z, x: o.c.x, y: o.c.y, kind: o.l.options.kind})).then(bmp => { o.cv.getContext('2d').drawImage(bmp, 0, 0); bmp.close && bmp.close(); o.done(null, o.cv); }).catch(() => { o.k = (o.k || 0) + 1; setTimeout(() => { SQ.q.push(o); cuaPend(); }, Math.min(60000, 3000 * 2 ** o.k)); }).finally(() => { SQ.n--; cuaPend(); if (!SQ.n && !SQ.q.length) demanaVolt(); });
+    (o.l.options.kind === 'foto' ? ask2('foto', {z: o.c.z, x: o.c.x, y: o.c.y, fi: xarxaBona()}).then(r => { ftDies(o.c, r.H); return r.b; }) : o.l.options.kind === 'neu' ? ask2('neucapa', {z: o.c.z, x: o.c.x, y: o.c.y, lent: !xarxaBona()}).then(r => { nvDies(o.c, r.H); return r.b; }) : o.l.options.kind === 'gruix' ? ask2('gruixcapa', {z: o.c.z, x: o.c.x, y: o.c.y}).then(r => r.b) : ask2('slope', {z: o.c.z, x: o.c.x, y: o.c.y, kind: o.l.options.kind})).then(bmp => { const x = o.cv.getContext('2d'); if (bmp.px) x.putImageData(new ImageData(new Uint8ClampedArray(bmp.px), bmp.w, bmp.h), 0, 0); else x.drawImage(bmp, 0, 0); bmp.close && bmp.close(); o.done(null, o.cv); CG.mal = 0; }).catch(() => { CG.mal = Date.now(); o.k = (o.k || 0) + 1; setTimeout(() => { SQ.q.push(o); cuaPend(); }, Math.min(60000, 3000 * 2 ** o.k)); }).finally(() => { SQ.n--; cuaPend(); if (!SQ.n && !SQ.q.length) demanaVolt(); });
   }
 }
 map.createPane('terrain').style.zIndex = 250;
@@ -4926,7 +4953,7 @@ function voltant(l) {
 }
 const noVoltant = () => { clearTimeout(VOLT.t); for (const l of [...baseLayers, ovLayers.camins]) if (l && l._volt) { l._volt = false; try { l._gl && (l._gl._sourcesDirty = true); } catch (e) {} } };
 map.on('movestart zoomstart', noVoltant);
-const demanaVolt = () => { clearTimeout(VOLT.t); VOLT.t = setTimeout(() => { for (const l of [...baseLayers, ovLayers.camins]) if (l && l._gl && l._map) { if (l._gl.loaded()) voltant(l); else l._gl.once('idle', () => { if (!map._panTransition?._inProgress) voltant(l); }); } }, 500); };
+const demanaVolt = () => { clearTimeout(VOLT.t); VOLT.t = setTimeout(() => { if (SQ.n || SQ.q.length || FT.n) { VOLT.t = setTimeout(demanaVolt, 1500); return; } for (const l of [...baseLayers, ovLayers.camins]) if (l && l._gl && l._map) { if (l._gl.loaded()) voltant(l); else l._gl.once('idle', () => { if (!map._panTransition?._inProgress) voltant(l); }); } }, 500); };
 map.on('moveend', demanaVolt);
 
 /* ---------- connexió fluixa ----------
@@ -4967,7 +4994,7 @@ setTimeout(refaGL, 6000); addEventListener('online', () => setTimeout(() => { RF
 // de quin dia és la neu que es veu: el que surt més als trossos que hi ha a la pantalla
 const nvD = new Map();
 function nvDies(c, H) { nvD.set(c.x + ':' + c.y + ':' + c.z, H); if (nvD.size > 300) nvD.delete(nvD.keys().next().value); clearTimeout(nvDies.t); nvDies.t = setTimeout(mapLleg, 60); }
-const nvQuan = () => { const T = ovLayers.neu._tiles || {}, S = {}; for (const k in T) for (const [d, n] of Object.entries(nvD.get(k) || {})) S[d] = (S[d] || 0) + n; const D = Object.entries(S).sort((a, b) => b[1] - a[1])[0]; return D ? 'Neu, ' + nvFa(D[0]) : Object.keys(T).some(k => nvD.has(k)) ? 'Neu: massa núvols' : navigator.onLine ? 'Mirant el satèl·lit…' : 'Neu: sense connexió'; };
+const nvQuan = () => { const T = ovLayers.neu._tiles || {}, S = {}; for (const k in T) for (const [d, n] of Object.entries(nvD.get(k) || {})) S[d] = (S[d] || 0) + n; const D = Object.entries(S).sort((a, b) => b[1] - a[1])[0]; return D ? 'Neu, ' + nvFa(D[0]) + (gelDies(D[0], today()) > 9 ? '. Mira el gruix' : '') : Object.keys(T).some(k => nvD.has(k)) ? 'Neu: massa núvols' : navigator.onLine ? 'Mirant el satèl·lit…' : 'Neu: sense connexió'; };
 // i de quin dia és la foto: el dia que més surt i, si n'hi ha un altre que també ocupa força, tots dos
 const ftD = new Map();
 function ftDies(c, H) { ftD.set(c.x + ':' + c.y + ':' + c.z, H); if (ftD.size > 300) ftD.delete(ftD.keys().next().value); clearTimeout(nvDies.t); nvDies.t = setTimeout(mapLleg, 60); }
@@ -4996,7 +5023,24 @@ function mapLleg() {
   const ft = st.base === 'sat' && ftCapa(); el.hidden = !K.length && !T && !ft; if (el.hidden) return; el.classList.toggle('nomes', !K.length);
   const enc = OV.allaus && AV.date === avDia(1) && avVista().filter(avVell);
   el.innerHTML = (enc && enc.length ? `<small class="enc">${enc.every(id => /^ES-CT/.test(id)) ? 'Catalunya' : 'Amb ratlles'}: encara el d'avui</small>` : '') + (ft ? `<small class="fot">${map.getZoom() < FP.min() ? 'Fes zoom per veure la foto recent' : ftQuan()}</small>` : '') + T + (!K.length ? '' : map.getZoom() < (OV.gruix ? 7 : OV.neu ? 9 : 11) ? '<small class="ap">Fes zoom per veure els colors</small>' : K.map(k => `<small>${k === 'neu' ? nvQuan() : LLEG[k][0] + (k === 'gruix' && !navigator.onLine && cdQuan() && cdQuan().g ? `, baixat ${avNomT(cdQuan().g)}` : '')}</small><div class="l_${k}">${LLEG[k][1].map(([t, c, b]) => `<span style="background:${c};color:${b ? '#fff' : '#14191e'}">${t}</span>`).join('')}</div>`).join(''));
+  if (CG.t0) cgMira();
 }
+/* ---------- què falta per carregar ----------
+   Compta els trossos que es veuen de la capa encesa. Només surt si triga més de mig segon */
+const CG = {t: 0, t0: 0, b: 0, mal: 0};
+function cgQuant() {
+  const l = st.base === 'sat' && ftCapa() && map.getZoom() >= FP.min() && map.getZoom() >= 10 ? ftCapa() : null, o = ['risk', 'slope', 'aspect', 'neu', 'gruix'].map(k => OV[k] && ovLayers[k]).find(x => x && x._map && map.getZoom() >= x.options.minZoom), B = map.getPixelBounds(); let n = 0, f = 0;
+  for (const c of [l, o]) if (c && c._tiles) for (const q of Object.values(c._tiles)) { if (!q.current) continue; const m = c.getTileSize().x * map.getZoomScale(map.getZoom(), q.coords.z), x = q.coords.x * m, y = q.coords.y * m; if (x + m <= B.min.x || x >= B.max.x || y + m <= B.min.y || y >= B.max.y) continue; n++; if (q.loaded && !q.el._esp) f++; }
+  return {n, f};
+}
+function cgMira() {
+  clearTimeout(CG.t); const {n, f} = cgQuant(), el = $('#cgB'), ara = Date.now(); if (!n || f >= n || document.hidden) { if (el) { el.classList.add('fet'); setTimeout(() => { const e = $('#cgB'); if (e && e.classList.contains('fet')) e.remove(); }, 250); } CG.t0 = 0; CG.b = 0; return; }
+  if (!CG.t0) CG.t0 = ara; const s = (ara - CG.t0) / 1000; CG.t = setTimeout(cgMira, s < .5 ? 520 : 350); if (s < .5) return; const ll = $('#mLleg'); if (!ll || ll.hidden) return;
+  const off = !navigator.onLine, t = off ? 'Sense connexió' : CG.mal && ara - CG.mal < 20000 ? 'No arriba: torno a provar…' : `${s > 9 && CG.b / s < 2e5 ? 'Connexió lenta' : 'Carregant'}: ${f} de ${n}${CG.b > 3e5 ? ' · ' + fmtMB(CG.b) : ''}`; let e = el; if (!e) { e = document.createElement('div'); e.id = 'cgB'; e.innerHTML = '<i></i><span></span>'; } e.classList.remove('fet'); if (e.parentNode !== ll || ll.firstChild !== e) ll.prepend(e);
+  e.style.setProperty('--p', Math.max(4, Math.round(f / n * 100)) + '%'); const sp = e.lastChild; if (sp.textContent !== t) sp.textContent = t;
+}
+const cgToc = () => { if (!CG.t0) { clearTimeout(CG.t); CG.t = setTimeout(cgMira, 80); } };
+map.on('moveend zoomend', cgToc);
 map.on('zoomend', () => { if (OV.slope || OV.risk || OV.aspect || OV.pop || OV.neu || OV.gruix) mapLleg(); });
 const avChip = () => mapLleg();
 map.on('moveend', () => { if ((OV.allaus || OV.risk) && AV.date) mapLleg(); });

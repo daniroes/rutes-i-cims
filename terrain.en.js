@@ -2,8 +2,12 @@
    Altituds, pendent i orientació (models d'elevació oberts), anàlisi de pendent d'una ruta
    i dificultat dels camins d'OpenStreetMap (sac_scale), desada al mòbil per fer-la servir sense connexió. */
 'use strict';
+self.SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrom|Android|CriOS\/|Edg/.test(navigator.userAgent) || /iPhone|iPad/.test(navigator.userAgent);
+self.imDe = (cv, im) => { if (!SAFARI) return cv.transferToImageBitmap(); im = im || cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); return {px: im.data.buffer, w: im.width, h: im.height}; };
 importScripts('trossos.js', 'vendor/pmtiles.js', 'paquets.en.js', 'vendor/maplibre-contour.js', 'camins.js', 'neu.js', 'gruix.js');
 PK.carrega = PK.obre();
+// quants bytes arriben d'internet, per dir-ho mentre es carrega una capa
+{ const f = self.fetch.bind(self); let n = 0, t = 0; self.fetch = async (...a) => { const r = await f(...a); const k = r.url && !r.url.startsWith(self.location.origin) ? +r.headers.get('content-length') || 0 : 0; if (k) { n += k; if (!t) t = setTimeout(() => { self.postMessage({ev: 'xarxa', n}); n = t = 0; }, 300); } return r; }; }
 const rad = Math.PI / 180;
 /* Dues graelles: 12 (~26 m per punt, per mirar el mapa de lluny) i 13 (~13 m, de prop i per a les rutes).
    Font: Mapterhorn (dades oficials obertes: 1 m a Àustria i Eslovènia, 5 m a França i Espanya, 10 m a Itàlia).
@@ -145,7 +149,7 @@ async function slopeTile(z, x, y, kind) {
     }
   }
   const cv = new OffscreenCanvas(256, 256); cv.getContext('2d').putImageData(img, 0, 0);
-  return cv.transferToImageBitmap();
+  return imDe(cv, img);
 }
 
 /* ---------- risc segons el butlletí i el pendent (mètode de reducció gràfic, simplificat) ----------
@@ -211,7 +215,7 @@ async function riskTile(z, x, y) {
     }
   }
   const cv = new OffscreenCanvas(256, 256); cv.getContext('2d').putImageData(img, 0, 0);
-  return cv.transferToImageBitmap();
+  return imDe(cv, img);
 }
 // 0 res, 1 a prop del límit, 2 per sobre, 3 pendent d'allau en una zona sense butlletí vàlid
 function riskAt(la, lo, el, sl, as) {
@@ -345,6 +349,38 @@ async function corbes(z, x, y) {
   return r.arrayBuffer;
 }
 
+/* ---------- el sol a cada cascada ----------
+   El punt d'una via sovint és al pàrquing o a mitja vall. Es busca on és la paret: pendent fort, mirant cap on diu la ressenya, a l'alçada de la via, a prop del punt i on s'ajunta l'aigua.
+   Com que no se sap al metre, es fa amb 24 llocs possibles, cadascun amb el seu horitzó fins a 40 km.
+   Provat amb 120 vies ben situades i mogudes a posta uns 290 m: l'error de les hores de sol baixa de 0,9 a 0,3 hores. */
+async function gelSol(la, lo, ori, cim, des) {
+  const KY = 110574, kx = 111320 * Math.cos(la * rad), R = 800, P = 10, n = 2 * R / P + 1, caixa = km => [la - km * 1e3 / KY, lo - km * 1e3 / kx, la + km * 1e3 / KY, lo + km * 1e3 / kx];
+  const [F0, F1, F2] = await Promise.all([[2.9, 12], [11, 10], [42, 8]].map(([k, z]) => taca(z, ...caixa(k)))); if (!F0.te || F0.falta > .5) throw new Error('no relief');
+  const al = (F, a, o) => F(mx(o) * F.N, my(a) * F.N), E0 = new Float32Array(n * n), E = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) E0[j * n + i] = al(F0, la + (R - j * P) / KY, lo + (i * P - R) / kx);
+  // una mica suavitzat: els esglaons del relleu no són parets
+  const K = [1, 2, 1], q = (i, j) => E0[Math.max(0, Math.min(n - 1, j)) * n + Math.max(0, Math.min(n - 1, i))]; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let s = 0; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) s += K[a] * K[b] * q(i + a - 1, j + b - 1); E[j * n + i] = s / 16; }
+  // quanta terra desguassa a cada casella
+  const O = Array.from({length: n * n}, (_, k) => k).filter(k => E[k] === E[k]).sort((a, b) => E[b] - E[a]), A = new Float32Array(n * n).fill(1); for (const k of O) { const i = k % n, j = k / n | 0; let b = 0, t = -1; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) { if (!x && !y || i + x < 0 || j + y < 0 || i + x >= n || j + y >= n) continue; const d = (E[k] - E[k + y * n + x]) / (x && y ? 1.414 : 1); if (d > b) { b = d; t = k + y * n + x; } } if (t >= 0) A[t] += A[k]; }
+  const C = [0, 1, 2, 3, 4, 5, 6, 7].filter(b => ori >> b & 1).map(b => b * 45), T = [], hi = cim && cim + 40, lw = cim && cim - 40 - (des || 120);
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+    const k = j * n + i, gx = (E[k + 1] - E[k - 1]) / (2 * P), gy = (E[k - n] - E[k + n]) / (2 * P), sl = Math.atan(Math.hypot(gx, gy)) / rad, as = (Math.atan2(-gx, -gy) / rad + 360) % 360, dx = i * P - R, dy = R - j * P; if (sl !== sl) continue;
+    let l = -(dx * dx + dy * dy) / 125e3 + Math.log(1 / (1 + Math.exp(-(sl - 45) / 4)) + 1e-4) + .25 * Math.log(A[k]); if (C.length) l += Math.max(-6, ...C.map(o => -((Math.max(0, Math.abs((as - o + 540) % 360 - 180) - 15) / 35) ** 2) / 2)); if (hi) l -= (Math.max(0, E[k] - hi, lw - E[k]) / 60) ** 2 / 2; T.push([l, k, sl, as]);
+  }
+  T.sort((a, b) => b[0] - a[0]); T.length = Math.min(400, T.length); if (!T.length) throw new Error('no relief'); const W = T.map(t => Math.exp(t[0] - T[0][0])), sw = W.reduce((a, b) => a + b, 0), m = [0, 0, 0, 0, 0, 0]; T.forEach(([, k, sl, as], h) => { const w = W[h] / sw; m[0] += w * ((k % n) * P - R); m[1] += w * (R - (k / n | 0) * P); m[2] += w * E[k]; m[3] += w * sl; m[4] += w * Math.sin(as * rad); m[5] += w * Math.cos(as * rad); });
+  const L = []; let ac = 0, h = 0; for (let g = 0; g < 24; g++) { while (h < T.length - 1 && ac + W[h] / sw < (g + .5) / 24) ac += W[h++] / sw; const u = L.find(x => x.h === h); if (u) u.n++; else L.push({h, n: 1}); }
+  const D = []; for (let d = 40; d < 2000; d += 25) D.push([d, 0]); for (let d = 2000; d < 41000; d *= 1.06) D.push([d, d < 9500 ? 1 : 2]); const FF = [F0, F1, F2];
+  const M = L.map(x => { const [, k, , as] = T[x.h], a0 = la + (R - (k / n | 0) * P) / KY, o0 = lo + ((k % n) * P - R) / kx, e0 = E[k] + 3, H = []; for (let z = 0; z < 360; z += 3) { const s = Math.sin(z * rad), c = Math.cos(z * rad); let b = -9; for (const [d, f] of D) { const e = al(FF[f], a0 + d * c / KY, o0 + d * s / kx); if (e === e) b = Math.max(b, Math.atan2(e - e0 - d * d / 14.7e6, d) / rad); } H.push(Math.round(b * 10) / 10); } return {n: x.n, a: Math.round(as), H}; });
+  let dis = 0; T.forEach(([, k], h) => { dis += W[h] / sw * (((k % n) * P - R - m[0]) ** 2 + (R - (k / n | 0) * P - m[1]) ** 2); });
+  return {la: la + m[1] / KY, lo: lo + m[0] / kx, e: Math.round(m[2]), s: Math.round(m[3]), a: Math.round((Math.atan2(m[4], m[5]) / rad + 360) % 360), inc: Math.round(Math.sqrt(dis)), M};
+}
+/* Les hores de sol d'un dia en aquests llocs: cada 10 minuts, hi toca si hi toca a la meitat o més. La paret, a 75° */
+const GP_ = 75 * rad;
+function gelHores(G, t0) {
+  const S = []; let N = 0; for (const x of G.M) N += x.n;
+  for (let m = 300; m < 1320; m += 10) { const [h, z] = solOn(G.la, G.lo, t0 + m * 6e4); if (h < .0087) continue; const zd = ((z / rad % 360) + 360) % 360 / 3, i = Math.floor(zd), w = zd - i; let c = 0; for (const x of G.M) { const o = x.H[i % 120] * (1 - w) + x.H[(i + 1) % 120] * w; if (h / rad > o && Math.sin(h) * Math.cos(GP_) + Math.cos(h) * Math.sin(GP_) * Math.cos(z - x.a * rad) > .05) c += x.n; } S.push([m, c / N]); }
+  const T = []; for (const [m, c] of S) { if (c < .5) continue; const u = T[T.length - 1]; if (u && m - u[1] <= 20) u[1] = m; else T.push([m, m]); }
+  return {T: T.map(([a, b]) => [a, b + 10]).filter(([a, b]) => b - a >= 20), h: S.reduce((s, x) => s + x[1], 0) / 6};
+}
 /* ---------- relleu a escala petita: per a l'horitzó i per a la imatge de compartir ---------- */
 const gros = new Map();
 function grosT(z, x, y) { const k = z + '/' + x + '/' + y; let p = gros.get(k); if (!p) { p = pixels(MTH(z, x, y), T5).catch(() => { gros.delete(k); return null; }); gros.set(k, p); if (gros.size > 90) gros.delete(gros.keys().next().value); } return p; }
@@ -614,12 +650,14 @@ self.onmessage = async e => {
       case 'avdata': setAv(e.data.d); r = true; break;
       case 'neu': r = await NEU.ruta(e.data.lat, e.data.lon); break;
       case 'gruix': { const P = e.data.pts; if (!P.some(q => q[2] > 0)) { const E = await elevations(P); P.forEach((q, i) => { q[2] = E[i] || 0; }); } r = await GX.ruta(P); break; }
+      case 'gxprep': r = await GX.prep(e.data.la, e.data.lo).catch(() => 0); break;
       case 'gruixcapa': r = await GX.capa(e.data.z, e.data.x, e.data.y, e.data.z >= 11 ? alcades : null); tr = [r.b]; break;
+      case 'gelsol': { const D = e.data, G = D.G || await gelSol(D.la, D.lo, D.ori, D.cim, D.des), x = gelHores(G, D.t0); let torna = 0; if (x.h < .25) for (let d = 1; d < 160; d += 2) if (gelHores(G, D.t0 + d * 864e5).h >= .25) { torna = D.t0 + d * 864e5; break; } r = {G: D.G ? null : G, la: G.la, lo: G.lo, e: G.e, a: G.a, inc: G.inc, h: x.h, T: x.T, torna, D: D.dies.map(t => gelHores(G, t).h)}; break; }
       case 'solhi': r = await solHi(e.data.pts, e.data.t0); break;
-      case 'foto': r = await NEU.foto(e.data.z, e.data.x, e.data.y, e.data.fi); if (e.data.blob) { r = await (await r.cv.convertToBlob({type: 'image/webp', quality: .9})).arrayBuffer(); tr = [r]; } else { r = {b: r.cv.transferToImageBitmap(), H: r.H}; tr = [r.b]; } break;
+      case 'foto': r = await NEU.foto(e.data.z, e.data.x, e.data.y, e.data.fi); if (e.data.blob) { r = await (await r.cv.convertToBlob({type: 'image/webp', quality: .9})).arrayBuffer(); tr = [r]; } else { r = {b: imDe(r.cv), H: r.H}; tr = [r.b]; } break;
       case 'neubaixa': r = await NEU.baixa(e.data.z); break;
       case 'gxbaixa': r = await GX.baixa(e.data.k); break;
-      case 'neucapa': r = await NEU.capa(e.data.z, e.data.x, e.data.y); tr = [r.b]; break;
+      case 'neucapa': r = await NEU.capa(e.data.z, e.data.x, e.data.y, e.data.lent); tr = [r.b]; break;
       case 'dific': r = await dificultat(e.data.lat, e.data.lon, e.data.brk); break;
       case 'cami': r = await camiLocal(e.data.a, e.data.b, e.data.prof); break;
       case 'voltes': r = await voltes(e.data.a, e.data.km, e.data.prof, e.data.cc, e.data.n); break;
@@ -646,6 +684,6 @@ self.onmessage = async e => {
       case 'trails': r = await trails(e.data.keys, e.data.force); break;
       default: throw new Error('unknown command: ' + type);
     }
-    self.postMessage({id, r}, tr);
+    self.postMessage({id, r}, tr.map(x => x && x.px ? x.px : x));
   } catch (err) { self.postMessage({id, error: String(err && err.message || err)}); }
 };
