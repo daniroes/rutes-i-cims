@@ -353,9 +353,9 @@ async function corbes(z, x, y, lent) {
    El punt d'una via sovint és al pàrquing o a mitja vall. Es busca on és la paret: pendent fort, mirant cap on diu la ressenya, a l'alçada de la via, a prop del punt i on s'ajunta l'aigua.
    Com que no se sap al metre, es fa amb 24 llocs possibles, cadascun amb el seu horitzó fins a 40 km.
    Provat amb 120 vies ben situades i mogudes a posta uns 290 m: l'error de les hores de sol baixa de 0,9 a 0,3 hores. */
-async function gelSol(la, lo, ori, cim, des) {
+async function gelSol(la, lo, ori, cim, des, lloc) {
   const KY = 110574, kx = 111320 * Math.cos(la * rad), R = 800, P = 10, n = 2 * R / P + 1, caixa = km => [la - km * 1e3 / KY, lo - km * 1e3 / kx, la + km * 1e3 / KY, lo + km * 1e3 / kx];
-  const [F0, F1, F2] = await Promise.all([[2.9, 12], [11, 10], [42, 8]].map(([k, z]) => taca(z, ...caixa(k)))); if (!F0.te || F0.falta > .5) throw new Error('sense relleu');
+  const [F0, F1, F2] = await Promise.all([[lloc ? 1 : 2.9, 12], ...(lloc ? [] : [[11, 10], [42, 8]])].map(([k, z]) => taca(z, ...caixa(k)))); if (!F0.te || F0.falta > .5) throw new Error('sense relleu');
   const al = (F, a, o) => F(mx(o) * F.N, my(a) * F.N), E0 = new Float32Array(n * n), E = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) E0[j * n + i] = al(F0, la + (R - j * P) / KY, lo + (i * P - R) / kx);
   // una mica suavitzat: els esglaons del relleu no són parets
   const K = [1, 2, 1], q = (i, j) => E0[Math.max(0, Math.min(n - 1, j)) * n + Math.max(0, Math.min(n - 1, i))]; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let s = 0; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) s += K[a] * K[b] * q(i + a - 1, j + b - 1); E[j * n + i] = s / 16; }
@@ -367,10 +367,11 @@ async function gelSol(la, lo, ori, cim, des) {
     let l = -(dx * dx + dy * dy) / 125e3 + Math.log(1 / (1 + Math.exp(-(sl - 45) / 4)) + 1e-4) + .25 * Math.log(A[k]); if (C.length) l += Math.max(-6, ...C.map(o => -((Math.max(0, Math.abs((as - o + 540) % 360 - 180) - 15) / 35) ** 2) / 2)); if (hi) l -= (Math.max(0, E[k] - hi, lw - E[k]) / 60) ** 2 / 2; T.push([l, k, sl, as]);
   }
   T.sort((a, b) => b[0] - a[0]); T.length = Math.min(400, T.length); if (!T.length) throw new Error('sense relleu'); const W = T.map(t => Math.exp(t[0] - T[0][0])), sw = W.reduce((a, b) => a + b, 0), m = [0, 0, 0, 0, 0, 0]; T.forEach(([, k, sl, as], h) => { const w = W[h] / sw; m[0] += w * ((k % n) * P - R); m[1] += w * (R - (k / n | 0) * P); m[2] += w * E[k]; m[3] += w * sl; m[4] += w * Math.sin(as * rad); m[5] += w * Math.cos(as * rad); });
+  let dis = 0; T.forEach(([, k], h) => { dis += W[h] / sw * (((k % n) * P - R - m[0]) ** 2 + (R - (k / n | 0) * P - m[1]) ** 2); });
+  const on = {la: la + m[1] / KY, lo: lo + m[0] / kx, e: Math.round(m[2]), s: Math.round(m[3]), a: Math.round((Math.atan2(m[4], m[5]) / rad + 360) % 360), inc: Math.round(Math.sqrt(dis))}; if (lloc) return on;
   const L = []; let ac = 0, h = 0; for (let g = 0; g < 24; g++) { while (h < T.length - 1 && ac + W[h] / sw < (g + .5) / 24) ac += W[h++] / sw; const u = L.find(x => x.h === h); if (u) u.n++; else L.push({h, n: 1}); }
   const D = []; for (let d = 40; d < 2000; d += 25) D.push([d, 0]); for (let d = 2000; d < 41000; d *= 1.06) D.push([d, d < 9500 ? 1 : 2]); const FF = [F0, F1, F2];
   const M = L.map(x => { const [, k, , as] = T[x.h], a0 = la + (R - (k / n | 0) * P) / KY, o0 = lo + ((k % n) * P - R) / kx, e0 = E[k] + 3, H = []; for (let z = 0; z < 360; z += 3) { const s = Math.sin(z * rad), c = Math.cos(z * rad); let b = -9; for (const [d, f] of D) { const e = al(FF[f], a0 + d * c / KY, o0 + d * s / kx); if (e === e) b = Math.max(b, Math.atan2(e - e0 - d * d / 14.7e6, d) / rad); } H.push(Math.round(b * 10) / 10); } return {n: x.n, a: Math.round(as), H}; });
-  let dis = 0; T.forEach(([, k], h) => { dis += W[h] / sw * (((k % n) * P - R - m[0]) ** 2 + (R - (k / n | 0) * P - m[1]) ** 2); });
   return {la: la + m[1] / KY, lo: lo + m[0] / kx, e: Math.round(m[2]), s: Math.round(m[3]), a: Math.round((Math.atan2(m[4], m[5]) / rad + 360) % 360), inc: Math.round(Math.sqrt(dis)), M};
 }
 /* Les hores de sol d'un dia en aquests llocs: cada 10 minuts, hi toca si hi toca a la meitat o més. La paret, a 75° */
@@ -652,6 +653,7 @@ self.onmessage = async e => {
       case 'gruix': { const P = e.data.pts; if (!P.some(q => q[2] > 0)) { const E = await elevations(P); P.forEach((q, i) => { q[2] = E[i] || 0; }); } r = await GX.ruta(P); break; }
       case 'gxprep': r = await GX.prep(e.data.la, e.data.lo).catch(() => 0); break;
       case 'gruixcapa': r = await GX.capa(e.data.z, e.data.x, e.data.y, e.data.z >= 11 ? alcades : null); tr = [r.b]; break;
+      case 'gellloc': r = await gelSol(e.data.la, e.data.lo, e.data.ori, e.data.cim, e.data.des, true); break;
       case 'gelsol': { const D = e.data, G = D.G || await gelSol(D.la, D.lo, D.ori, D.cim, D.des), x = gelHores(G, D.t0); let torna = 0; if (x.h < .25) for (let d = 1; d < 160; d += 2) if (gelHores(G, D.t0 + d * 864e5).h >= .25) { torna = D.t0 + d * 864e5; break; } r = {G: D.G ? null : G, la: G.la, lo: G.lo, e: G.e, a: G.a, inc: G.inc, h: x.h, T: x.T, torna, D: D.dies.map(t => gelHores(G, t).h)}; break; }
       case 'solhi': r = await solHi(e.data.pts, e.data.t0); break;
       case 'foto': r = await NEU.foto(e.data.z, e.data.x, e.data.y, e.data.fi); if (e.data.blob) { r = await (await r.cv.convertToBlob({type: 'image/webp', quality: .9})).arrayBuffer(); tr = [r]; } else { r = {b: imDe(r.cv), H: r.H}; tr = [r.b]; } break;
