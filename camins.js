@@ -131,13 +131,13 @@ async function xarxa(bb, k = 0, max = CM.max, web = false) {
   const lat = i => tileLat(y0 + Y[i] / M, CM.Z), lon = i => (x0 + X[i] / M) / N * 360 - 180;
   return {X, Y, E, trams, arrel, lat, lon, falta, FRO, de: (la, lo) => [(mx(lo) * N - x0) * M, (my(la) * N - y0) * M], nous(x, y) { const n = X.length; X.push(x); Y.push(y); pare.push(n); return n; }, aresta};
 }
-async function camiLocal(a, b, prof) {
+async function camiLocal(a, b, prof, web) {
   const k = {peu: 1, btt: 2, bici: 3}[prof]; if (!k) return null;
-  await PK.carrega; if (!PK.te(a[0], a[1]) || !PK.te(b[0], b[1])) return null;
+  await PK.carrega; if (!web && (!PK.te(a[0], a[1]) || !PK.te(b[0], b[1]))) return null;
   const km = Math.hypot((a[0] - b[0]) * 111.2, (a[1] - b[1]) * 111.3 * Math.cos(a[0] * rad)); if (km > 25) return null;
   for (const marge of [Math.max(1.5, km * .35), Math.max(4, km * .9)]) {
     const dla = marge / 111.2, dlo = marge / (111.3 * Math.cos(a[0] * rad));
-    const R = await xarxa([Math.min(a[0], b[0]) - dla, Math.min(a[1], b[1]) - dlo, Math.max(a[0], b[0]) + dla, Math.max(a[1], b[1]) + dlo]); if (R === 0) continue; if (!R) return null;
+    const R = await xarxa([Math.min(a[0], b[0]) - dla, Math.min(a[1], b[1]) - dlo, Math.max(a[0], b[0]) + dla, Math.max(a[1], b[1]) + dlo], 0, web ? 60 : CM.max, !!web); if (R === 0) continue; if (!R) return null;
     const {X, Y, E, trams} = R;
     // cada punt s'enganxa al camí més proper (fins a 700 m), però tots dos a la mateixa xarxa: si no, un trosset solt a prop ho espatllaria
     const cp = new Map(), ar = i => { let r = i; while ((cp.get(r) ?? r) !== r) r = cp.get(r); while ((cp.get(i) ?? i) !== r) { const q = cp.get(i) ?? i; cp.set(i, r); i = q; } return r; };

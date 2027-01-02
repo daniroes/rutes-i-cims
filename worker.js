@@ -545,6 +545,19 @@ async function trek(id, mode) {
   const t = await trekOf(id), p = profileOf(t), cov = coverOf(t, mode);
   return {...p, brk: t.brk, cov, pct: pctOf(t, cov), src: t.src};
 }
+// quines sortides teves fan gairebé tota la ruta: la data de quan la vas fer
+async function quan(gid, mode) {
+  const t = await trekOf(gid), n = t.lat.length, ok = mode === 'bici' ? {bici: 1} : {peu: 1, esqui: 1}, N = new Map(), pas = Math.max(1, Math.floor(n / 300)); if (!grid) buildGrid(); let tot = 0;
+  for (let q = 0; q < n; q += pas) {
+    const lat = t.lat[q], lon = t.lon[q], ci = Math.floor((lon + 180) / CELL), cj = Math.floor((lat + 90) / CELL), kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540, S = new Set(); tot++;
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const code of grid.get(gk(i, j)) || []) {
+      const z = Math.floor(code / 32768), r = TA[z], k = code % 32768; if (!r || !ok[r.mode] || S.has(z)) continue;
+      const ax = (r.lon[k] - lon) * kx, ay = (r.lat[k] - lat) * ky, dx = (r.lon[k + 1] - lon) * kx - ax, dy = (r.lat[k + 1] - lat) * ky - ay, u = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1e-9))), ex = ax + u * dx, ey = ay + u * dy; if (ex * ex + ey * ey <= 6400) S.add(z);
+    }
+    for (const z of S) N.set(z, (N.get(z) || 0) + 1);
+  }
+  return [...N].map(([z, c]) => [TA[z].date, c / tot, TA[z].id]).filter(x => x[0] && x[1] >= .75).sort((a, b) => Math.round(b[1] * 10) - Math.round(a[1] * 10) || b[0].localeCompare(a[0])).slice(0, 5);
+}
 async function covers(items) {
   const out = {};
   for (const {gid, mode} of items) { try { const t = await trekOf(gid); out[gid] = pctOf(t, coverOf(t, mode)); } catch (e) {} }
@@ -742,6 +755,7 @@ self.onmessage = async e => {
       case 'posaTT': r = await posaTT(e.data); break;
       case 'trek': r = await trek(e.data.gid, e.data.mode); break;
       case 'covers': r = await covers(e.data.items); break;
+      case 'quan': r = await quan(e.data.gid, e.data.mode); break;
       case 'tiles': r = await tilesOf(e.data.gid); break;
       case 'planGone': TREK.delete(e.data.gid); r = true; break;
       case 'zipa': r = fflate.zipSync(Object.fromEntries(e.data.F.map(([n, t]) => [n, fflate.strToU8(t)]))); break;

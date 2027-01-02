@@ -86,11 +86,11 @@
 
 <div class="prof" id="ideaP" hidden></div>
 <div class="prof planner" id="volta" hidden>
-  <div class="ph"><div><b>Ruta circular</b></div><button type="button" id="voX" aria-label="Tanca">✕</button></div>
-  <div class="voc"><label for="voKm">Uns <b id="voKmT"></b></label><input type="range" id="voKm" min="4" max="40" step="1"><div class="seg2 tres3 cinc5"><button type="button" data-vp="peu">A peu</button><button type="button" data-vp="trail">Trail</button><button type="button" data-vp="asfalt">Asfalt</button><button type="button" data-vp="bici">Bici carretera</button><button type="button" data-vp="esqui">Esquí</button></div></div>
+  <div class="ph"><div id="voT"></div><button type="button" id="voX" aria-label="Tanca">✕</button></div>
+  <div class="voc"><label for="voKm">Uns <b id="voKmT"></b></label><input type="range" id="voKm" min="5" max="30" step="1" aria-label="Distància"></div>
   <div id="voRes"></div>
   <div class="vob"><button type="button" class="btn" id="voAqui">Des d'on soc</button><button type="button" class="btn primary" id="voCerca"></button></div>
-  <div class="vob" id="voFes" hidden><button type="button" class="btn" data-valtres>Torna a buscar</button><button type="button" class="btn primary" data-vfes>Fes servir aquesta</button></div>
+  <div class="vob" id="voFes" hidden><button type="button" class="btn" data-valtres>Altres ports</button><button type="button" class="btn" data-vedita>Edita-la</button><button type="button" class="btn primary" data-vfes>Desa-la</button></div>
 </div>
 
 <div class="prof" id="fitxa" role="dialog" aria-label="Fitxa del lloc" hidden></div>
@@ -107,7 +107,7 @@
   <div class="body" id="body">
     <div class="panel" id="p-reptes"></div>
     <div class="panel" id="p-sugg" hidden>
-      <button type="button" class="back" id="suggBack">‹ Per fer</button>
+      <button type="button" class="back" id="suggBack" aria-label="Torna a Per fer">‹</button>
       <div id="idF"></div>
       <div id="idBox" hidden></div><div id="idCims">
       <ul class="list" id="suggList"></ul>
