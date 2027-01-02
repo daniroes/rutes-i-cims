@@ -75,8 +75,10 @@ const GX = (() => {
   function estacions() {
     if (EM.p && Date.now() - EM.t < 18e5) return EM.p; EM.t = Date.now();
     return EM.p = (async () => { let x = await kvGet('gxest2').catch(() => null); if (navigator.onLine && (!x || Date.now() - x.t > 108e5)) { const p = demanaE(); if (!x || Date.now() / 1000 - x.j.t > 36 * 3600) x = await p.catch(() => x); else p.then(() => { EM.t = 0; }).catch(() => {}); }
-      if (!x) { EM.t = Date.now() - 174e4; return []; } const ara = Date.now() / 36e5; return x.j.s.filter(s => ara - s[7] < 120).map(s => ({n: s[0], la: s[1], lo: s[2], e: s[3], h: s[4] / 100, ch: s[5], eu: s[6], t: s[7] * 36e5})); })();
+      if (!x) { EM.t = Date.now() - 174e4; return []; } const ara = Date.now() / 36e5; return x.j.s.concat(await kvGet('gxsaih').catch(() => null) || []).filter(s => ara - s[7] < 120).map(s => ({n: s[0], la: s[1], lo: s[2], e: s[3], h: s[4] / 100, ch: s[5], eu: s[6], t: s[7] * 36e5})); })();
   }
+  /* Telenivòmetres de la Confederació de l'Ebre: els llegeix el mòbil, amb la clau de cadascú (el servidor no contesta a GitHub). S: [nom, lat, lon, alçada, cm, hora en ms] */
+  async function saih(S) { const m = MOD.eu, v = Math.ceil(m.R / m.km) + 1, L = []; for (const s of S) { let f = null; try { const [i, j] = ij(m, s[1], s[2]), F = await finestra(m, Math.floor(i) - v, Math.ceil(i) + v + 1, Math.floor(j) - v, Math.ceil(j) + v + 1, Date.now()), g = F ? punt(m, F, i, j, s[3]) : NaN; if (!isNaN(g)) f = Math.round(s[4] - g * 100); } catch (e) {} L.push([s[0], s[1], s[2], s[3], s[4], null, f != null && Math.abs(f) <= 150 ? f : null, s[5] / 36e5]); } await kvSet('gxsaih', L); EM.t = 0; return L.filter(x => x[6] != null).length; }
   const dKm = (a, b, c, d) => Math.hypot((a - c) * 111.2, (b - d) * 111.2 * Math.cos(a * rad));
   // quant s'equivoca el model a les estacions de la zona i fins a R km, i què toca corregir a un altre lloc: menys com més lluny i com més diferent l'alçada
   async function falla(m, a, b, c, d, R) { const g = R / 111, k = m === MOD.ch ? 'ch' : 'eu'; return (await estacions()).filter(s => s[k] != null && s.la > a - g && s.la < c + g && s.lo > b - g * 1.5 && s.lo < d + g * 1.5).map(s => ({...s, f: s[k] / 100})); }
@@ -109,5 +111,5 @@ const GX = (() => {
   }
   // quan s'obre el menú de capes: el que costa de començar
   async function prep(la, lo) { const k = tria([[la, lo]]); if (!k) return 0; const m = MOD[k], f = await url(m, Date.now()); if (!f || await delLocal(m, ...(([i, j]) => [Math.floor(i), Math.floor(i) + 1, Math.floor(j), Math.floor(j) + 1])(ij(m, la, lo)), Date.now())) return 0; await Promise.all([estacions(), obre(f.u, 'snow_depth'), obre(`${U}data/${m.n}/static/HSURF.om`, '')]); return 1; }
-  return {ruta, capa, baixa, prep};
+  return {ruta, capa, baixa, prep, saih};
 })();

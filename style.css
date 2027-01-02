@@ -1270,3 +1270,5 @@ body.in3d #fitxa{visibility:visible!important;z-index:3100;bottom:calc(var(--sb)
 .vob .btn svg,#p-reptes .btn.block>svg{width:21px;height:21px;flex:none}.vob .btn,#p-reptes .btn[data-ap3]{display:flex;align-items:center;justify-content:center;gap:8px}
 .mrb{display:flex;gap:8px;margin-top:8px}.mrb .btn{flex:1;margin:0!important;min-height:44px;padding:0 10px;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}.mrb svg{width:20px;height:20px;flex:none}#p-reptes .btn[data-ap3]{margin:12px 0}
 #v3ll .v3ac{margin:2px 4px;font-size:14px;color:var(--ink)}
+
+

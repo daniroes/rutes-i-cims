@@ -39,7 +39,7 @@ const NO = Infinity;
 function viaDe(f) {
   const P = f.P;
   if (f.nom === 'transportation') {
-    const c = {minor: [9, 1.12, 1.1, 1, 0, 1, 2.3, 1], service: [9, 1.12, 1.15, 1.3, 0, 1.25, 2.3, 1], tertiary: [9, 1.45, 1.4, 1, 0, 1.7, 3.2, 1], secondary: [9, 2.6, 2.2, 1.15, 0, 3.2, 5, 1], primary: [9, 5, 4, 1.6, 0, 8, 9, 1]}[P.class]; return c || null;
+    const c = {track: [9, 1.05, 1, 2.5, 0, NO, 1.15, 0], minor: [9, 1.12, 1.1, 1, 0, 1, 2.3, 1], service: [9, 1.12, 1.15, 1.3, 0, 1.25, 2.3, 1], tertiary: [9, 1.45, 1.4, 1, 0, 1.7, 3.2, 1], secondary: [9, 2.6, 2.2, 1.15, 0, 3.2, 5, 1], primary: [9, 5, 4, 1.6, 0, 8, 9, 1]}[P.class]; return c || null;
   }
   if (P.highway === 'via_ferrata') return null;
   const s = SAC[P.sac_scale] || 0, inv = {bad: 1.25, horrible: 1.5, no: 1.8}[P.trail_visibility] || 1;
@@ -48,22 +48,36 @@ function viaDe(f) {
   if (P.highway === 'steps') return [s, 1.1, 6, NO, 0, 3, 1.2, 0];
   return [s, [1, 1, 1, 1.1, 1.6, 3, 5][s] * inv, [1.3, 1.2, 1.5, 2.6, 6, NO, NO][s], P.highway === 'footway' ? 3 : NO, 0, P.highway === 'footway' && !s ? 1.1 : NO, P.highway === 'footway' && !s ? 1.5 : [1, .95, 1, 1.4, 4, NO, NO][s] * inv, P.highway === 'footway' && !s ? 1 : 0];
 }
-async function trosCamins(x, y) {
-  const k = x + '_' + y; if (CM.T.has(k)) { const v = CM.T.get(k); CM.T.delete(k); CM.T.set(k, v); return v; }
-  const b = await PK.tros('o', CM.Z, x, y); let r = null;
-  if (b) { r = []; r.riu = []; r.fro = []; for (const f of mvt(b, ['trail', 'transportation', 'waterway', 'boundary'])) { if (f.nom === 'boundary') { r.fro.push(f.L); continue; } if (f.nom === 'waterway') { if (f.P.class === 'river') r.riu.push(f.L); continue; } const v = viaDe(f); if (v) r.push([v, f.L]); } }
+/* On no hi ha la zona baixada, els mateixos camins surten dels trossos d'internet que ja fa servir el mapa: carreteres, aigua i bosc d'OpenFreeMap
+   i camins d'OpenStreetMap US. Queden desats al mòbil com els altres, i un lloc ja mirat també va sense cobertura. */
+const WB = {t: 'https://tiles.openstreetmap.us/vector/trails/{z}/{x}/{y}.mvt', o: null};
+const wbO = () => WB.o || (WB.o = fetch('https://tiles.openfreemap.org/planet', self.AbortSignal && AbortSignal.timeout ? {signal: AbortSignal.timeout(9000)} : {}).then(r => r.json()).then(j => j.tiles[0]), WB.o.catch(() => { setTimeout(() => { WB.o = null; }, 4000); }), WB.o);
+async function trosF(x, y, vull, pol, sols) {
+  const b = await PK.tros('o', CM.Z, x, y); if (b) return mvt(b, vull, false, pol);
+  const buit = e => { if (e && e.status === 404) return new ArrayBuffer(0); throw e; }, o = async (z = CM.Z, i = x, j = y) => { const u = await wbO().catch(() => null); if (!u && !await VT.te('ofm', z, i, j)) throw new Error('xarxa'); return VT.agafa('ofm', z, i, j, u || 'https://desat.invalid/'); };
+  const [a, t] = await Promise.all([o().catch(buit), sols ? null : VT.agafa('ustr', CM.Z, x, y, WB.t).catch(buit)]), fi = !sols && !pol && a.byteLength > 0 && a.byteLength < 6e4, L = mvt(a, vull.filter(n => n !== 'trail' && !(fi && n === 'transportation')), false, pol); if (t && vull.includes('trail')) for (const f of mvt(t, ['trail'])) L.push(f);
+  // a muntanya aquest tros encara no porta totes les pistes: surten dels quatre de sota, que allà pesen ben poc
+  if (fi) { const R = await Promise.all([0, 1, 2, 3].map(i => o(CM.Z + 1, x * 2 + (i & 1), y * 2 + (i >> 1)).catch(buit).catch(() => null))); if (R.some(r => !r)) for (const f of mvt(a, ['transportation'])) L.push(f); else R.forEach((r, i) => { for (const f of mvt(r, ['transportation'])) { const l = f.L; for (let k = 0; k < l.length; k += 2) { l[k] = (l[k] + (i & 1)) / 2; l[k + 1] = (l[k + 1] + (i >> 1)) / 2; } L.push(f); } }); }
+  return L;
+}
+async function trosCamins(x, y, sols) {
+  const k = x + '_' + y + (sols ? 's' : ''); if (CM.T.has(k)) { const v = CM.T.get(k); CM.T.delete(k); CM.T.set(k, v); return v; }
+  let b = null; try { b = await trosF(x, y, ['trail', 'transportation', 'waterway', 'boundary'], false, sols); } catch (e) { return null; } const r = [];
+  { r.riu = []; r.fro = []; for (const f of b) { if (f.nom === 'boundary') { if ((f.P.admin_level || 2) <= 2) r.fro.push(f.L); continue; } if (f.nom === 'waterway') { if (f.P.class === 'river') r.riu.push(f.L); continue; } const v = viaDe(f); if (v) r.push([v, f.L]); } }
   CM.T.set(k, r); if (CM.T.size > 160) CM.T.delete(CM.T.keys().next().value); return r;
 }
 // a la bici de carretera, només carreteres i carrils bici (cap pista ni camí)
 const apta = (v, k) => v[k] !== NO && (k !== 3 || v[3] < 2.5);
 // munta la xarxa de tots els trossos: coordenades en metres respecte de l'origen
-async function xarxa(bb, k = 0, max = CM.max) {
+async function xarxa(bb, k = 0, max = CM.max, web = false) {
   const N = 2 ** CM.Z, x0 = Math.floor(mx(bb[1]) * N), x1 = Math.floor(mx(bb[3]) * N), y0 = Math.floor(my(bb[2]) * N), y1 = Math.floor(my(bb[0]) * N);
   if ((x1 - x0 + 1) * (y1 - y0 + 1) > max) return null;
   const M = 40075016.686 * Math.cos((bb[0] + bb[2]) / 2 * rad) / N; let falta = 0;
+  // d'internet, sis trossos a la vegada; si en falten massa, val més dir-ho que fer una volta amb forats
+  const TT = new Map(); if (web) { const Q = []; for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) Q.push([tx, ty]); const n = Q.length; await Promise.all(Array.from({length: 6}, async () => { for (let q; (q = Q.pop());) TT.set(q[0] + '_' + q[1], await trosCamins(q[0], q[1], k === 3)); })); if ([...TT.values()].filter(t => !t).length > n * .15) return null; }
   const X = [], Y = [], S = [], RIU = [], FRO = [];   // S: [a, b, via]
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-    const T = await trosCamins(tx, ty); if (!T) { falta++; continue; }
+    const T = web ? TT.get(tx + '_' + ty) : await trosCamins(tx, ty); if (!T) { falta++; continue; }
     const ox = (tx - x0) * M, oy = (ty - y0) * M; for (const L of T.riu || []) for (let i = 2; i < L.length; i += 2) RIU.push([ox + L[i - 2] * M, oy + L[i - 1] * M, ox + L[i] * M, oy + L[i + 1] * M]);
     for (const L of T.fro || []) for (let i = 2; i < L.length; i += 2) FRO.push([ox + L[i - 2] * M, oy + L[i - 1] * M, ox + L[i] * M, oy + L[i + 1] * M]);
     for (const [v, L] of T) if (!k || apta(v, k)) for (let i = 0; i < L.length; i += 2) { X.push(ox + L[i] * M); Y.push(oy + L[i + 1] * M); if (i) S.push([X.length - 2, X.length - 1, v]); }
@@ -165,9 +179,9 @@ async function camiLocal(a, b, prof) {
    Es busquen els camins més bons des de la sortida, es tria un lloc a mig fer en cada direcció i es torna per on no s'ha passat. */
 async function voltes(a, km, prof, CC, quantes = 3) {
   if (prof === 'esqui') return voltesEsqui(a, km, CC || []);
-  const k = {peu: 1, btt: 2, bici: 3, asfalt: 5, trail: 6}[prof] || 1, L = km * 1000; await PK.carrega; if (!PK.te(a[0], a[1])) return {no: 'mapa'};
+  const k = {peu: 1, btt: 2, bici: 3, asfalt: 5, trail: 6}[prof] || 1, L = km * 1000; await PK.carrega; const web = !PK.te(a[0], a[1]);
   const bici = k === 3, r = Math.min(bici ? 34 : 12, Math.max(2, km * (bici ? .36 : .42))), dla = r / 111.2, dlo = r / (111.3 * Math.cos(a[0] * rad));
-  const R = await xarxa([a[0] - dla, a[1] - dlo, a[0] + dla, a[1] + dlo], bici ? 3 : k === 5 ? 5 : 0, bici ? 420 : CM.max); if (!R) return {no: 'camins'};
+  const R = await xarxa([a[0] - dla, a[1] - dlo, a[0] + dla, a[1] + dlo], bici ? 3 : k === 5 ? 5 : 0, bici ? web ? 170 : 420 : 90, web); if (!R) return {no: R === null && web ? bici && km > 55 ? 'gran' : 'mapa' : 'camins'};
   const {X, Y} = R;
   // la xarxa on hi ha el punt de sortida: el camí més proper que porti prou lluny
   const pare = new Map(), ar = i => { let q = i; while ((pare.get(q) ?? q) !== q) q = pare.get(q); while ((pare.get(i) ?? i) !== q) { const n = pare.get(i) ?? i; pare.set(i, q); i = n; } return q; }, llarg = new Map();
@@ -222,7 +236,7 @@ async function voltes(a, km, prof, CC, quantes = 3) {
 /* Voltes amb esquís: no van per camins, van pel terreny. Es busca en una graella de ~28 m el pas més suau: s'eviten els pendents forts
    (a partir de 30° costa molt, i de 45° no s'hi passa), l'aigua, i el bosc si no hi ha camí. El punt de gir és un cim o un coll. */
 async function voltesEsqui(a, km, CC) {
-  const L = km * 1000; await PK.carrega; if (!PK.te(a[0], a[1])) return {no: 'mapa'};
+  const L = km * 1000; await PK.carrega; const web = !PK.te(a[0], a[1]);
   const PX = 2, N = 256 * 2 ** 13, m1 = 40075016.686 * Math.cos(a[0] * rad) / N, s = m1 * PX, R = Math.min(8500, Math.max(2200, L * .42)), n = 2 * Math.ceil(R / s) + 1, ox = Math.floor(mx(a[1]) * N / PX) - (n >> 1), oy = Math.floor(my(a[0]) * N / PX) - (n >> 1);
   const E = new Float32Array(n * n).fill(NaN), P = new Float32Array(n * n), W = new Float32Array(n * n), q = T5 / PX;
   for (let ty = Math.floor(oy / q); ty <= Math.floor((oy + n - 1) / q); ty++) for (let tx = Math.floor(ox / q); tx <= Math.floor((ox + n - 1) / q); tx++) {
@@ -233,8 +247,8 @@ async function voltesEsqui(a, km, CC) {
   const AI = 1, BO = 2, CA = 4, M = new Uint8Array(n * n), Z = 2 ** CM.Z, gx = n / 1, tl = N / Z / PX;
   const omple = (A, bit) => { let y0 = 1e9, y1 = -1e9; for (const l of A) for (let i = 1; i < l.length; i += 2) { y0 = Math.min(y0, l[i]); y1 = Math.max(y1, l[i]); } for (let j = Math.max(0, Math.ceil(y0)); j <= Math.min(n - 1, Math.floor(y1)); j++) { const X = []; for (const l of A) for (let i = 0, k = l.length - 2; i < l.length; k = i, i += 2) { const b = l[i + 1], c = l[k + 1]; if (b > j !== c > j) X.push(l[i] + (j - b) / (c - b) * (l[k] - l[i])); } X.sort((p, r) => p - r); for (let i = 0; i + 1 < X.length; i += 2) for (let x = Math.max(0, Math.ceil(X[i])); x <= Math.min(n - 1, X[i + 1]); x++) M[j * n + x] |= bit; } };
   for (let ty = Math.floor(oy / tl); ty <= Math.floor((oy + n) / tl); ty++) for (let tx = Math.floor(ox / tl); tx <= Math.floor((ox + n) / tl); tx++) {
-    const b = await PK.tros('o', CM.Z, tx, ty); if (!b) continue; const co = l => { const o = new Float64Array(l.length); for (let i = 0; i < l.length; i += 2) { o[i] = (tx + l[i]) * tl - ox; o[i + 1] = (ty + l[i + 1]) * tl - oy; } return o; }, pol = new Map();
-    for (const f of mvt(b, ['water', 'landcover', 'trail', 'transportation'], false, true)) {
+    let b; try { b = await trosF(tx, ty, ['water', 'landcover', 'trail', 'transportation'], true); } catch (e) { if (web) return {no: 'mapa'}; continue; } const co = l => { const o = new Float64Array(l.length); for (let i = 0; i < l.length; i += 2) { o[i] = (tx + l[i]) * tl - ox; o[i + 1] = (ty + l[i + 1]) * tl - oy; } return o; }, pol = new Map();
+    for (const f of b) {
       if (f.nom === 'water' || f.nom === 'landcover') { if (!f.pol || (f.nom === 'landcover' && f.P.class !== 'wood' && f.P.class !== 'forest')) continue; let g = pol.get(f.pol); if (!g) pol.set(f.pol, g = {A: [], bit: f.nom === 'water' ? AI : BO}); g.A.push(co(f.L)); }
       else if (!f.pol) { const l = co(f.L); for (let i = 2; i < l.length; i += 2) { const d = Math.max(1, Math.ceil(Math.hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1]) * 1.5)); for (let k = 0; k <= d; k++) { const x = Math.round(l[i - 2] + k / d * (l[i] - l[i - 2])), y = Math.round(l[i - 1] + k / d * (l[i + 1] - l[i - 1])); if (x >= 0 && y >= 0 && x < n && y < n) M[y * n + x] |= CA; } } }
     }
@@ -275,7 +289,8 @@ async function voltesEsqui(a, km, CC) {
 }
 /* Quina dificultat té cada tros d'una ruta, vingui d'on vingui: cada 25 m es busca el camí del mapa baixat que hi passa a menys de 22 m */
 async function dificultat(lat, lon, brk) {
-  await PK.carrega; const N = 2 ** CM.Z, M0 = 40075016.686 / N, km = {}, G = new Map(), C = 50, tr = []; let fora = 0, hi = false, falta = 0;
+  await PK.carrega; if (!PK.te(lat[0], lon[0])) { const H = new Set(); for (let i = 0; i < lat.length; i++) H.add(Math.floor(mx(lon[i]) * 8192) + '_' + Math.floor(my(lat[i]) * 8192)); if (H.size > 40) return null; await Promise.all([...H].map(h => h.split('_')).map(([x, y]) => trosCamins(+x, +y))); }
+  const N = 2 ** CM.Z, M0 = 40075016.686 / N, km = {}, G = new Map(), C = 50, tr = []; let fora = 0, hi = false, falta = 0;
   const grid = async (x, y) => { const k = x + '_' + y; if (G.has(k)) return G.get(k); const M = M0 * Math.cos(tileLat(y + .5, CM.Z) * rad), T = await trosCamins(x, y).catch(() => null); let g = null;
     if (T) { g = {M, q: new Map()}; for (const [v, L] of T) for (let i = 2; i < L.length; i += 2) { const s = [L[i - 2] * M, L[i - 1] * M, L[i] * M, L[i + 1] * M, v[0]], a0 = Math.floor((Math.min(s[0], s[2]) - 22) / C), a1 = Math.floor((Math.max(s[0], s[2]) + 22) / C), b0 = Math.floor((Math.min(s[1], s[3]) - 22) / C), b1 = Math.floor((Math.max(s[1], s[3]) + 22) / C); for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) { const c = a * 4096 + b; let l = g.q.get(c); if (!l) g.q.set(c, l = []); l.push(s); } } }
     G.set(k, g); if (G.size > 40) G.delete(G.keys().next().value); return g; };

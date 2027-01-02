@@ -693,6 +693,7 @@ self.onmessage = async e => {
       case 'panorama': r = await panorama(e.data); tr = [r.b]; break;
       case 'relleu': r = await relleu(e.data.bb, e.data.w, e.data.h); break;
       case 'ele': r = await elevations(e.data.pts); break;
+      case 'saih': r = await GX.saih(e.data.S); break;
       case 'dem3': r = await dem3(e.data.z, e.data.x, e.data.y); if (r) tr = [r]; break;
       case 'lloc3': { const [t, px, py] = await at(e.data.la, e.data.lo); r = {e: bil(t.el, px, py), s: bil(t.sl, px, py), a: (bil(t.as, px, py, true) + 360) % 360, fi: !!t.fi}; if (!(r.e > -500)) throw new Error('sense relleu'); break; }
       case 'terrain': r = await terrain(e.data.lat, e.data.lon, e.data.brk); break;
