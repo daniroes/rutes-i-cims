@@ -57,7 +57,8 @@
 </header>
 
 <div id="v3d" hidden><div id="m3"></div>
-  <div class="v3bar"><button type="button" class="fab v3b" id="v3close" aria-label="Torna al mapa 2D">2D</button><div class="seg" id="v3base"><button type="button" data-b="sat">Satèl·lit</button><button type="button" data-b="esri">Esri</button><button type="button" data-b="osm">OpenStreetMap</button><button type="button" data-b="topo">OpenTopo</button></div><button type="button" class="fab v3b" id="v3exag" aria-label="Exageració del relleu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 9 7l4 7 2.5-4L22 20z"/><path d="M19 3v5M16.8 5.2 19 3l2.2 2.2"/></svg></button></div>
+  <div class="v3bar"><button type="button" class="fab v3b" id="v3close" aria-label="Torna al mapa 2D">2D</button><span></span><button type="button" class="fab" id="v3loc" aria-label="On sóc"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button><button type="button" class="fab" id="v3capb" aria-label="Capes del mapa"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg></button></div>
+  <div class="layers" id="v3cap" hidden></div><div id="v3ll" hidden></div><div id="v3p" hidden></div>
   <button type="button" class="btn primary" id="v3fly" hidden></button>
 </div>
 <div class="prof planner" id="planner" hidden>

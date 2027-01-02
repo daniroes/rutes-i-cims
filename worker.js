@@ -132,6 +132,12 @@ const poblesPrep = () => PB || (PB = (async () => {
   const t = await (await fetch('data/pobles.txt')).text(), f = nzw(t).replace(/ß/g, 'ss').replace(/ø/g, 'o').replace(/đ/g, 'd').replace(/ł/g, 'l'), S = [0]; for (let i = f.indexOf('\n'); i >= 0; i = f.indexOf('\n', i + 1)) S.push(i + 1);
   return {f, S: Int32Array.from(S), L: t.split('\n')};
 })().catch(e => { PB = null; throw e; }));
+// el poble més proper de cada punt; un de gros una mica més lluny passa davant d'un veïnat
+let PBC = null;
+async function propde(pts) {
+  const {L} = await poblesPrep(); if (!PBC) { const n = L.length, A = PBC = {la: new Float32Array(n), lo: new Float32Array(n)}; for (let i = 0; i < n; i++) { const l = L[i], a = l.indexOf('|'), b = l.indexOf('|', a + 1), c = l.indexOf('|', b + 1); A.la[i] = b > 0 ? parseFloat(l.slice(b + 1, c)) : 99; A.lo[i] = b > 0 ? parseFloat(l.slice(c + 1)) : 0; } }
+  const {la, lo} = PBC; return pts.map(([a, o]) => { const k = Math.cos(a * Math.PI / 180) * 111.32; let b = -1, m = 1e9; for (let i = 0; i < la.length; i++) { const y = (la[i] - a) * 110.57; if (y > 16 || y < -16) continue; const x = (lo[i] - o) * k; if (x > 16 || x < -16) continue; const d = Math.sqrt(x * x + y * y), s = d + Math.log10(i + 10) * 1.5; if (d < 16 && s < m) { m = s; b = i; } } return b < 0 ? '' : L[b].split('|')[0]; });
+}
 async function pobles(q) {
   const {f, S, L} = await poblesPrep(), B = new Map();
   for (let i = f.indexOf(q); i >= 0; i = f.indexOf(q, i + 1)) {
@@ -699,6 +705,7 @@ self.onmessage = async e => {
       case 'cercaprep': await cercaPrep(); poblesPrep().catch(() => {}); r = true; break;
       case 'xpaq': r = await xpaq(e.data.key, e.data.rows); break;
       case 'pobles': r = await pobles(e.data.q); break;
+      case 'propde': r = await propde(e.data.pts); break;
       case 'xcells': r = Object.keys(((await kvGet('xpts')) || {}).cells || {}); break;
       case 'custom': {
         custom = e.data.custom || [];

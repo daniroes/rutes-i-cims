@@ -331,6 +331,21 @@ async function trailCell(key, force) {
     trailMem.set(key, d); return d;
   } catch (e) { return c ? c.d : null; }
 }
+/* El relleu del 3D: el mateix del mapa (els trossos vistos ja són al mòbil). On no n'hi ha de tan detallat, el del tros de sobre, ampliat */
+const D3N = new Set(), D3P = new Map();
+async function dem3(z, x, y) {
+  const k = z + '/' + x + '/' + y, pare = (z - 1) + '/' + (x >> 1) + '/' + (y >> 1);
+  if (!D3N.has(k) && !(z > 12 && D3N.has(pare))) try { return await (await getResp(MTH(z, x, y))).arrayBuffer(); } catch (e) { if (z < 1) throw e; if (e.status === 404 || /404/.test(e.message)) D3N.add(k); }
+  else D3N.add(k);
+  for (let n = 1; n <= Math.min(z, 6); n++) {
+    const q = [z - n, x >> n, y >> n], c = q.join('/'); if (D3N.has(c)) continue; let p = D3P.get(c); if (!p) { p = pixels(MTH(...q), 512); D3P.set(c, p); p.catch(() => D3P.delete(c)); if (D3P.size > 8) D3P.delete(D3P.keys().next().value); }
+    let E; try { E = await p; } catch (e) { continue; }
+    const f = 1 / 2 ** n, ox = (x - (q[1] << n)) * 512 * f, oy = (y - (q[2] << n)) * 512 * f, im = new ImageData(512, 512), d = im.data;
+    for (let j = 0; j < 512; j++) { const v = Math.max(0, Math.min(510.999, oy + (j + .5) * f - .5)), a = v | 0, g = v - a; for (let i = 0; i < 512; i++) { const u = Math.max(0, Math.min(510.999, ox + (i + .5) * f - .5)), b = u | 0, h = u - b, m = a * 512 + b, e = (E[m] * (1 - h) + E[m + 1] * h) * (1 - g) + (E[m + 512] * (1 - h) + E[m + 513] * h) * g + 32768, o = (j * 512 + i) * 4; d[o] = e >> 8; d[o + 1] = e & 255; d[o + 2] = (e % 1) * 256; d[o + 3] = 255; } }
+    return createImageBitmap(im, {premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
+  }
+  throw new Error('no relief');
+}
 async function trails(keys, force) {
   for (const k of keys) {
     const d = await trailCell(k, force);
@@ -339,13 +354,17 @@ async function trails(keys, force) {
   return true;
 }
 
+// aquest tros de relleu ja és al mòbil? (d'un mapa baixat o perquè ja s'ha vist)
+const demLocal = async (z, x, y) => { try { const n = 2 ** z; if (PK.te(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / n))) / rad, (x + .5) / n * 360 - 180)) return true; return await VT.te('dem', z, x, y); } catch (e) { return false; } };
 /* corbes de nivell, calculades aquí a partir del relleu (del paquet, del mapa baixat o de la xarxa) */
 let corbesM = null;
 const CORB = {10: [100, 500], 12: [50, 250], 13: [20, 100]};
+const corbesC = new Map();   // els trossos que s'estan dibuixant: entre ells, les línies quadren
 async function corbes(z, x, y, lent) {
-  corbesM = corbesM || new mlcontour.LocalDemManager({demUrlPattern: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp', cacheSize: 40, encoding: 'terrarium', maxzoom: 12, timeoutMs: 15000, getTile: async url => ({data: await (await getResp(url)).blob()})});
+  corbesM = corbesM || new mlcontour.LocalDemManager({demUrlPattern: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp', cacheSize: 40, encoding: 'terrarium', maxzoom: 12, timeoutMs: 15000, getTile: async url => ({data: await (await getResp(url)).blob()})}); if (!corbesM.nou) { corbesM.nou = true; const fd = corbesM.fetchDem.bind(corbesM), de = (z, x, y, o) => { const m = Math.max(0, Math.min(z - (o || 0), 12)), k = z - m; return m + '/' + (x >> k) + '/' + (y >> k); }; corbesM.fetchDem = async (z, x, y, o, c, t) => { const k = de(z, x, y, o.overzoom), q = k.split('/'); return k === o.centre || corbesC.has(k) || await demLocal(+q[0], +q[1], +q[2]) ? fd(z, x, y, o, c, t) : undefined; }; corbesM.de = de; }
   const k = Object.keys(CORB).map(Number).filter(q => q <= z).pop(); if (!k) return new ArrayBuffer(0);
-  const r = await corbesM.fetchContourTile(z, x, y, {levels: CORB[k], multiplier: 1, elevationKey: 'ele', levelKey: 'level', contourLayer: 'contours', overzoom: lent && z > 10 ? z - Math.min(z, 12) + 1 : 0, extent: 4096, buffer: 1}, new AbortController());
+  const ov = lent && z > 10 ? z - Math.min(z, 12) + 1 : 0, centre = corbesM.de(z, x, y, ov); corbesC.delete(centre); corbesC.set(centre, 1); if (corbesC.size > 60) corbesC.delete(corbesC.keys().next().value); await new Promise(f => setTimeout(f, 25));   // així els que es demanen alhora ja hi són tots
+  const r = await corbesM.fetchContourTile(z, x, y, {centre, levels: CORB[k], multiplier: 1, elevationKey: 'ele', levelKey: 'level', contourLayer: 'contours', overzoom: ov, extent: 4096, buffer: 1}, new AbortController());
   return r.arrayBuffer;
 }
 
@@ -674,6 +693,8 @@ self.onmessage = async e => {
       case 'panorama': r = await panorama(e.data); tr = [r.b]; break;
       case 'relleu': r = await relleu(e.data.bb, e.data.w, e.data.h); break;
       case 'ele': r = await elevations(e.data.pts); break;
+      case 'dem3': r = await dem3(e.data.z, e.data.x, e.data.y); if (r) tr = [r]; break;
+      case 'lloc3': { const [t, px, py] = await at(e.data.la, e.data.lo); r = {e: bil(t.el, px, py), s: bil(t.sl, px, py), a: (bil(t.as, px, py, true) + 360) % 360, fi: !!t.fi}; if (!(r.e > -500)) throw new Error('no relief'); break; }
       case 'terrain': r = await terrain(e.data.lat, e.data.lon, e.data.brk); break;
       case 'corbes': r = await corbes(e.data.z, e.data.x, e.data.y, e.data.lent); r = r.slice(0); tr = [r]; break;
       case 'pkobre': PK.carrega = PK.obre(); await PK.carrega; dem.clear(); gros.clear(); CM.T.clear(); corbesM = null; r = true; break;

@@ -7,6 +7,8 @@
   const obre = () => C || (C = self.caches ? caches.open(NOM).catch(() => null) : Promise.resolve(null));
   const clau = (id, z, x, y) => `https://desat.local/${id}/${z}/${x}/${y}`;
   const desa = (c, k, b, tipus) => c && c.put(k, new Response(b, {headers: {'x-t': String(Date.now()), 'content-type': tipus || 'application/octet-stream'}})).catch(() => {});
+  // com baixa, però espera que quedi desat abans de deixar passar el següent
+  async function baixaE(c, k, url, signal) { const r = await fetch(url, signal ? {signal} : undefined); if (r.status !== 204 && !r.ok) throw Object.assign(new Error('HTTP ' + r.status), {status: r.status}); const b = r.status === 204 ? new ArrayBuffer(0) : await r.arrayBuffer(); await desa(c, k, b.slice(0), r.headers.get('content-type')); return b; }
   async function baixa(c, k, url, signal) {
     const r = await fetch(url, signal ? {signal} : undefined); if (r.status === 204) { desa(c, k, new ArrayBuffer(0)); return new ArrayBuffer(0); }
     if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {status: r.status}); const b = await r.arrayBuffer(); desa(c, k, b.slice(0), r.headers.get('content-type')); return b;
@@ -24,8 +26,10 @@
   async function agafa(id, z, x, y, tpl, signal) {
     const c = await obre(), k = clau(id, z, x, y), url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y); let r = null; try { r = c && await c.match(k); } catch (e) {}
     if (r) { const b = await r.arrayBuffer(); if (Date.now() - +r.headers.get('x-t') > 12 * DIA && navigator.onLine) setTimeout(() => c.delete(k).then(() => baixa(c, k, url)).catch(() => desa(c, k, b.slice(0))), 6000); return b; }
-    return baixa(c, k, url, signal);
+    const L_ = self.navigator && navigator.locks; if (!L_ || !c) return baixa(c, k, url, signal);
+    return L_.request('vt' + k, signal ? {signal} : {}, async () => { const h = await c.match(k).catch(() => null); return h ? h.arrayBuffer() : baixaE(c, k, url, signal); });
   }
+  const te = async (id, z, x, y) => { const c = await obre(); return !!c && !!(await c.match(clau(id, z, x, y))); };
   /* un nom que es pugui llegir: en català si hi és; si l'alfabet és un altre, el nom traduït o transcrit, i si només hi és en ciríl·lic, lletra per lletra */
   const LLATI = /^[\u0000-\u024f\u1e00-\u1eff\u2000-\u206f\u2c60-\u2c7f\s]*$/, CIR = {а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'io', ж: 'j', з: 'z', и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'tx', ш: 'x', щ: 'sx', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'iu', я: 'ia', і: 'i', ї: 'i', є: 'ie', ґ: 'g', ө: 'o', ү: 'u', ұ: 'u', ң: 'ng', қ: 'k', ғ: 'g', ә: 'a', һ: 'h', ў: 'u', ј: 'i', љ: 'li', њ: 'ni', ћ: 'tx', ђ: 'dj', џ: 'dj'};
   function nom(t) {
@@ -39,7 +43,7 @@
   const brut = () => { if (soroll != null) return soroll; soroll = false; try { const c = new OffscreenCanvas(32, 32), x = c.getContext('2d', {willReadFrequently: true}), v = i => [i & 255, 255 - (i & 255), i * 7 & 255]; for (let i = 0; i < 1024; i++) { x.fillStyle = `rgb(${v(i)})`; x.fillRect(i & 31, i >> 5, 1, 1); } const d = x.getImageData(0, 0, 32, 32).data; for (let i = 0; i < 1024 && !soroll; i++) { const q = v(i); if (d[i * 4] !== q[0] || d[i * 4 + 1] !== q[1] || d[i * 4 + 2] !== q[2]) soroll = true; } } catch (e) {} return soroll; };
   // cada punt es compara amb els del costat i de sobre ja nets: els salts de 256 m (o de 512) no són terreny
   const net = (e, n) => { if (!brut()) return e; const m = [...e.subarray(0, 9), ...e.subarray(n, n + 9), ...e.subarray(2 * n, 2 * n + 9)].sort((a, b) => a - b)[13]; for (let k = 0; k < e.length; k++) { const i = k % n, a = i ? e[k - 1] : k ? e[k - n] : m, b = k >= n ? e[k - n] : a, r = Math.abs(a - b) < 128 ? (a + b) / 2 : b, d = Math.round((e[k] - r) / 256); if (d) e[k] -= d * 256; } return e; };
-  self.VT = {agafa, lent, nom, NOM, brut, net, url: (id, tpl) => `vt://${id}/{z}/{x}/{y}?${encodeURIComponent(tpl)}`,
+  self.VT = {agafa, te, lent, nom, NOM, brut, net, url: (id, tpl) => `vt://${id}/{z}/{x}/{y}?${encodeURIComponent(tpl)}`,
     prot: async (p, ac) => { const m = /^vt:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)\?(.+)$/.exec(p.url); if (m[1] === 'dem' && lent()) return {data: await lleuger(+m[2], +m[3], +m[4], decodeURIComponent(m[5]), ac && ac.signal)}; return {data: await agafa(m[1], m[2], m[3], m[4], decodeURIComponent(m[5]), ac && ac.signal)}; },
     async neteja(max) { try { const c = await obre(), K = await c.keys(); if (K.length > max) for (const k of K.slice(0, K.length - Math.round(max * .85))) await c.delete(k); return K.length; } catch (e) { return 0; } }};
   if (self.addProtocol && !self.document) self.addProtocol('vt', self.VT.prot);
