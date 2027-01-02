@@ -1272,3 +1272,15 @@ body.in3d #fitxa{visibility:visible!important;z-index:3100;bottom:calc(var(--sb)
 #v3ll .v3ac{margin:2px 4px;font-size:14px;color:var(--ink)}
 
 
+
+/* prova de l'app: tapa els tocs i diu on és */
+#pvO{position:fixed;inset:0;z-index:5000;display:flex;align-items:flex-end;touch-action:none}
+#pvO .pvb{flex:1;margin:0 10px calc(10px + env(safe-area-inset-bottom));padding:12px 14px;border-radius:14px;background:var(--panel,#1b1f24);box-shadow:0 6px 24px rgba(0,0,0,.45);display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center}
+#pvO .pvb b{font-weight:600}
+#pvO .tr{grid-column:1;height:5px;border-radius:3px;background:rgba(128,128,128,.3);overflow:hidden}
+#pvO .tr i{display:block;height:100%;background:var(--acc,#f59e0b);transition:width .3s}
+#pvO .btn{grid-column:2;grid-row:1/3;margin:0}
+.fila.sal.pv small{white-space:normal}
+.pvh{padding:0 16px 18px}
+.sec ol{margin:8px 0 12px;padding-left:22px}.sec ol li{margin:5px 0}
+.sec .btn+.hint,.sec form+.hint{margin-top:10px}
